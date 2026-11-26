@@ -20,7 +20,10 @@ class TournamentRegistrationService
         private readonly EntityManagerInterface $em
     ) {}
 
-    public function registerUser(User $user, int $tournamentId, array $payload): TournamentRegistration
+    /**
+     * @return TournamentRegistration[]
+     */
+    public function registerUser(User $user, int $tournamentId, array $payload): array
     {
         $tournament = $this->tournamentRepository->find($tournamentId);
         if (!$tournament) {
@@ -31,56 +34,73 @@ class TournamentRegistrationService
             throw new BadRequestHttpException('Регистрация на этот турнир закрыта');
         }
 
-        $existing = $this->registrationRepository->findOneBy([
-            'tournament' => $tournament,
-            'user' => $user,
-        ]);
-
-        if ($existing) {
-            throw new BadRequestHttpException('Вы уже зарегистрированы на этот турнир');
+        $accountsData = $payload['accounts'] ?? [];
+        if (empty($accountsData) || !is_array($accountsData)) {
+            throw new BadRequestHttpException('Укажите хотя бы один аккаунт для регистрации');
         }
 
-        $accountId = $payload['accountId'] ?? null;
-        $riotId = trim($payload['riotId'] ?? '');
-        $region = trim($payload['region'] ?? 'euw1');
+        $createdRegistrations = [];
 
-        if ($accountId) {
-            $selectedAccount = null;
-            foreach ($user->getLolAccounts() as $acc) {
-                if ($acc->getId() === (int)$accountId && !$acc->isUnlinked()) {
-                    $selectedAccount = $acc;
-                    break;
+        foreach ($accountsData as $index => $item) {
+            $itemNum = $index + 1;
+            $accountId = $item['accountId'] ?? null;
+            $riotId = trim($item['riotId'] ?? '');
+            $region = trim($item['region'] ?? 'euw1');
+
+            if ($accountId) {
+                $targetAccount = null;
+                foreach ($user->getLolAccounts() as $acc) {
+                    if ($acc->getId() === (int)$accountId && !$acc->isUnlinked()) {
+                        $targetAccount = $acc;
+                        break;
+                    }
+                }
+
+                if (!$targetAccount) {
+                    throw new BadRequestHttpException(sprintf('Запись #%d: Выбранный аккаунт не найден или отвязан', $itemNum));
+                }
+            } else {
+                if (empty($riotId)) {
+                    throw new BadRequestHttpException(sprintf('Запись #%d: Укажите Riot ID или выберите привязанный аккаунт', $itemNum));
+                }
+
+                try {
+                    $targetAccount = $this->accountService->linkAccount($user, $riotId, $region);
+                } catch (\Exception $e) {
+                    throw new BadRequestHttpException(sprintf('Запись #%d: %s', $itemNum, $e->getMessage()));
                 }
             }
 
-            if (!$selectedAccount) {
-                throw new BadRequestHttpException('Выбранный аккаунт не найден или отвязан');
+            // Проверяем дубликат Riot ID на текущем турнире
+            $existingRegistration = $this->registrationRepository->createQueryBuilder('r')
+                ->where('r.tournament = :tournament')
+                ->andWhere('r.opggUrl LIKE :opgg')
+                ->setParameter('tournament', $tournament)
+                ->setParameter('opgg', '%' . urlencode($targetAccount->getGameName()) . '%')
+                ->getQuery()
+                ->getOneOrNullResult();
+
+            if ($existingRegistration) {
+                throw new BadRequestHttpException(sprintf('Запись #%d: Аккаунт %s уже зарегистрирован на этот турнир', $itemNum, $targetAccount->getRiotId()));
             }
 
-            $lolRank = $selectedAccount->getLolRank();
-            $links = $this->riotApiService->buildExternalLinks($selectedAccount->getRiotId(), $selectedAccount->getRegion());
-        } else {
-            if (empty($riotId)) {
-                throw new BadRequestHttpException('Укажите ваш Riot ID или выберите привязанный аккаунт');
-            }
+            $links = $this->riotApiService->buildExternalLinks($targetAccount->getRiotId(), $targetAccount->getRegion());
 
-            $account = $this->accountService->linkAccount($user, $riotId, $region);
-            $lolRank = $account->getLolRank();
-            $links = $this->riotApiService->buildExternalLinks($account->getRiotId(), $region);
+            $registration = new TournamentRegistration();
+            $registration->setTournament($tournament);
+            $registration->setUser($user);
+            $registration->setLolRank($targetAccount->getLolRank());
+            $registration->setOpggUrl($links['opgg']);
+            $registration->setLeagueofgraphsUrl($links['leagueOfGraphs']);
+            $registration->setDpmUrl($links['dpm']);
+            $registration->setIsCaptainWilling((bool)($item['isCaptainWilling'] ?? false));
+
+            $this->em->persist($registration);
+            $createdRegistrations[] = $registration;
         }
 
-        $registration = new TournamentRegistration();
-        $registration->setTournament($tournament);
-        $registration->setUser($user);
-        $registration->setLolRank($lolRank);
-        $registration->setOpggUrl($links['opgg']);
-        $registration->setLeagueofgraphsUrl($links['leagueOfGraphs']);
-        $registration->setDpmUrl($links['dpm']);
-        $registration->setIsCaptainWilling((bool)($payload['isCaptainWilling'] ?? false));
-
-        $this->em->persist($registration);
         $this->em->flush();
 
-        return $registration;
+        return $createdRegistrations;
     }
 }

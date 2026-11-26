@@ -3,8 +3,8 @@
 // 1. ИМПОРТЫ И ИНИЦИАЛИЗА СТОРОВ
 // ============================================================================
 import { ref, onMounted } from 'vue'
-// Вариант 2: Через алиас Vite (@ указывающий на src/)
 import { useAuthStore } from '@/stores/auth'
+
 const authStore = useAuthStore()
 
 // ============================================================================
@@ -18,6 +18,22 @@ interface Tournament {
   maxTeams: number
   registeredTeams?: number
   startDate: string | null
+}
+
+interface LolAccount {
+  id: number
+  riotId: string
+  region: string
+  lolRank: string | null
+  isPrimary: boolean
+  isUnlinked: boolean
+}
+
+interface RegistrationEntry {
+  selectedAccountId: number | 'new'
+  riotId: string
+  region: string
+  isCaptainWilling: boolean
 }
 
 // ============================================================================
@@ -35,14 +51,13 @@ const newTournament = ref({
   startDate: '',
 })
 
-// Модальное окно регистрации участника (Для игроков)
+// Модальное окно регистрации участников (Для игроков)
 const showRegisterModal = ref(false)
 const selectedTournament = ref<Tournament | null>(null)
-const registerForm = ref({
-  riotId: '',
-  region: 'euw1',
-  isCaptainWilling: false,
-})
+
+// Состояние для Riot-аккаунтов пользователя
+const userAccounts = ref<LolAccount[]>([])
+const registrationEntries = ref<RegistrationEntry[]>([])
 
 // ============================================================================
 // 4. МЕТОДЫ ВЗАИМОДЕЙСТВИЯ С API
@@ -88,16 +103,89 @@ async function createTournament() {
 }
 
 /**
- * 4.3 Открытие модалки и регистрация участника по Riot ID
+ * 4.3 Загрузка привязанных аккаунтов пользователя
  */
-function openRegisterModal(tournament: Tournament) {
-  selectedTournament.value = tournament
-  registerForm.value = { riotId: '', region: 'euw1', isCaptainWilling: false }
-  showRegisterModal.value = true
+async function fetchUserAccounts() {
+  if (!authStore.isAuthenticated) return
+  try {
+    const res = await fetch('http://localhost:8000/api/user/accounts', { credentials: 'include' })
+    if (res.ok) {
+      const data = await res.json()
+      userAccounts.value = data.accounts.filter((a: LolAccount) => !a.isUnlinked)
+    }
+  } catch (e) {
+    console.error('Ошибка загрузки Riot-аккаунтов:', e)
+  }
 }
 
+/**
+ * 4.4 Открытие модалки регистрации и инициализация карточек аккаунтов
+ */
+async function openRegisterModal(tournament: Tournament) {
+  selectedTournament.value = tournament
+  showRegisterModal.value = true
+
+  await fetchUserAccounts()
+
+  const primaryAccount = userAccounts.value.find((a: LolAccount) => a.isPrimary)
+  const firstAccount = userAccounts.value[0]
+
+  const defaultAccountId: number | 'new' = primaryAccount
+    ? primaryAccount.id
+    : firstAccount
+      ? firstAccount.id
+      : 'new'
+
+  registrationEntries.value = [
+    {
+      selectedAccountId: defaultAccountId,
+      riotId: '',
+      region: 'euw1',
+      isCaptainWilling: false,
+    },
+  ]
+}
+
+/**
+ * 4.5 Добавление еще одного блока аккаунта в модальное окно
+ */
+function addRegistrationEntry() {
+  registrationEntries.value.push({
+    selectedAccountId: 'new',
+    riotId: '',
+    region: 'euw1',
+    isCaptainWilling: false,
+  })
+}
+
+/**
+ * 4.6 Удаление блока аккаунта
+ */
+function removeRegistrationEntry(index: number) {
+  if (registrationEntries.value.length > 1) {
+    registrationEntries.value.splice(index, 1)
+  }
+}
+
+/**
+ * 4.7 Пакетная отправка списка аккаунтов на бэкенд
+ */
 async function submitRegistration() {
   if (!selectedTournament.value) return
+
+  const payloadAccounts = registrationEntries.value.map((entry) => {
+    if (entry.selectedAccountId !== 'new') {
+      return {
+        accountId: entry.selectedAccountId,
+        isCaptainWilling: entry.isCaptainWilling,
+      }
+    }
+    return {
+      riotId: entry.riotId,
+      region: entry.region,
+      isCaptainWilling: entry.isCaptainWilling,
+    }
+  })
 
   try {
     const res = await fetch(
@@ -106,14 +194,14 @@ async function submitRegistration() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',
-        body: JSON.stringify(registerForm.value),
+        body: JSON.stringify({ accounts: payloadAccounts }),
       },
     )
 
     const data = await res.json()
 
     if (res.ok) {
-      alert(`Успешно! Подтвержден ранг: ${data.verifiedData.rankDisplay}`)
+      alert(data.message)
       showRegisterModal.value = false
       await fetchTournaments()
     } else {
@@ -125,7 +213,7 @@ async function submitRegistration() {
 }
 
 /**
- * 4.4 Dev-метод быстрой смены роли текущего пользователя
+ * 4.8 Dev-метод быстрой смены роли текущего пользователя
  */
 async function toggleDevAdmin() {
   try {
@@ -140,13 +228,6 @@ async function toggleDevAdmin() {
     console.error('Ошибка переключения роли:', e)
   }
 }
-
-// ============================================================================
-// БУДУЩИЕ ФУНКЦИИ (PLACEHOLDERS):
-// - async function fetchDraftState(tournamentId) -> Загрузка порядка пиков драфта
-// - async function pickPlayer(playerId)           -> Выбор игрока капитаном
-// - async function assignCaptains(tournamentId)   -> Админ-назначение капитанов
-// ============================================================================
 
 // ============================================================================
 // 5. ЖИЗНЕННЫЙ ЦИКЛ КОМПОНЕНТА
@@ -304,12 +385,6 @@ onMounted(() => {
             </div>
           </div>
         </section>
-
-        <!-- ============================================================== -->
-        <!-- БУДУЩИЕ СЕКЦИИ (PLACEHOLDERS):                                  -->
-        <!-- 3.4 <section id="draft-room">  <- КОМНАТА ДРАФТА В РЕАЛЬНОМ ВРЕМЕНИ -->
-        <!-- 3.5 <section id="bracket">     <- СЕТКА ТУРНИРА (SINGLE ELIMINATION) -->
-        <!-- ============================================================== -->
       </main>
 
       <!-- ================================================================ -->
@@ -370,72 +445,107 @@ onMounted(() => {
         </div>
       </div>
 
-      <!-- 4.2 МОДАЛКА РЕГИСТРАЦИИ НА ТУРНИР ПО RIOT ID (ДЛЯ ИГРОКОВ) -->
+      <!-- 4.2 МОДАЛКА ПАКЕТНОЙ РЕГИСТРАЦИИ НА ТУРНИР -->
       <div
         v-if="showRegisterModal && selectedTournament"
         class="modal-backdrop"
         @click.self="showRegisterModal = false"
       >
-        <div class="modal">
+        <div class="modal modal-large">
           <div class="modal-header">
             <h3>Регистрация на {{ selectedTournament.name }}</h3>
             <button class="close-btn" @click="showRegisterModal = false">&times;</button>
           </div>
 
           <form @submit.prevent="submitRegistration" class="modal-form">
-            <div class="form-group">
-              <label>Ваш Riot ID (GameName#TagLine)</label>
-              <input
-                v-model="registerForm.riotId"
-                type="text"
-                required
-                placeholder="например, Rayden#EUW или Faker#KR1"
-                class="form-input"
-              />
-              <span class="form-hint">Мы автоматически проверим ранг через Riot API</span>
+            <div
+              v-for="(entry, index) in registrationEntries"
+              :key="index"
+              class="account-entry-card"
+            >
+              <div class="entry-header">
+                <span>Аккаунт #{{ index + 1 }}</span>
+                <button
+                  v-if="registrationEntries.length > 1"
+                  type="button"
+                  class="remove-entry-btn"
+                  @click="removeRegistrationEntry(index)"
+                >
+                  ✕ Удалить
+                </button>
+              </div>
+
+              <!-- Выбор имеющегося аккаунта -->
+              <div v-if="userAccounts.length > 0" class="form-group">
+                <label>Выберите Riot-аккаунт</label>
+                <select v-model="entry.selectedAccountId" class="form-select">
+                  <option v-for="acc in userAccounts" :key="acc.id" :value="acc.id">
+                    {{ acc.riotId }} ({{ acc.region.toUpperCase() }}) —
+                    {{ acc.lolRank || 'Unranked' }} {{ acc.isPrimary ? '★ Основной' : '' }}
+                  </option>
+                  <option value="new">+ Привязать новый Riot ID</option>
+                </select>
+              </div>
+
+              <!-- Ручной ввод Riot ID (если выбрано "+ Привязать новый") -->
+              <template v-if="entry.selectedAccountId === 'new'">
+                <div class="form-group">
+                  <label>Riot ID (GameName#TagLine)</label>
+                  <input
+                    v-model="entry.riotId"
+                    type="text"
+                    required
+                    placeholder="например, Rayden#EUW"
+                    class="form-input"
+                  />
+                </div>
+
+                <div class="form-group">
+                  <label>Сервер</label>
+                  <select v-model="entry.region" class="form-select">
+                    <option value="euw1">Europe West (EUW)</option>
+                    <option value="eun1">Europe Nordic & East (EUNE)</option>
+                    <option value="ru">Russia (RU)</option>
+                    <option value="tr1">Turkey (TR)</option>
+                    <option value="na1">North America (NA)</option>
+                    <option value="kr">Korea (KR)</option>
+                  </select>
+                </div>
+              </template>
+
+              <div class="form-group checkbox-group">
+                <label class="checkbox-label">
+                  <input type="checkbox" v-model="entry.isCaptainWilling" />
+                  <span>Готов быть капитаном для этого аккаунта</span>
+                </label>
+              </div>
             </div>
 
-            <div class="form-group">
-              <label>Сервер основного аккаунта</label>
-              <select v-model="registerForm.region" class="form-select">
-                <option value="euw1">Europe West (EUW)</option>
-                <option value="eun1">Europe Nordic & East (EUNE)</option>
-                <option value="ru">Russia (RU)</option>
-                <option value="tr1">Turkey (TR)</option>
-                <option value="na1">North America (NA)</option>
-                <option value="kr">Korea (KR)</option>
-              </select>
-            </div>
-
-            <div class="form-group checkbox-group">
-              <label class="checkbox-label">
-                <input type="checkbox" v-model="registerForm.isCaptainWilling" />
-                <span>Готов быть капитаном команды на драфте</span>
-              </label>
-            </div>
+            <!-- Кнопка добавления еще одной строки -->
+            <button type="button" class="add-account-btn" @click="addRegistrationEntry">
+              + Добавить ещё аккаунт
+            </button>
 
             <div class="modal-actions">
               <button type="button" class="cancel-button" @click="showRegisterModal = false">
                 Отмена
               </button>
-              <button type="submit" class="primary-button">Подтвердить участие</button>
+              <button type="submit" class="primary-button">
+                Зарегистрировать {{ registrationEntries.length }} акк.
+              </button>
             </div>
           </form>
         </div>
       </div>
-
-      <!-- ================================================================ -->
-      <!-- БУДУЩИЕ МОДАЛЬНЫЕ ОКНА:                                          -->
-      <!-- 4.3 <div v-if="showCaptainAssignModal"> <- Назначение 10 капитанов  -->
-      <!-- ================================================================ -->
     </template>
   </div>
 </template>
 
 <style scoped>
 /* ============================================================================
- * 1. БАЗОВЫЕ СТИЛИ И ОБЩИЙ ЛЕЙАУТ
- * ============================================================================ */
+- БАЗОВЫЕ СТИЛИ И ОБЩИЙ ЛЕЙАУТ
+- ============================================================================ */
+
 .app {
   min-height: 100vh;
   background: radial-gradient(circle at 50% 10%, #141c33 0%, #0b1020 70%);
@@ -468,8 +578,9 @@ onMounted(() => {
 }
 
 /* ============================================================================
- * 2. ШАПКА (HEADER) И НАВИГАЦИЯ
- * ============================================================================ */
+- 2. ШАПКА (HEADER) И НАВИГАЦИЯ
+- ============================================================================ */
+
 .header {
   display: flex;
   align-items: center;
@@ -608,8 +719,9 @@ onMounted(() => {
 }
 
 /* ============================================================================
- * 3. ГОСТЕВОЙ ЭКРАН (GUEST HERO)
- * ============================================================================ */
+- 3. ГОСТЕВОЙ ЭКРАН (GUEST HERO)
+- ============================================================================ */
+
 .guest-hero {
   padding: 80px 8% 60px;
   text-align: center;
@@ -680,8 +792,9 @@ onMounted(() => {
 }
 
 /* ============================================================================
- * 4. ДАШБОРД И КАРТОЧКИ ТУРНИРОВ
- * ============================================================================ */
+- 4. ДАШБОРД И КАРТОЧКИ ТУРНИРОВ
+- ============================================================================ */
+
 .dashboard-main {
   padding: 40px 8%;
 }
@@ -771,8 +884,9 @@ onMounted(() => {
 }
 
 /* ============================================================================
- * 5. МОДАЛЬНЫЕ ОКНА И ПОЛЯ ФОРМ
- * ============================================================================ */
+- 5. МОДАЛЬНЫЕ ОКНА И ПОЛЯ ФОРМ
+- ============================================================================ */
+
 .modal-backdrop {
   position: fixed;
   top: 0;
@@ -795,6 +909,12 @@ onMounted(() => {
   max-width: 450px;
   padding: 24px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+}
+
+.modal-large {
+  max-width: 550px;
+  max-height: 85vh;
+  overflow-y: auto;
 }
 
 .modal-header {
@@ -889,9 +1009,55 @@ onMounted(() => {
   background: rgba(255, 255, 255, 0.05);
 }
 
-/* ============================================================================
- * 6. БУДУЩИЕ СТИЛИ (PLACEHOLDERS):
- * - Стили драфт-сетки и подсветок текущего пика
- * - Стили интерактивных турнирных сеток (Single/Double Elimination)
- * ============================================================================ */
+/* Стили динамических карточек аккаунтов */
+.account-entry-card {
+  background: rgba(11, 16, 32, 0.6);
+  border: 1px solid #283044;
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.entry-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-weight: 600;
+  color: #7983f5;
+  font-size: 13px;
+  border-bottom: 1px dashed #283044;
+  padding-bottom: 6px;
+}
+
+.remove-entry-btn {
+  background: transparent;
+  border: 0;
+  color: #fc8181;
+  font-size: 12px;
+  cursor: pointer;
+}
+.remove-entry-btn:hover {
+  text-decoration: underline;
+}
+
+.add-account-btn {
+  background: rgba(88, 101, 242, 0.15);
+  border: 1px dashed #5865f2;
+  color: #7983f5;
+  padding: 10px;
+  border-radius: 6px;
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s;
+  width: 100%;
+  margin-bottom: 8px;
+}
+.add-account-btn:hover {
+  background: rgba(88, 101, 242, 0.3);
+  color: #fff;
+}
 </style>

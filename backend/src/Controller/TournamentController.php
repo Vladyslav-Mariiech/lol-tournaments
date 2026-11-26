@@ -91,11 +91,12 @@ class TournamentController extends AbstractController
         $payload = json_decode($request->getContent(), true) ?? [];
 
         try {
-            $registration = $registrationService->registerUser($user, $id, $payload);
+            $registrations = $registrationService->registerUser($user, $id, $payload);
+            $count = count($registrations);
 
             return $this->json([
-                'message' => 'Заявка успешно принята!',
-                'lolRank' => $registration->getLolRank(),
+                'message' => sprintf('Успешно зарегистрировано аккаунтов: %d!', $count),
+                'totalRegistered' => $count,
             ], Response::HTTP_CREATED);
         } catch (NotFoundHttpException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_NOT_FOUND);
