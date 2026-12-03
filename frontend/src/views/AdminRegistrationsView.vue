@@ -41,7 +41,7 @@ const fetchRegistrations = async () => {
   try {
     isLoading.value = true
     const response = await fetch(
-      `http://localhost:8000/api/tournaments/${tournamentId}/registrations`,
+      `/api/tournaments/${tournamentId}/registrations`,
     )
     if (!response.ok) {
       throw new Error('Не удалось загрузить список участников')

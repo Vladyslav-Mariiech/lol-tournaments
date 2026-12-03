@@ -111,7 +111,7 @@ function getFillPercent(t: Tournament): number {
 // ============================================================================
 async function fetchTournaments() {
   try {
-    const res = await fetch('http://localhost:8000/api/tournaments', { credentials: 'include' })
+    const res = await fetch('/api/tournaments', { credentials: 'include' })
     if (res.ok) {
       tournaments.value = await res.json()
     }
@@ -122,7 +122,7 @@ async function fetchTournaments() {
 
 async function createTournament() {
   try {
-    const res = await fetch('http://localhost:8000/api/tournaments', {
+    const res = await fetch('/api/tournaments', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -148,7 +148,7 @@ async function createTournament() {
 async function fetchUserAccounts() {
   if (!authStore.isAuthenticated) return
   try {
-    const res = await fetch('http://localhost:8000/api/user/accounts', { credentials: 'include' })
+    const res = await fetch('/api/user/accounts', { credentials: 'include' })
     if (res.ok) {
       const data = await res.json()
       userAccounts.value = data.accounts.filter((a: LolAccount) => !a.isUnlinked)
@@ -217,7 +217,7 @@ async function submitRegistration() {
 
   try {
     const res = await fetch(
-      `http://localhost:8000/api/tournaments/${selectedTournament.value.id}/register`,
+      `/api/tournaments/${selectedTournament.value.id}/register`,
       {
         method: 'POST',
         headers: {
@@ -248,7 +248,7 @@ async function submitRegistration() {
 
 async function toggleDevAdmin() {
   try {
-    const res = await fetch('http://localhost:8000/api/dev/toggle-admin', {
+    const res = await fetch('/api/dev/toggle-admin', {
       method: 'POST',
       credentials: 'include',
     })

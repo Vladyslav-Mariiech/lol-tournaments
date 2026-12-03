@@ -30,7 +30,7 @@ export const useAuthStore = defineStore('auth', () => {
   async function fetchUser() {
     isLoading.value = true
     try {
-      const response = await fetch('http://localhost:8000/api/auth/me', {
+      const response = await fetch('/api/auth/me', {
         credentials: 'include', // Обязательно передаем Cookie сессии!
       })
 
@@ -57,13 +57,13 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   function login() {
-    window.location.href = 'http://localhost:8000/api/auth/discord'
+    window.location.href = '/api/auth/discord'
   }
 
   function logout() {
     user.value = null
     isAuthenticated.value = false
-    window.location.href = 'http://localhost:8000/api/auth/logout'
+    window.location.href = '/api/auth/logout'
   }
 
   return {
