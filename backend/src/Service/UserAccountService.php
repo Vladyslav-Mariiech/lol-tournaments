@@ -53,7 +53,7 @@ class UserAccountService
         $account->setPuuid($puuid);
         $account->setGameName($riotData['gameName']);
         $account->setTagLine($riotData['tagLine']);
-        $account->setRegion($region);
+        $account->setRegion($riotData['foundRegion'] ?? $region);
         $account->setLolRank($riotData['rankDisplay']);
         $account->setIsPrimary(!$hasActiveAccounts);
 
@@ -63,7 +63,7 @@ class UserAccountService
         $this->logAction($user, 'LINK', [
             'puuid' => $puuid,
             'riotId' => $account->getRiotId(),
-            'region' => $region,
+            'region' => $account->getRegion(),
             'rank' => $account->getLolRank(),
         ]);
 

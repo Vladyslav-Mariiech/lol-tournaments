@@ -5,6 +5,7 @@ namespace App\Service;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\MonologBridge\Attribute\WithMonologChannel;
 
 class RiotApiService
 {
@@ -32,6 +33,22 @@ class RiotApiService
         };
     }
 
+    public function buildExternalLinks(string $riotId, string $region): array
+    {
+        $parts = explode('#', trim($riotId));
+        $gameName = $parts[0] ?? $riotId;
+        $tagLine = $parts[1] ?? '';
+
+        $regionSlug = $this->getRegionSlug($region);
+        $userSlug = rawurlencode($gameName) . '-' . rawurlencode($tagLine);
+
+        return [
+            'opgg' => sprintf('https://op.gg/lol/summoners/%s/%s', $regionSlug, $userSlug),
+            'leagueOfGraphs' => sprintf('https://www.leagueofgraphs.com/summoner/%s/%s', $regionSlug, $userSlug),
+            'dpm' => sprintf('https://dpm.lol/%s', $userSlug),
+        ];
+    }
+
     public function getPlayerData(string $riotId, string $preferredRegion = 'ru'): ?array
     {
         $parts = explode('#', trim($riotId));
@@ -54,6 +71,10 @@ class RiotApiService
             ]);
 
             if ($accountResponse->getStatusCode() !== 200) {
+                $this->logger->warning('Riot Account-v1 non-200 response', [
+                    'status' => $accountResponse->getStatusCode(),
+                    'riotId' => $riotId,
+                ]);
                 return null;
             }
 
@@ -126,13 +147,15 @@ class RiotApiService
             }
 
             $regionSlug = $this->getRegionSlug($foundRegion);
-            $userSlug = rawurlencode($exactGameName) . '-' . rawurlencode($exactTagLine);
+            $fullRiotId = $exactGameName . '#' . $exactTagLine;
 
             return [
+                'puuid' => $puuid,
                 'gameName' => $exactGameName,
                 'tagLine' => $exactTagLine,
-                'fullRiotId' => $exactGameName . '#' . $exactTagLine,
+                'fullRiotId' => $fullRiotId,
                 'region' => strtoupper($regionSlug),
+                'foundRegion' => $foundRegion,
                 'rankDisplay' => $rankDisplay,
                 'tier' => $tier,
                 'rank' => $rank,
@@ -140,11 +163,7 @@ class RiotApiService
                 'wins' => $wins,
                 'losses' => $losses,
                 'winrate' => ($wins + $losses) > 0 ? round(($wins / ($wins + $losses)) * 100, 1) : 0,
-                'externalLinks' => [
-                    'opgg' => sprintf('https://op.gg/lol/summoners/%s/%s', $regionSlug, $userSlug),
-                    'leagueOfGraphs' => sprintf('https://www.leagueofgraphs.com/summoner/%s/%s', $regionSlug, $userSlug),
-                    'dpm' => sprintf('https://dpm.lol/%s', $userSlug),
-                ]
+                'externalLinks' => $this->buildExternalLinks($fullRiotId, $foundRegion),
             ];
         } catch (\Throwable $e) {
             $this->logger->error('RiotAPI Exception: ' . $e->getMessage());
