@@ -1,10 +1,10 @@
-
 * {
   box-sizing: border-box;
 }
 
 html {
   scroll-behavior: smooth;
+  color-scheme: dark;
 }
 
 html,
@@ -18,8 +18,10 @@ body,
 
 body {
   min-width: 320px;
-  background: #0b1020;
-  font-family: Arial, sans-serif;
+  background: #07060b;
+  color: #f4f1f8;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
 #app {
@@ -28,4 +30,23 @@ body {
 
 button {
   font: inherit;
+}
+
+/* Тёмный скроллбар под стиль модальных окон */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: #07060b;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(216, 195, 165, 0.25);
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #e11d48;
 }

@@ -1,14 +1,12 @@
 <script setup lang="ts">
-// ============================================================================
-// 1. ИМПОРТЫ И ИНИЦИАЛИЗА СТОРОВ
-// ============================================================================
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
+import akaliHero from '@/assets/akali_hero_firestarter.jpg'
 
 const authStore = useAuthStore()
 
 // ============================================================================
-// 2. ИНТЕРФЕЙСЫ И ТИПЫ ДАННЫХ
+// 1. ИНТЕРФЕЙСЫ И ТИПЫ ДАННЫХ
 // ============================================================================
 interface Tournament {
   id: number
@@ -37,12 +35,17 @@ interface RegistrationEntry {
 }
 
 // ============================================================================
-// 3. РЕАКТИВНОЕ СОСТОЯНИЕ (STATE)
+// 2. СОСТОЯНИЕ (STATE)
 // ============================================================================
-// Список турниров
 const tournaments = ref<Tournament[]>([])
+const userAccounts = ref<LolAccount[]>([])
 
-// Модальное окно создания турнира (Для Администратора)
+// UI-меню в шапке и параллакс Hero
+const showNavMenu = ref(false)
+const showProfileMenu = ref(false)
+const parallax = ref({ x: 0, y: 0 })
+
+// Модальное окно создания турнира (Admin)
 const showCreateModal = ref(false)
 const newTournament = ref({
   name: '',
@@ -51,21 +54,61 @@ const newTournament = ref({
   startDate: '',
 })
 
-// Модальное окно регистрации участников (Для игроков)
+// Модальное окно пакетной регистрации
 const showRegisterModal = ref(false)
 const selectedTournament = ref<Tournament | null>(null)
-
-// Состояние для Riot-аккаунтов пользователя
-const userAccounts = ref<LolAccount[]>([])
 const registrationEntries = ref<RegistrationEntry[]>([])
+const registrationError = ref<string | null>(null)
+
+const primaryAccount = computed<LolAccount | null>(() => {
+  return userAccounts.value.find((a) => a.isPrimary) || userAccounts.value[0] || null
+})
+
+// ============================================================================
+// 3. UI-ХЕЛПЕРЫ (ПАРАЛЛАКС, СКРОЛЛ, ФОРМАТ ДАТЫ)
+// ============================================================================
+function handleHeroMouseMove(e: MouseEvent) {
+  const x = (e.clientX / window.innerWidth - 0.5) * -18
+  const y = (e.clientY / window.innerHeight - 0.5) * -14
+  parallax.value = { x, y }
+}
+
+function scrollToTournaments() {
+  const el = document.getElementById('tournaments')
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth' })
+  }
+}
+
+function closeDropdowns(e: MouseEvent) {
+  const target = e.target as HTMLElement | null
+  if (!target?.closest('.dropdown-wrapper')) {
+    showNavMenu.value = false
+    showProfileMenu.value = false
+  }
+}
+
+function formatDate(dateStr: string | null): string {
+  if (!dateStr) return 'Дата уточняется'
+  const parsed = new Date(dateStr.replace(' ', 'T'))
+  if (Number.isNaN(parsed.getTime())) return dateStr
+  return new Intl.DateTimeFormat('ru-RU', {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(parsed)
+}
+
+function getFillPercent(t: Tournament): number {
+  if (!t.maxTeams) return 0
+  const current = t.registeredTeams ?? 0
+  return Math.min(100, Math.round((current / t.maxTeams) * 100))
+}
 
 // ============================================================================
 // 4. МЕТОДЫ ВЗАИМОДЕЙСТВИЯ С API
 // ============================================================================
-
-/**
- * 4.1 Получение списка текущих турниров
- */
 async function fetchTournaments() {
   try {
     const res = await fetch('http://localhost:8000/api/tournaments', { credentials: 'include' })
@@ -77,14 +120,14 @@ async function fetchTournaments() {
   }
 }
 
-/**
- * 4.2 Создание турнира (Доступно только ROLE_ADMIN)
- */
 async function createTournament() {
   try {
     const res = await fetch('http://localhost:8000/api/tournaments', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
       credentials: 'include',
       body: JSON.stringify(newTournament.value),
     })
@@ -94,17 +137,14 @@ async function createTournament() {
       newTournament.value = { name: '', format: '5v5', maxTeams: 16, startDate: '' }
       await fetchTournaments()
     } else {
-      const err = await res.json()
-      alert(err.error || 'Ошибка при создании турнира')
+      const err = await res.json().catch(() => null)
+      alert(err?.error || err?.detail || 'Ошибка при создании турнира')
     }
   } catch (e) {
     console.error('Ошибка создания турнира:', e)
   }
 }
 
-/**
- * 4.3 Загрузка привязанных аккаунтов пользователя
- */
 async function fetchUserAccounts() {
   if (!authStore.isAuthenticated) return
   try {
@@ -118,20 +158,16 @@ async function fetchUserAccounts() {
   }
 }
 
-/**
- * 4.4 Открытие модалки регистрации и инициализация карточек аккаунтов
- */
 async function openRegisterModal(tournament: Tournament) {
   selectedTournament.value = tournament
+  registrationError.value = null
   showRegisterModal.value = true
 
   await fetchUserAccounts()
 
-  const primaryAccount = userAccounts.value.find((a: LolAccount) => a.isPrimary)
   const firstAccount = userAccounts.value[0]
-
-  const defaultAccountId: number | 'new' = primaryAccount
-    ? primaryAccount.id
+  const defaultAccountId: number | 'new' = primaryAccount.value
+    ? primaryAccount.value.id
     : firstAccount
       ? firstAccount.id
       : 'new'
@@ -146,9 +182,6 @@ async function openRegisterModal(tournament: Tournament) {
   ]
 }
 
-/**
- * 4.5 Добавление еще одного блока аккаунта в модальное окно
- */
 function addRegistrationEntry() {
   registrationEntries.value.push({
     selectedAccountId: 'new',
@@ -158,20 +191,15 @@ function addRegistrationEntry() {
   })
 }
 
-/**
- * 4.6 Удаление блока аккаунта
- */
 function removeRegistrationEntry(index: number) {
   if (registrationEntries.value.length > 1) {
     registrationEntries.value.splice(index, 1)
   }
 }
 
-/**
- * 4.7 Пакетная отправка списка аккаунтов на бэкенд
- */
 async function submitRegistration() {
   if (!selectedTournament.value) return
+  registrationError.value = null
 
   const payloadAccounts = registrationEntries.value.map((entry) => {
     if (entry.selectedAccountId !== 'new') {
@@ -192,29 +220,32 @@ async function submitRegistration() {
       `http://localhost:8000/api/tournaments/${selectedTournament.value.id}/register`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
         credentials: 'include',
         body: JSON.stringify({ accounts: payloadAccounts }),
       },
     )
 
-    const data = await res.json()
+    const data = await res.json().catch(() => null)
 
     if (res.ok) {
-      alert(data.message)
+      alert(data?.message || 'Регистрация прошла успешно')
       showRegisterModal.value = false
       await fetchTournaments()
+      await fetchUserAccounts()
     } else {
-      alert(data.error || 'Ошибка регистрации')
+      registrationError.value =
+        data?.error || data?.detail || `Ошибка сервера (HTTP ${res.status})`
     }
   } catch (e) {
     console.error('Ошибка регистрации:', e)
+    registrationError.value = 'Не удалось связаться с сервером'
   }
 }
 
-/**
- * 4.8 Dev-метод быстрой смены роли текущего пользователя
- */
 async function toggleDevAdmin() {
   try {
     const res = await fetch('http://localhost:8000/api/dev/toggle-admin', {
@@ -223,6 +254,7 @@ async function toggleDevAdmin() {
     })
     if (res.ok) {
       await authStore.fetchUser()
+      showProfileMenu.value = false
     }
   } catch (e) {
     console.error('Ошибка переключения роли:', e)
@@ -230,173 +262,294 @@ async function toggleDevAdmin() {
 }
 
 // ============================================================================
-// 5. ЖИЗНЕННЫЙ ЦИКЛ КОМПОНЕНТА
+// 5. ЖИЗНЕННЫЙ ЦИКЛ
 // ============================================================================
-onMounted(() => {
-  authStore.fetchUser()
-  fetchTournaments()
+onMounted(async () => {
+  document.addEventListener('click', closeDropdowns)
+  await authStore.fetchUser()
+  await Promise.all([fetchTournaments(), fetchUserAccounts()])
+})
+
+onUnmounted(() => {
+  document.removeEventListener('click', closeDropdowns)
 })
 </script>
 
 <template>
   <div class="app">
+    <!-- Тонкий слой плёночного зерна поверх всего экрана -->
+    <div class="grain-overlay" aria-hidden="true"></div>
+
     <!-- ================================================================== -->
-    <!-- 1. ЭКРАН ЗАГРУЗКИ СЕССИИ (LOADER)                                 -->
+    <!-- 1. ЭКРАН ЗАГРУЗКИ СЕССИИ                                           -->
     <!-- ================================================================== -->
     <div v-if="authStore.isLoading" class="loader-screen">
       <div class="spinner"></div>
-      <p>Загрузка платформы...</p>
+      <p class="eyebrow">ЗАГРУЗКА ПЛАТФОРМЫ</p>
     </div>
 
-    <!-- ================================================================== -->
-    <!-- 2. ЭКРАН НЕАВТОРИЗОВАННОГО ПОЛЬЗОВАТЕЛЯ (GUEST LANDING)            -->
-    <!-- ================================================================== -->
-    <template v-else-if="!authStore.isAuthenticated">
-      <header class="header">
-        <a class="logo" href="/">LoL Tournaments</a>
-        <button class="discord-button" @click="authStore.login">Войти через Discord</button>
+    <template v-else>
+      <!-- ================================================================ -->
+      <!-- 2. ТРЁХКОЛОННЫЙ ЭДИТОРИАЛ-ХЕДЕР ПОВЕРХ АРТА                      -->
+      <!-- ================================================================ -->
+      <header class="editorial-header">
+        <!-- Левая колонка: минималистичное меню -->
+        <div class="header-left dropdown-wrapper">
+          <button
+            type="button"
+            class="menu-trigger"
+            @click.stop="showNavMenu = !showNavMenu; showProfileMenu = false"
+          >
+            <span>МЕНЮ</span>
+            <span class="chevron" :class="{ open: showNavMenu }">▾</span>
+          </button>
+
+          <div v-if="showNavMenu" class="editorial-dropdown left-dropdown">
+            <a href="#" @click="showNavMenu = false">Главная</a>
+            <a href="#tournaments" @click="showNavMenu = false; scrollToTournaments()">
+              Турниры
+            </a>
+            <a v-if="authStore.isAuthenticated" href="#my-teams" @click="showNavMenu = false">
+              Мои команды
+            </a>
+            <button
+              v-if="authStore.isAdmin"
+              type="button"
+              class="dropdown-action accent"
+              @click="showCreateModal = true; showNavMenu = false"
+            >
+              + Создать турнир
+            </button>
+          </div>
+        </div>
+
+        <!-- Центральная колонка: журнальный логотип -->
+        <a href="/" class="brand-wordmark">
+          <span class="brand-sub">K/DA • DRAFT LEAGUE</span>
+          <span class="brand-main">LOL TOURNAMENTS</span>
+        </a>
+
+        <!-- Правая колонка: вход или капсула игрока -->
+        <div class="header-right">
+          <button
+            v-if="!authStore.isAuthenticated"
+            type="button"
+            class="editorial-outline-btn"
+            @click="authStore.login"
+          >
+            ВОЙТИ ЧЕРЕЗ DISCORD
+          </button>
+
+          <div v-else class="profile-cluster dropdown-wrapper">
+            <!-- Чип основного Riot-аккаунта -->
+            <div v-if="primaryAccount" class="riot-pill" title="Основной привязанный аккаунт">
+              <span class="riot-dot"></span>
+              <span class="riot-id">{{ primaryAccount.riotId }}</span>
+              <span v-if="primaryAccount.lolRank" class="riot-rank">
+                {{ primaryAccount.lolRank.split(' (')[0] }}
+              </span>
+            </div>
+
+            <!-- Триггер профиля -->
+            <button
+              type="button"
+              class="profile-trigger"
+              @click.stop="showProfileMenu = !showProfileMenu; showNavMenu = false"
+            >
+              <img :src="authStore.avatarUrl" alt="Avatar" class="user-avatar" />
+              <span class="user-name">{{ authStore.user?.username }}</span>
+              <span v-if="authStore.isAdmin" class="admin-tag">ADMIN</span>
+              <span class="chevron" :class="{ open: showProfileMenu }">▾</span>
+            </button>
+
+            <!-- Выпадающее меню профиля -->
+            <div v-if="showProfileMenu" class="editorial-dropdown right-dropdown">
+              <div class="dropdown-header-info">
+                <span class="muted-label">Riot-аккаунтов привязано:</span>
+                <strong>{{ userAccounts.length }}</strong>
+              </div>
+
+              <button type="button" class="dropdown-action" @click="toggleDevAdmin">
+                {{ authStore.isAdmin ? '⚙ Снять права Admin' : '⚙ Выдать права Admin' }}
+              </button>
+
+              <button type="button" class="dropdown-action danger" @click="authStore.logout">
+                Выйти из аккаунта
+              </button>
+            </div>
+          </div>
+        </div>
       </header>
 
-      <main class="guest-hero">
-        <div class="hero-content">
-          <span class="hero-badge">Discord Community League</span>
-          <h1>Любительские турниры League of Legends</h1>
-          <p>
-            Участвуй в регулярных 5v5 и 1v1 турнирах, собирай команды, поднимайся в рейтинге и
-            соревнуйся с игроками нашего сообщества.
+      <!-- ================================================================ -->
+      <!-- 3. ПОЛНОЭКРАННЫЙ HERO С АКАЛИ                                    -->
+      <!-- ================================================================ -->
+      <section class="akali-hero" @mousemove="handleHeroMouseMove">
+        <!-- Слой сплеш-арта с параллаксом -->
+        <div
+          class="hero-artwork"
+          :style="{
+            backgroundImage: `url(${akaliHero})`,
+            transform: `scale(1.06) translate3d(${parallax.x}px, ${parallax.y}px, 0)`,
+          }"
+        ></div>
+
+        <!-- Многослойная виньетка и градиентное растворение в фон -->
+        <div class="hero-vignette"></div>
+
+        <!-- Центральная типографика -->
+        <div class="hero-centerpiece">
+          <p class="eyebrow">
+            {{
+              authStore.isAuthenticated
+                ? `ДОБРО ПОЖАЛОВАТЬ, ${authStore.user?.username?.toUpperCase()}`
+                : 'DISCORD COMMUNITY LEAGUE • SEASON 2026'
+            }}
           </p>
 
-          <button class="discord-button-large" @click="authStore.login">
-            <svg class="discord-icon" viewBox="0 0 127.14 96.36" width="24" height="24">
-              <path
-                fill="currentColor"
-                d="M107.7 8.07A105.15 105.15 0 0 0 81.47 0a72.06 72.06 0 0 0-3.36 6.83 97.68 97.68 0 0 0-29.11 0A72.37 72.37 0 0 0 45.64 0a105.89 105.89 0 0 0-26.25 8.09C2.79 32.65-1.71 56.6.54 80.21a105.73 105.73 0 0 0 32.17 16.15 77.7 77.7 0 0 0 6.89-11.11 68.42 68.42 0 0 1-10.85-5.18c.91-.66 1.8-1.34 2.66-2a75.57 75.57 0 0 0 64.32 0c.87.68 1.75 1.36 2.66 2a68.68 68.68 0 0 1-10.87 5.19 77 77 0 0 0 6.89 11.1 105.25 105.25 0 0 0 32.19-16.14c2.64-27.38-4.51-51.11-18.91-72.15zM42.45 65.69c-6.32 0-11.53-5.8-11.53-12.9 0-7.1 5.09-12.9 11.53-12.9 6.48 0 11.63 5.84 11.53 12.9 0 7.1-5.05 12.9-11.53 12.9zm42.24 0c-6.32 0-11.53-5.8-11.53-12.9 0-7.1 5.09-12.9 11.53-12.9 6.48 0 11.63 5.84 11.53 12.9 0 7.1-5.05 12.9-11.53 12.9z"
-              />
-            </svg>
-            Авторизоваться через Discord
-          </button>
-        </div>
+          <h1 class="editorial-title">
+            {{ authStore.isAuthenticated ? 'АРЕНА ДРАФТОВ' : 'ИГРАЙ НА ПРЕДЕЛЕ' }}
+          </h1>
 
-        <div class="features-grid">
-          <div class="feature-card">
-            <div class="feature-icon">🏆</div>
-            <h3>Разнообразие форматов</h3>
-            <p>5v5 Summoner's Rift и 1v1 ARAM турниры для любого уровня игры.</p>
+          <p class="hero-subtitle">
+            {{
+              authStore.isAuthenticated
+                ? 'Выбирай открытый турнир, заявляй основу и смурфов в один клик и врывайся в сетку.'
+                : 'Закрытые 5v5 и 1v1 турниры сообщества. Мгновенная авторизация через Discord и автоматический сбор рангов Riot ID.'
+            }}
+          </p>
+
+          <div class="hero-cta-row">
+            <button
+              v-if="!authStore.isAuthenticated"
+              type="button"
+              class="crimson-btn"
+              @click="authStore.login"
+            >
+              АВТОРИЗОВАТЬСЯ ЧЕРЕЗ DISCORD
+            </button>
+
+            <button
+              v-else-if="authStore.isAdmin"
+              type="button"
+              class="crimson-btn"
+              @click="showCreateModal = true"
+            >
+              + СОЗДАТЬ ТУРНИР
+            </button>
           </div>
-          <div class="feature-card">
-            <div class="feature-icon">🛡️</div>
-            <h3>Быстрая регистрация</h3>
-            <p>Вход в один клик через Discord без подтверждения почты и сложных форм.</p>
-          </div>
-          <div class="feature-card">
-            <div class="feature-icon">⚡</div>
-            <h3>Автоматические сетки</h3>
-            <p>Генерация турнирных сеток и удобный ввод результатов матчей.</p>
-          </div>
-        </div>
-      </main>
-    </template>
 
-    <!-- ================================================================== -->
-    <!-- 3. ОСНОВНОЙ ДАШБОРД (DASHBOARD - АВТОРИЗОВАН)                     -->
-    <!-- ================================================================== -->
-    <template v-else>
-      <!-- 3.1 ШАПКА И ПРОФИЛЬ -->
-      <header class="header">
-        <a class="logo" href="/">LoL Tournaments</a>
-
-        <nav class="navigation">
-          <a href="#" class="active">Главная</a>
-          <a href="#tournaments">Турниры</a>
-          <a href="#my-teams">Мои команды</a>
-        </nav>
-
-        <div class="user-profile">
-          <img :src="authStore.avatarUrl" alt="Avatar" class="user-avatar" />
-          <span class="user-name">{{ authStore.user?.username }}</span>
-          <span v-if="authStore.isAdmin" class="admin-badge">Admin</span>
-
-          <!-- Dev-переключатель роли -->
-          <button class="dev-toggle-btn" @click="toggleDevAdmin">
-            {{ authStore.isAdmin ? 'Снять Admin' : 'Дать Admin' }}
+          <!-- Кольцевой индикатор скролла как в референсе -->
+          <button
+            type="button"
+            class="scroll-ring"
+            aria-label="Перейти к турнирам"
+            @click="scrollToTournaments"
+          >
+            <span class="scroll-arrow">↓</span>
           </button>
 
-          <button class="logout-button" @click="authStore.logout">Выйти</button>
+          <span class="hero-footer-caption">СПИСОК ТУРНИРОВ НИЖЕ</span>
         </div>
-      </header>
+      </section>
 
-      <!-- 3.2 ОСНОВНОЙ КОНТЕНТ -->
-      <main class="dashboard-main">
-        <!-- Герой-блок -->
-        <section class="dashboard-hero">
-          <div>
-            <h2>Добро пожаловать, {{ authStore.user?.username }}!</h2>
-            <p>Выбирай доступный турнир или подавай заявку на участие в драфте.</p>
-          </div>
+      <!-- ================================================================ -->
+      <!-- 4. СЕКЦИЯ ТУРНИРОВ                                               -->
+      <!-- ================================================================ -->
+      <main id="tournaments" class="tournaments-container">
+        <div class="section-heading">
+          <span class="eyebrow">РАСПИСАНИЕ И РЕГИСТРАЦИЯ</span>
+          <h2>Текущие и предстоящие турниры</h2>
+        </div>
 
-          <button v-if="authStore.isAdmin" class="primary-button" @click="showCreateModal = true">
-            + Создать турнир
-          </button>
-        </section>
+        <!-- Пустое состояние -->
+        <div v-if="tournaments.length === 0" class="empty-glass">
+          <p class="eyebrow">НЕТ АКТИВНЫХ СОБЫТИЙ</p>
+          <h3>Турниров пока нет</h3>
+          <p>
+            {{
+              authStore.isAdmin
+                ? 'Создайте первый турнир кнопкой в верхнем меню.'
+                : 'Организаторы скоро опубликуют анонс новых матчей.'
+            }}
+          </p>
+        </div>
 
-        <!-- 3.3 СЕТКА / СПИСОК ТУРНИРОВ -->
-        <section id="tournaments" class="tournaments-section">
-          <div class="section-header">
-            <h2>Текущие и предстоящие турниры</h2>
-          </div>
+        <!-- Сетка стеклянных карточек -->
+        <div v-else class="tournaments-grid">
+          <article v-for="t in tournaments" :key="t.id" class="glass-card">
+            <div class="card-top">
+              <span class="pill-format">{{ t.format }}</span>
+              <span class="pill-status" :class="t.status">
+                <span class="pulse-dot"></span>
+                {{ t.status }}
+              </span>
+            </div>
 
-          <!-- Пустой список -->
-          <div v-if="tournaments.length === 0" class="empty-state">
-            <div class="empty-icon">⚔️</div>
-            <h3>Турниров пока нет</h3>
-            <p v-if="authStore.isAdmin">
-              Организаторы ещё не создали турниры. Нажмите «+ Создать турнир» выше!
-            </p>
-            <p v-else>
-              Организаторы ещё не запланировали новые матчи. Следите за анонсами в Discord!
-            </p>
-          </div>
+            <h3 class="card-title">{{ t.name }}</h3>
 
-          <!-- Список доступных турниров -->
-          <div v-else class="tournaments-grid">
-            <div v-for="t in tournaments" :key="t.id" class="tournament-card">
-              <div class="card-header">
-                <span class="format-tag">{{ t.format }}</span>
-                <span class="status-tag" :class="t.status">{{ t.status }}</span>
+            <div class="card-meta">
+              <div class="meta-row">
+                <span class="meta-label">СТАРТ МАТЧЕЙ</span>
+                <span class="meta-value">{{ formatDate(t.startDate) }}</span>
               </div>
 
-              <h3 class="tournament-title">{{ t.name }}</h3>
-
-              <div class="tournament-details">
-                <p><strong>Участников:</strong> {{ t.registeredTeams ?? 0 }} / {{ t.maxTeams }}</p>
-                <p v-if="t.startDate"><strong>Дата старта:</strong> {{ t.startDate }}</p>
+              <div class="meta-row">
+                <span class="meta-label">УЧАСТНИКИ</span>
+                <span class="meta-value">
+                  {{ t.registeredTeams ?? 0 }} / {{ t.maxTeams }}
+                </span>
               </div>
 
-              <!-- Кнопка вызова модального окна регистрации -->
-              <button class="join-button" @click="openRegisterModal(t)">Зарегистрироваться</button>
+              <!-- Шкала заполнения слотов -->
+              <div class="slot-track">
+                <div class="slot-fill" :style="{ width: `${getFillPercent(t)}%` }"></div>
+              </div>
+            </div>
+
+            <div class="card-actions">
+              <button
+                v-if="authStore.isAuthenticated"
+                type="button"
+                class="card-join-btn"
+                @click="openRegisterModal(t)"
+              >
+                ЗАРЕГИСТРИРОВАТЬСЯ
+              </button>
+              <button
+                v-else
+                type="button"
+                class="card-join-btn"
+                @click="authStore.login"
+              >
+                ВОЙТИ ДЛЯ УЧАСТИЯ
+              </button>
 
               <router-link
                 v-if="authStore.isAdmin"
                 :to="`/admin/tournaments/${t.id}/registrations`"
-                class="admin-link-button"
+                class="admin-roster-link"
               >
-                📋 Список участников (Admin)
+                СПИСОК УЧАСТНИКОВ (ADMIN) →
               </router-link>
             </div>
-          </div>
-        </section>
+          </article>
+        </div>
       </main>
 
       <!-- ================================================================ -->
-      <!-- 4. МОДАЛЬНЫЕ ОКНА                                                -->
+      <!-- 5. МОДАЛЬНЫЕ ОКНА                                                -->
       <!-- ================================================================ -->
 
-      <!-- 4.1 МОДАЛКА СОЗДАНИЯ ТУРНИРА (ТОЛЬКО ДЛЯ АДМИНИСТРАТОРА) -->
+      <!-- 5.1 СОЗДАНИЕ ТУРНИРА -->
       <div v-if="showCreateModal" class="modal-backdrop" @click.self="showCreateModal = false">
-        <div class="modal">
+        <div class="glass-modal">
           <div class="modal-header">
-            <h3>Создание нового турнира</h3>
-            <button class="close-btn" @click="showCreateModal = false">&times;</button>
+            <div>
+              <span class="eyebrow">ПАНЕЛЬ ОРГАНИЗАТОРА</span>
+              <h3>Новый турнир</h3>
+            </div>
+            <button type="button" class="close-btn" @click="showCreateModal = false">&times;</button>
           </div>
 
           <form @submit.prevent="createTournament" class="modal-form">
@@ -406,7 +559,7 @@ onMounted(() => {
                 v-model="newTournament.name"
                 type="text"
                 required
-                placeholder="например, Summer Draft Cup #1"
+                placeholder="например, K/DA Neon Cup #1"
                 class="form-input"
               />
             </div>
@@ -436,25 +589,30 @@ onMounted(() => {
             </div>
 
             <div class="modal-actions">
-              <button type="button" class="cancel-button" @click="showCreateModal = false">
+              <button type="button" class="ghost-btn" @click="showCreateModal = false">
                 Отмена
               </button>
-              <button type="submit" class="primary-button">Создать</button>
+              <button type="submit" class="crimson-btn">Создать</button>
             </div>
           </form>
         </div>
       </div>
 
-      <!-- 4.2 МОДАЛКА ПАКЕТНОЙ РЕГИСТРАЦИИ НА ТУРНИР -->
+      <!-- 5.2 ПАКЕТНАЯ РЕГИСТРАЦИЯ НА ТУРНИР -->
       <div
         v-if="showRegisterModal && selectedTournament"
         class="modal-backdrop"
         @click.self="showRegisterModal = false"
       >
-        <div class="modal modal-large">
+        <div class="glass-modal modal-large">
           <div class="modal-header">
-            <h3>Регистрация на {{ selectedTournament.name }}</h3>
-            <button class="close-btn" @click="showRegisterModal = false">&times;</button>
+            <div>
+              <span class="eyebrow">ЗАЯВКА НА УЧАСТИЕ</span>
+              <h3>{{ selectedTournament.name }}</h3>
+            </div>
+            <button type="button" class="close-btn" @click="showRegisterModal = false">
+              &times;
+            </button>
           </div>
 
           <form @submit.prevent="submitRegistration" class="modal-form">
@@ -464,7 +622,7 @@ onMounted(() => {
               class="account-entry-card"
             >
               <div class="entry-header">
-                <span>Аккаунт #{{ index + 1 }}</span>
+                <span>АККАУНТ #{{ index + 1 }}</span>
                 <button
                   v-if="registrationEntries.length > 1"
                   type="button"
@@ -475,7 +633,6 @@ onMounted(() => {
                 </button>
               </div>
 
-              <!-- Выбор имеющегося аккаунта -->
               <div v-if="userAccounts.length > 0" class="form-group">
                 <label>Выберите Riot-аккаунт</label>
                 <select v-model="entry.selectedAccountId" class="form-select">
@@ -487,7 +644,6 @@ onMounted(() => {
                 </select>
               </div>
 
-              <!-- Ручной ввод Riot ID (если выбрано "+ Привязать новый") -->
               <template v-if="entry.selectedAccountId === 'new'">
                 <div class="form-group">
                   <label>Riot ID (GameName#TagLine)</label>
@@ -495,7 +651,7 @@ onMounted(() => {
                     v-model="entry.riotId"
                     type="text"
                     required
-                    placeholder="например, Rayden#EUW"
+                    placeholder="например, Rayden#RU1"
                     class="form-input"
                   />
                 </div>
@@ -513,7 +669,7 @@ onMounted(() => {
                 </div>
               </template>
 
-              <div class="form-group checkbox-group">
+              <div class="checkbox-group">
                 <label class="checkbox-label">
                   <input type="checkbox" v-model="entry.isCaptainWilling" />
                   <span>Готов быть капитаном для этого аккаунта</span>
@@ -521,16 +677,20 @@ onMounted(() => {
               </div>
             </div>
 
-            <!-- Кнопка добавления еще одной строки -->
             <button type="button" class="add-account-btn" @click="addRegistrationEntry">
               + Добавить ещё аккаунт
             </button>
 
+            <!-- Плашка вывода ошибки при неудачной отправке -->
+            <div v-if="registrationError" class="error-banner">
+              {{ registrationError }}
+            </div>
+
             <div class="modal-actions">
-              <button type="button" class="cancel-button" @click="showRegisterModal = false">
+              <button type="button" class="ghost-btn" @click="showRegisterModal = false">
                 Отмена
               </button>
-              <button type="submit" class="primary-button">
+              <button type="submit" class="crimson-btn">
                 Зарегистрировать {{ registrationEntries.length }} акк.
               </button>
             </div>
@@ -543,34 +703,65 @@ onMounted(() => {
 
 <style scoped>
 /* ============================================================================
-- БАЗОВЫЕ СТИЛИ И ОБЩИЙ ЛЕЙАУТ
-- ============================================================================ */
-
+   1. ОБЩИЕ ПЕРЕМЕННЫЕ И БАЗА (CYBER-EDITORIAL / AKALI)
+   ============================================================================ */
 .app {
+  --bg-obsidian: #07060b;
+  --bg-surface: rgba(14, 12, 22, 0.74);
+  --crimson: #e11d48;
+  --crimson-glow: rgba(225, 29, 72, 0.45);
+  --violet: #9333ea;
+  --pearl: #f4f1f8;
+  --muted: #9892a6;
+  --champagne: #d8c3a5;
+
   min-height: 100vh;
-  background: radial-gradient(circle at 50% 10%, #141c33 0%, #0b1020 70%);
-  color: #f5f5f5;
-  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background-color: var(--bg-obsidian);
+  color: var(--pearl);
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  position: relative;
+  overflow-x: hidden;
 }
 
-/* Экраны загрузки */
+/* Тонкая плёночная текстура */
+.grain-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 50;
+  opacity: 0.035;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.8) 1px, transparent 0);
+  background-size: 24px 24px;
+}
+
+.eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: var(--champagne);
+  margin: 0;
+}
+
+/* Экран загрузки */
 .loader-screen {
+  min-height: 100vh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 100vh;
-  color: #a9b4c9;
+  gap: 16px;
 }
+
 .spinner {
-  width: 40px;
-  height: 40px;
-  border: 3px solid rgba(255, 255, 255, 0.1);
+  width: 38px;
+  height: 38px;
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-top-color: var(--crimson);
   border-radius: 50%;
-  border-top-color: #5865f2;
-  animation: spin 1s ease-in-out infinite;
-  margin-bottom: 16px;
+  animation: spin 0.9s linear infinite;
 }
+
 @keyframes spin {
   to {
     transform: rotate(360deg);
@@ -578,358 +769,606 @@ onMounted(() => {
 }
 
 /* ============================================================================
-- 2. ШАПКА (HEADER) И НАВИГАЦИЯ
-- ============================================================================ */
-
-.header {
-  display: flex;
+   2. ТРЁХКОЛОННЫЙ ЭДИТОРИАЛ-ХЕДЕР
+   ============================================================================ */
+.editorial-header {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  justify-content: space-between;
-  padding: 20px 8%;
-  border-bottom: 1px solid rgba(40, 48, 68, 0.7);
-  backdrop-filter: blur(8px);
+  padding: 22px 5%;
+  background: linear-gradient(180deg, rgba(7, 6, 11, 0.85) 0%, rgba(7, 6, 11, 0) 100%);
+  backdrop-filter: blur(6px);
 }
 
-.logo {
-  color: #d4af65;
-  font-size: 22px;
-  font-weight: 700;
-  text-decoration: none;
-  letter-spacing: 0.5px;
+.header-left {
+  justify-self: start;
 }
 
-.navigation {
-  display: flex;
-  gap: 24px;
+.header-right {
+  justify-self: end;
 }
 
-.navigation a {
-  color: #a9b4c9;
-  text-decoration: none;
-  font-size: 14px;
+.dropdown-wrapper {
+  position: relative;
+}
+
+.menu-trigger {
+  background: transparent;
+  border: 0;
+  color: var(--pearl);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.2em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 4px;
   transition: color 0.2s;
 }
 
-.navigation a:hover,
-.navigation a.active {
-  color: #f5f5f5;
+.menu-trigger:hover {
+  color: var(--champagne);
 }
 
-/* Профиль пользователя и Dev-инструменты */
-.user-profile {
+.chevron {
+  font-size: 11px;
+  transition: transform 0.2s;
+}
+
+.chevron.open {
+  transform: rotate(180deg);
+}
+
+/* Центральный журнальный логотип */
+.brand-wordmark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-decoration: none;
+  color: var(--pearl);
+  text-align: center;
+}
+
+.brand-sub {
+  font-size: 9px;
+  letter-spacing: 0.34em;
+  color: var(--champagne);
+  text-transform: uppercase;
+  margin-bottom: 2px;
+}
+
+.brand-main {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  line-height: 1;
+}
+
+/* Правая часть шапки */
+.editorial-outline-btn {
+  background: rgba(7, 6, 11, 0.5);
+  border: 1px solid rgba(216, 195, 165, 0.45);
+  color: var(--pearl);
+  padding: 9px 18px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  cursor: pointer;
+  transition: all 0.25s;
+}
+
+.editorial-outline-btn:hover {
+  border-color: var(--crimson);
+  background: rgba(225, 29, 72, 0.16);
+}
+
+.profile-cluster {
   display: flex;
   align-items: center;
-  gap: 10px;
-  background: rgba(24, 32, 53, 0.8);
-  padding: 6px 14px 6px 8px;
-  border-radius: 20px;
-  border: 1px solid rgba(212, 175, 101, 0.3);
+  gap: 12px;
+}
+
+.riot-pill {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(14, 12, 22, 0.78);
+  border: 1px solid rgba(225, 29, 72, 0.35);
+  font-size: 12px;
+}
+
+.riot-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--crimson);
+  box-shadow: 0 0 8px var(--crimson);
+}
+
+.riot-id {
+  font-weight: 600;
+  color: var(--pearl);
+}
+
+.riot-rank {
+  color: var(--champagne);
+  font-size: 11px;
+  padding-left: 6px;
+  border-left: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.profile-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(14, 12, 22, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--pearl);
+  padding: 5px 12px 5px 6px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: border-color 0.2s;
+}
+
+.profile-trigger:hover {
+  border-color: rgba(216, 195, 165, 0.5);
 }
 
 .user-avatar {
-  width: 32px;
-  height: 32px;
+  width: 28px;
+  height: 28px;
   border-radius: 50%;
+  object-fit: cover;
 }
 
 .user-name {
-  font-weight: 600;
-  font-size: 14px;
+  font-size: 13px;
+  font-weight: 500;
 }
 
-.admin-badge {
-  background: rgba(212, 175, 101, 0.2);
-  color: #d4af65;
-  border: 1px solid rgba(212, 175, 101, 0.4);
-  font-size: 10px;
+.admin-tag {
+  font-size: 9px;
   font-weight: 700;
+  letter-spacing: 0.12em;
   padding: 2px 6px;
   border-radius: 4px;
-  text-transform: uppercase;
+  background: rgba(225, 29, 72, 0.2);
+  color: #fb7185;
+  border: 1px solid rgba(225, 29, 72, 0.45);
 }
 
-.dev-toggle-btn {
-  background: rgba(88, 101, 242, 0.2);
-  border: 1px solid #5865f2;
-  color: #5865f2;
-  padding: 4px 8px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 11px;
-  font-weight: 600;
-  transition: all 0.2s;
-}
-.dev-toggle-btn:hover {
-  background: #5865f2;
-  color: #fff;
-}
-
-.logout-button {
-  background: transparent;
-  border: 1px solid #3f4a61;
-  color: #a0aec0;
-  padding: 4px 8px;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 12px;
-  margin-left: 6px;
-}
-.logout-button:hover {
-  border-color: #e53e3e;
-  color: #fc8181;
-}
-
-/* Кнопки действия */
-.discord-button,
-.primary-button {
-  background: #5865f2;
-  color: white;
-  border: 0;
-  padding: 10px 18px;
-  border-radius: 6px;
-  cursor: pointer;
-  font-weight: 600;
-  font-size: 14px;
-  transition:
-    background-color 0.2s,
-    transform 0.1s;
-}
-.discord-button:hover,
-.primary-button:hover {
-  background: #4752c4;
-}
-
-.admin-link-button {
-  margin-top: 8px;
-  display: block;
-  text-align: center;
-  background: rgba(88, 101, 242, 0.15);
-  border: 1px solid #5865f2;
-  color: #7983f5;
+/* Выпадающие меню */
+.editorial-dropdown {
+  position: absolute;
+  top: calc(100% + 10px);
+  min-width: 220px;
+  background: rgba(12, 10, 20, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  backdrop-filter: blur(18px);
+  border-radius: 10px;
   padding: 8px;
-  border-radius: 6px;
-  font-size: 13px;
-  font-weight: 600;
-  text-decoration: none;
-  transition: all 0.2s;
-}
-.admin-link-button:hover {
-  background: #5865f2;
-  color: white;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
+  z-index: 60;
 }
 
-/* ============================================================================
-- 3. ГОСТЕВОЙ ЭКРАН (GUEST HERO)
-- ============================================================================ */
-
-.guest-hero {
-  padding: 80px 8% 60px;
-  text-align: center;
+.left-dropdown {
+  left: 0;
 }
 
-.hero-badge {
-  display: inline-block;
-  background: rgba(212, 175, 101, 0.15);
-  color: #d4af65;
-  border: 1px solid rgba(212, 175, 101, 0.3);
-  padding: 6px 14px;
-  border-radius: 20px;
-  font-size: 12px;
-  font-weight: 600;
-  margin-bottom: 24px;
-  text-transform: uppercase;
-  letter-spacing: 1px;
+.right-dropdown {
+  right: 0;
 }
 
-.hero-content h1 {
-  font-size: 46px;
-  font-weight: 800;
-  margin-bottom: 20px;
-  line-height: 1.2;
-}
-
-.hero-content p {
-  color: #a9b4c9;
-  max-width: 600px;
-  margin: 0 auto 36px;
-  font-size: 18px;
-  line-height: 1.6;
-}
-
-.discord-button-large {
-  display: inline-flex;
-  align-items: center;
-  gap: 12px;
-  background: #5865f2;
-  color: white;
+.editorial-dropdown a,
+.dropdown-action {
+  background: transparent;
   border: 0;
-  padding: 16px 32px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-weight: 700;
-  font-size: 16px;
-  box-shadow: 0 4px 20px rgba(88, 101, 242, 0.4);
-  transition: all 0.2s;
-}
-.discord-button-large:hover {
-  background: #4752c4;
-  transform: translateY(-2px);
-}
-
-.features-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 24px;
-  margin-top: 90px;
-}
-
-.feature-card {
-  background: rgba(18, 25, 43, 0.6);
-  border: 1px solid rgba(40, 48, 68, 0.8);
-  padding: 28px 20px;
-  border-radius: 12px;
+  color: var(--pearl);
+  text-decoration: none;
+  font-size: 13px;
   text-align: left;
+  padding: 9px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.editorial-dropdown a:hover,
+.dropdown-action:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dropdown-action.accent {
+  color: #fb7185;
+  font-weight: 600;
+}
+
+.dropdown-action.danger {
+  color: #f87171;
+}
+
+.dropdown-header-info {
+  padding: 8px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 4px;
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 /* ============================================================================
-- 4. ДАШБОРД И КАРТОЧКИ ТУРНИРОВ
-- ============================================================================ */
-
-.dashboard-main {
-  padding: 40px 8%;
-}
-
-.dashboard-hero {
+   3. ПОЛНОЭКРАННЫЙ HERO С АКАЛИ
+   ============================================================================ */
+.akali-hero {
+  position: relative;
+  min-height: 92vh;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  background: rgba(18, 25, 43, 0.6);
-  border: 1px solid rgba(40, 48, 68, 0.8);
-  padding: 32px;
-  border-radius: 12px;
-  margin-bottom: 40px;
+  justify-content: center;
+  text-align: center;
+  padding: 120px 6% 60px;
+  overflow: hidden;
+}
+
+.hero-artwork {
+  position: absolute;
+  inset: -20px;
+  background-size: cover;
+  background-position: center 22%;
+  filter: brightness(0.62) contrast(1.14) saturate(1.08);
+  transition: transform 0.25s ease-out;
+  z-index: 1;
+}
+
+/* Виньетка, превращающая яркий сплеш-арт в глубокий постер */
+.hero-vignette {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(7, 6, 11, 0.25) 0%, rgba(7, 6, 11, 0.88) 78%),
+    linear-gradient(180deg, rgba(7, 6, 11, 0.55) 0%, rgba(7, 6, 11, 0.15) 45%, #07060b 100%);
+}
+
+.hero-centerpiece {
+  position: relative;
+  z-index: 3;
+  max-width: 820px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.editorial-title {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(46px, 7.5vw, 92px);
+  font-weight: 300;
+  letter-spacing: 0.16em;
+  line-height: 1.04;
+  margin: 18px 0 20px;
+  color: var(--champagne);
+  text-shadow: 0 10px 40px rgba(0, 0, 0, 0.75);
+}
+
+.hero-subtitle {
+  max-width: 560px;
+  color: rgba(244, 241, 248, 0.78);
+  font-size: 15px;
+  line-height: 1.65;
+  margin: 0 0 32px;
+}
+
+.hero-cta-row {
+  margin-bottom: 36px;
+}
+
+.crimson-btn {
+  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 13px 28px;
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  box-shadow: 0 8px 28px var(--crimson-glow);
+  transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.crimson-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 34px rgba(225, 29, 72, 0.65);
+}
+
+/* Кольцо скролла как в референсе */
+.scroll-ring {
+  width: 78px;
+  height: 78px;
+  border-radius: 50%;
+  background: rgba(7, 6, 11, 0.35);
+  border: 1px solid rgba(216, 195, 165, 0.32);
+  color: var(--pearl);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+  transition: border-color 0.25s, transform 0.25s;
+}
+
+.scroll-ring:hover {
+  border-color: var(--crimson);
+  transform: translateY(3px);
+}
+
+.scroll-arrow {
+  font-size: 18px;
+  font-weight: 300;
+}
+
+.hero-footer-caption {
+  margin-top: 16px;
+  font-size: 10px;
+  letter-spacing: 0.28em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+/* ============================================================================
+   4. СТЕКЛЯННЫЕ КАРТОЧКИ ТУРНИРОВ
+   ============================================================================ */
+.tournaments-container {
+  position: relative;
+  z-index: 10;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 40px 6% 100px;
+}
+
+.section-heading {
+  margin-bottom: 36px;
+}
+
+.section-heading h2 {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 38px;
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  margin: 8px 0 0;
+  color: var(--pearl);
 }
 
 .tournaments-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 24px;
 }
 
-.tournament-card {
-  background: rgba(18, 25, 43, 0.8);
-  border: 1px solid rgba(40, 48, 68, 0.9);
-  border-radius: 10px;
-  padding: 20px;
+.glass-card {
+  background: var(--bg-surface);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  backdrop-filter: blur(16px);
+  border-radius: 12px;
+  padding: 26px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  transition:
-    transform 0.2s,
-    border-color 0.2s;
-}
-.tournament-card:hover {
-  transform: translateY(-3px);
-  border-color: rgba(212, 175, 101, 0.5);
+  transition: transform 0.25s, border-color 0.25s, box-shadow 0.25s;
 }
 
-.card-header {
+.glass-card:hover {
+  transform: translateY(-4px);
+  border-color: rgba(225, 29, 72, 0.55);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.55), 0 0 24px rgba(147, 51, 234, 0.14);
+}
+
+.card-top {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 12px;
+  align-items: center;
+  margin-bottom: 18px;
 }
 
-.format-tag {
-  background: rgba(88, 101, 242, 0.2);
-  color: #7983f5;
-  font-size: 12px;
+.pill-format {
+  font-size: 11px;
   font-weight: 700;
-  padding: 4px 8px;
+  letter-spacing: 0.12em;
+  padding: 4px 10px;
   border-radius: 4px;
+  background: rgba(147, 51, 234, 0.18);
+  color: #d8b4fe;
+  border: 1px solid rgba(147, 51, 234, 0.35);
 }
 
-.status-tag {
-  font-size: 12px;
+.pill-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
   font-weight: 600;
-  padding: 4px 8px;
-  border-radius: 4px;
-  background: rgba(46, 204, 113, 0.15);
-  color: #2ecc71;
-  text-transform: capitalize;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.12);
+  color: #34d399;
+  border: 1px solid rgba(16, 185, 129, 0.3);
 }
 
-.join-button {
-  margin-top: 16px;
+.pulse-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+}
+
+.card-title {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 30px;
+  font-weight: 600;
+  margin: 0 0 20px;
+  color: var(--pearl);
+}
+
+.card-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 24px;
+}
+
+.meta-row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.meta-label {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.meta-value {
+  font-weight: 600;
+  color: var(--pearl);
+}
+
+.slot-track {
+  width: 100%;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.slot-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--violet), var(--crimson));
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.card-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.card-join-btn {
   width: 100%;
   background: transparent;
-  border: 1px solid #d4af65;
-  color: #d4af65;
-  padding: 10px;
-  border-radius: 6px;
+  border: 1px solid rgba(216, 195, 165, 0.55);
+  color: var(--champagne);
+  padding: 12px;
+  border-radius: 4px;
+  font-size: 12px;
   font-weight: 600;
+  letter-spacing: 0.16em;
   cursor: pointer;
   transition: all 0.2s;
 }
-.join-button:hover {
-  background: #d4af65;
-  color: #0b1020;
+
+.card-join-btn:hover {
+  background: var(--crimson);
+  border-color: var(--crimson);
+  color: #fff;
 }
 
-.empty-state {
+.admin-roster-link {
   text-align: center;
-  padding: 60px 20px;
-  background: rgba(15, 21, 37, 0.4);
-  border: 1px dashed rgba(40, 48, 68, 0.9);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+  text-decoration: none;
+  padding: 6px;
+  transition: color 0.2s;
+}
+
+.admin-roster-link:hover {
+  color: #fb7185;
+}
+
+.empty-glass {
+  background: var(--bg-surface);
+  border: 1px dashed rgba(255, 255, 255, 0.15);
   border-radius: 12px;
+  padding: 60px 24px;
+  text-align: center;
 }
 
 /* ============================================================================
-- 5. МОДАЛЬНЫЕ ОКНА И ПОЛЯ ФОРМ
-- ============================================================================ */
-
+   5. МОДАЛЬНЫЕ ОКНА
+   ============================================================================ */
 .modal-backdrop {
   position: fixed;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: rgba(0, 0, 0, 0.7);
-  backdrop-filter: blur(4px);
+  inset: 0;
+  background: rgba(4, 3, 8, 0.82);
+  backdrop-filter: blur(8px);
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  padding: 20px;
+  z-index: 100;
 }
 
-.modal {
-  background: #141c33;
-  border: 1px solid #283044;
+.glass-modal {
+  background: #0e0c16;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   width: 100%;
-  max-width: 450px;
-  padding: 24px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  max-width: 460px;
+  padding: 28px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
 }
 
 .modal-large {
-  max-width: 550px;
-  max-height: 85vh;
+  max-width: 560px;
+  max-height: 86vh;
   overflow-y: auto;
 }
 
 .modal-header {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  margin-bottom: 20px;
+  align-items: flex-start;
+  margin-bottom: 22px;
+}
+
+.modal-header h3 {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 28px;
+  margin: 4px 0 0;
 }
 
 .close-btn {
   background: transparent;
   border: 0;
-  color: #a9b4c9;
-  font-size: 24px;
+  color: var(--muted);
+  font-size: 26px;
+  line-height: 1;
   cursor: pointer;
+}
+
+.close-btn:hover {
+  color: var(--pearl);
 }
 
 .modal-form {
@@ -945,77 +1384,31 @@ onMounted(() => {
 }
 
 .form-group label {
-  font-size: 13px;
-  color: #a9b4c9;
-}
-
-.form-hint {
-  font-size: 11px;
-  color: #7983f5;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .form-input,
 .form-select {
-  background: #0b1020;
-  border: 1px solid #283044;
+  background: #07060b;
+  border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 6px;
-  padding: 10px 12px;
-  color: #f5f5f5;
+  padding: 11px 12px;
+  color: var(--pearl);
   font-size: 14px;
   outline: none;
 }
+
 .form-input:focus,
 .form-select:focus {
-  border-color: #5865f2;
+  border-color: var(--crimson);
 }
 
-/* Стили чекбокса */
-.checkbox-group {
-  margin-top: 4px;
-}
-
-.checkbox-label {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  cursor: pointer;
-  font-size: 13px;
-  color: #f5f5f5;
-}
-
-.checkbox-label input[type='checkbox'] {
-  width: 16px;
-  height: 16px;
-  accent-color: #5865f2;
-  cursor: pointer;
-}
-
-.modal-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 12px;
-  margin-top: 12px;
-}
-
-.cancel-button {
-  background: transparent;
-  border: 1px solid #283044;
-  color: #a9b4c9;
-  padding: 10px 16px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.cancel-button:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-/* Стили динамических карточек аккаунтов */
 .account-entry-card {
-  background: rgba(11, 16, 32, 0.6);
-  border: 1px solid #283044;
+  background: rgba(7, 6, 11, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   padding: 16px;
-  margin-bottom: 12px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -1025,39 +1418,95 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  font-weight: 600;
-  color: #7983f5;
-  font-size: 13px;
-  border-bottom: 1px dashed #283044;
-  padding-bottom: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--champagne);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding-bottom: 8px;
 }
 
 .remove-entry-btn {
   background: transparent;
   border: 0;
-  color: #fc8181;
+  color: #fb7185;
   font-size: 12px;
   cursor: pointer;
 }
-.remove-entry-btn:hover {
-  text-decoration: underline;
+
+.checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--pearl);
+  cursor: pointer;
+}
+
+.checkbox-label input[type='checkbox'] {
+  accent-color: var(--crimson);
+  width: 16px;
+  height: 16px;
 }
 
 .add-account-btn {
-  background: rgba(88, 101, 242, 0.15);
-  border: 1px dashed #5865f2;
-  color: #7983f5;
-  padding: 10px;
-  border-radius: 6px;
-  font-weight: 600;
-  font-size: 13px;
-  cursor: pointer;
-  transition: all 0.2s;
   width: 100%;
-  margin-bottom: 8px;
+  background: rgba(225, 29, 72, 0.08);
+  border: 1px dashed rgba(225, 29, 72, 0.45);
+  color: #fb7185;
+  padding: 11px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
 }
+
 .add-account-btn:hover {
-  background: rgba(88, 101, 242, 0.3);
-  color: #fff;
+  background: rgba(225, 29, 72, 0.18);
+}
+
+.error-banner {
+  background: rgba(225, 29, 72, 0.16);
+  border: 1px solid var(--crimson);
+  color: #fda4af;
+  padding: 10px 14px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 8px;
+}
+
+.ghost-btn {
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: var(--muted);
+  padding: 11px 18px;
+  border-radius: 4px;
+  font-size: 12px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.ghost-btn:hover {
+  color: var(--pearl);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+@media (max-width: 768px) {
+  .riot-pill {
+    display: none;
+  }
+  .brand-main {
+    font-size: 18px;
+    letter-spacing: 0.14em;
+  }
 }
 </style>
