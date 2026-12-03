@@ -69,7 +69,7 @@ class DiscordAuthenticator extends OAuth2Authenticator implements Authentication
     public function onAuthenticationSuccess(Request $request, TokenInterface $token, string $firewallName): ?Response
     {
         // После успешного входа перенаправляем пользователя на Vue-клиент
-        return new RedirectResponse($this->frontendUrl);
+        return new RedirectResponse(rtrim($this->frontendUrl, '/') . '/?error=auth_failed');
     }
 
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): ?Response
