@@ -1,0 +1,166 @@
+<?php
+
+namespace App\Controller;
+
+use App\Entity\Tournament;
+use App\Entity\TournamentRegistration;
+use App\Entity\User;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
+
+class RegistrationAdminController extends AbstractController
+{
+    private const BOT_PREFIX = 'dev_bot_';
+
+    #[Route('/api/admin/registrations/{id}', name: 'app_admin_registration_patch', methods: ['PATCH'])]
+    public function updateRegistration(
+        int $id,
+        Request $request,
+        #[CurrentUser] ?User $user,
+        EntityManagerInterface $em,
+    ): JsonResponse {
+        if (!$this->isAdminUser($user)) {
+            return $this->json(['error' => 'Доступ запрещён'], 403);
+        }
+
+        $registration = $em->getRepository(TournamentRegistration::class)->find($id);
+        if (!$registration) {
+            return $this->json(['error' => 'Заявка не найдена'], 404);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+
+        if (array_key_exists('lolRank', $payload)) {
+            $rank = $payload['lolRank'] !== null ? trim((string) $payload['lolRank']) : null;
+            $registration->setLolRank($rank === '' ? null : $rank);
+
+            $regUser = $registration->getUser();
+            if ($regUser && str_starts_with((string) $regUser->getDiscordId(), self::BOT_PREFIX)) {
+                foreach ($regUser->getLolAccounts() as $acc) {
+                    if ($acc->isPrimary()) {
+                        $acc->setLolRank($rank === '' ? null : $rank);
+                    }
+                }
+            }
+        }
+
+        if (array_key_exists('isCaptainWilling', $payload)) {
+            $registration->setIsCaptainWilling((bool) $payload['isCaptainWilling']);
+        }
+
+        if (array_key_exists('username', $payload)) {
+            $newName = trim((string) $payload['username']);
+            $regUser = $registration->getUser();
+            if ($regUser && $newName !== '') {
+                $regUser->setUsername($newName);
+            }
+        }
+
+        $em->flush();
+
+        return $this->json([
+            'id' => $registration->getId(),
+            'lolRank' => $registration->getLolRank(),
+            'isCaptainWilling' => $registration->isCaptainWilling(),
+            'username' => $registration->getUser()?->getUsername(),
+        ]);
+    }
+
+    #[Route('/api/admin/registrations/{id}', name: 'app_admin_registration_delete', methods: ['DELETE'])]
+    public function deleteRegistration(
+        int $id,
+        #[CurrentUser] ?User $user,
+        EntityManagerInterface $em,
+    ): JsonResponse {
+        if (!$this->isAdminUser($user)) {
+            return $this->json(['error' => 'Доступ запрещён'], 403);
+        }
+
+        $regRepo = $em->getRepository(TournamentRegistration::class);
+        $registration = $regRepo->find($id);
+        if (!$registration) {
+            return $this->json(['error' => 'Заявка не найдена'], 404);
+        }
+
+        $regUser = $registration->getUser();
+        $em->remove($registration);
+
+        if ($regUser && str_starts_with((string) $regUser->getDiscordId(), self::BOT_PREFIX)) {
+            if ($regRepo->count(['user' => $regUser]) <= 1) {
+                $em->remove($regUser);
+            }
+        }
+
+        $em->flush();
+
+        return $this->json(['deleted' => true]);
+    }
+
+    #[Route('/api/admin/tournaments/{id}/registrations/bulk', name: 'app_admin_registrations_bulk', methods: ['POST'])]
+    public function bulkAction(
+        int $id,
+        Request $request,
+        #[CurrentUser] ?User $user,
+        EntityManagerInterface $em,
+    ): JsonResponse {
+        if (!$this->isAdminUser($user)) {
+            return $this->json(['error' => 'Доступ запрещён'], 403);
+        }
+
+        $tournament = $em->getRepository(Tournament::class)->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'Турнир не найден'], 404);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $action = (string) ($payload['action'] ?? '');
+        $ids = array_map('intval', (array) ($payload['ids'] ?? []));
+
+        if ($ids === []) {
+            return $this->json(['error' => 'Не выбраны заявки'], 400);
+        }
+
+        $regRepo = $em->getRepository(TournamentRegistration::class);
+        $registrations = $regRepo->findBy([
+            'id' => $ids,
+            'tournament' => $tournament,
+        ]);
+
+        $affected = 0;
+
+        foreach ($registrations as $reg) {
+            if ($action === 'delete') {
+                $regUser = $reg->getUser();
+                $em->remove($reg);
+                if ($regUser && str_starts_with((string) $regUser->getDiscordId(), self::BOT_PREFIX)) {
+                    if ($regRepo->count(['user' => $regUser]) <= 1) {
+                        $em->remove($regUser);
+                    }
+                }
+                $affected++;
+            } elseif ($action === 'set_captain') {
+                $reg->setIsCaptainWilling(true);
+                $affected++;
+            } elseif ($action === 'unset_captain') {
+                $reg->setIsCaptainWilling(false);
+                $affected++;
+            }
+        }
+
+        $em->flush();
+
+        return $this->json([
+            'affected' => $affected,
+            'action' => $action,
+        ]);
+    }
+
+    private function isAdminUser(?User $user): bool
+    {
+        return $user !== null && in_array('ROLE_ADMIN', $user->getRoles(), true);
+    }
+}
