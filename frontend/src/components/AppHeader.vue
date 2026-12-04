@@ -156,6 +156,10 @@ async function toggleDevAdmin() {
     if (res.ok) {
       await authStore.fetchUser()
       showProfileMenu.value = false
+
+      if (!authStore.isAdmin && route.path.startsWith('/admin')) {
+        router.push('/tournaments')
+      }
     }
   } catch (e) {
     console.error('Ошибка переключения роли:', e)
