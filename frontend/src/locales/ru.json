@@ -1,9 +1,18 @@
 {
   "header": {
     "menu": "МЕНЮ",
+    "more": "Ещё",
     "home": "Главная",
     "tournaments": "Турниры",
     "createTournament": "+ Создать турнир",
+    "moderateRegistrations": "Заявки: {name}",
+    "adminSection": "АДМИНИСТРИРОВАНИЕ",
+    "quickActions": "БЫСТРЫЕ ДЕЙСТВИЯ",
+    "commandPalette": "Быстрый переход",
+    "searchPlaceholder": "Перейти к разделу, турниру или действию...",
+    "noResults": "Ничего не найдено",
+    "switchLanguage": "Сменить язык (RU / EN)",
+    "seasonStatus": "SEASON 2026 • СИСТЕМА АКТИВНА",
     "loginDiscord": "ВОЙТИ ЧЕРЕЗ DISCORD",
     "primaryAccountHint": "Основной привязанный аккаунт",
     "linkedAccounts": "Riot-аккаунтов привязано:",

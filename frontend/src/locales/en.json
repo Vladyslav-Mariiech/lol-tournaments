@@ -1,9 +1,18 @@
 {
   "header": {
     "menu": "MENU",
+    "more": "More",
     "home": "Home",
     "tournaments": "Tournaments",
     "createTournament": "+ Create Tournament",
+    "moderateRegistrations": "Roster: {name}",
+    "adminSection": "ADMINISTRATION",
+    "quickActions": "QUICK ACTIONS",
+    "commandPalette": "Quick Jump",
+    "searchPlaceholder": "Jump to page, tournament, or action...",
+    "noResults": "No matching commands",
+    "switchLanguage": "Switch Language (RU / EN)",
+    "seasonStatus": "SEASON 2026 • SYSTEM ONLINE",
     "loginDiscord": "LOGIN WITH DISCORD",
     "primaryAccountHint": "Primary linked account",
     "linkedAccounts": "Linked Riot accounts:",
