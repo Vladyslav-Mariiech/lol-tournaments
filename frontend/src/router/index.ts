@@ -14,6 +14,11 @@ const router = createRouter({
       name: 'admin-registrations',
       component: () => import('../views/AdminRegistrationsView.vue'),
     },
+    {
+      path: '/tournaments',
+      name: 'tournaments',
+      component: () => import('@/views/TournamentsView.vue'),
+    },
   ],
 })
 
