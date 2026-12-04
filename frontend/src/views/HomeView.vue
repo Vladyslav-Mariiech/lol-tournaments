@@ -16,7 +16,7 @@ interface Tournament {
 }
 
 const authStore = useAuthStore()
-const { t, locale } = useI18n({ useScope: "global"})
+const { t, locale } = useI18n({ useScope: 'global' })
 
 const tournaments = ref<Tournament[]>([])
 const parallax = ref({ x: 0, y: 0 })
@@ -32,8 +32,8 @@ const nearestTournament = computed<Tournament | null>(() => {
 })
 
 function handleHeroMouseMove(e: MouseEvent) {
-  const x = (e.clientX / window.innerWidth - 0.5) * -18
-  const y = (e.clientY / window.innerHeight - 0.5) * -14
+  const x = (e.clientX / window.innerWidth - 0.5) * -8
+  const y = (e.clientY / window.innerHeight - 0.5) * -6
   parallax.value = { x, y }
 }
 
@@ -77,7 +77,7 @@ onMounted(async () => {
       class="hero-artwork"
       :style="{
         backgroundImage: `url(${akaliHero})`,
-        transform: `scale(1.06) translate3d(${parallax.x}px, ${parallax.y}px, 0)`,
+        transform: `scale(1.015) translate3d(${parallax.x}px, ${parallax.y}px, 0)`,
       }"
     ></div>
     <div class="hero-vignette"></div>
@@ -191,9 +191,9 @@ onMounted(async () => {
 
 .hero-artwork {
   position: absolute;
-  inset: -24px;
+  inset: -8px;
   background-size: cover;
-  background-position: center 22%;
+  background-position: center 14%;
   filter: brightness(0.6) contrast(1.14) saturate(1.08);
   transition: transform 0.25s ease-out;
   z-index: 1;
@@ -205,7 +205,12 @@ onMounted(async () => {
   z-index: 2;
   background:
     radial-gradient(circle at 50% 45%, rgba(7, 6, 11, 0.22) 0%, rgba(7, 6, 11, 0.9) 80%),
-    linear-gradient(180deg, rgba(7, 6, 11, 0.65) 0%, rgba(7, 6, 11, 0.15) 50%, rgba(7, 6, 11, 0.95) 100%);
+    linear-gradient(
+      180deg,
+      rgba(7, 6, 11, 0.65) 0%,
+      rgba(7, 6, 11, 0.15) 50%,
+      rgba(7, 6, 11, 0.95) 100%
+    );
 }
 
 .portal-center {
@@ -273,7 +278,9 @@ onMounted(async () => {
   text-transform: uppercase;
   cursor: pointer;
   box-shadow: 0 8px 28px var(--crimson-glow);
-  transition: transform 0.2s, box-shadow 0.2s;
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s;
 }
 
 .crimson-btn:hover {
