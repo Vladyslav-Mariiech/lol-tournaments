@@ -1,0 +1,248 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Draft;
+
+use App\Entity\DraftPick;
+use App\Entity\DraftTeam;
+use App\Entity\Tournament;
+use App\Entity\TournamentRegistration;
+use App\Service\League\RankTierResolver;
+use Doctrine\ORM\EntityManagerInterface;
+
+final class DraftStateBuilder
+{
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly RankTierResolver $rankResolver,
+    ) {}
+
+    public function build(Tournament $tournament): array
+    {
+        $registrations = $this->em->getRepository(TournamentRegistration::class)->findBy(
+            ['tournament' => $tournament],
+            ['id' => 'ASC']
+        );
+
+        /** @var DraftTeam[] $teams */
+        $teams = $this->em->getRepository(DraftTeam::class)->findBy(
+            ['tournament' => $tournament],
+            ['seedOrder' => 'ASC']
+        );
+
+        /** @var DraftPick[] $picks */
+        $picks = $this->em->getRepository(DraftPick::class)->findBy(
+            ['tournament' => $tournament],
+            ['pickNumber' => 'ASC']
+        );
+
+        $willingCaptainsCount = count(array_filter(
+            $registrations,
+            static fn (TournamentRegistration $r): bool => $r->isCaptainWilling()
+        ));
+
+        $rankCosts = array_merge(RankTierResolver::DEFAULT_RANK_COSTS, $tournament->getRankCosts() ?? []);
+
+        if ($teams === []) {
+            return [
+                'initialized' => false,
+                'tournament' => [
+                    'id' => $tournament->getId(),
+                    'name' => $tournament->getName(),
+                    'status' => $tournament->getStatus(),
+                    'draftMode' => $tournament->getDraftMode(),
+                    'teamBudget' => $tournament->getTeamBudget() ?? 30,
+                    'rankCosts' => $rankCosts,
+                ],
+                'poolStats' => [
+                    'totalRegistrations' => count($registrations),
+                    'willingCaptains' => $willingCaptainsCount,
+                ],
+                'teams' => [],
+                'picks' => [],
+                'currentPick' => null,
+                'pool' => [],
+            ];
+        }
+
+        $captainRegIds = [];
+        $picksByTeam = [];
+        $pickedRegIds = [];
+        $currentPickObj = null;
+
+        foreach ($teams as $t) {
+            $captainRegIds[$t->getCaptain()->getId()] = true;
+            $picksByTeam[$t->getId()] = [];
+        }
+
+        foreach ($picks as $p) {
+            if ($p->getRegistration() !== null) {
+                $pickedRegIds[$p->getRegistration()->getId()] = true;
+                $picksByTeam[$p->getTeam()->getId()][] = $p;
+            } elseif ($currentPickObj === null) {
+                $currentPickObj = $p;
+            }
+        }
+
+        $pool = [];
+        foreach ($registrations as $reg) {
+            $regId = $reg->getId();
+            if (isset($captainRegIds[$regId]) || isset($pickedRegIds[$regId])) {
+                continue;
+            }
+
+            $snapshot = $this->formatPlayer($reg);
+            $pool[] = [
+                ...$snapshot,
+                'id' => $regId,
+                'discordId' => $reg->getUser()?->getDiscordId() ?? '',
+                'cost' => $this->rankResolver->getRankCost($tournament, $reg->getLolRank()),
+                'canAfford' => true,
+            ];
+        }
+
+        $isBudgetMode = $tournament->getDraftMode() === 'budget';
+        $teamBudget = $tournament->getTeamBudget() ?? 30;
+        $teamsData = [];
+        $teamRemainingMap = [];
+        $teamOpenSlotsMap = [];
+
+        foreach ($teams as $t) {
+            $teamPicks = $picksByTeam[$t->getId()] ?? [];
+            $picksCost = array_sum(array_map(static fn (DraftPick $p): int => $p->getCost(), $teamPicks));
+            $totalSpent = $t->getCaptainCost() + $picksCost;
+            $remaining = $isBudgetMode ? ($teamBudget - $totalSpent) : null;
+            $openSlots = 4 - count($teamPicks);
+
+            $teamRemainingMap[$t->getId()] = $remaining;
+            $teamOpenSlotsMap[$t->getId()] = $openSlots;
+
+            $capReg = $t->getCaptain();
+            $capSnapshot = $this->formatPlayer($capReg);
+
+            $teamsData[] = [
+                'id' => $t->getId(),
+                'name' => $t->getName(),
+                'seedOrder' => $t->getSeedOrder(),
+                'rollValue' => $t->getRollValue(),
+                'captainCost' => $t->getCaptainCost(),
+                'picksCost' => $picksCost,
+                'totalSpent' => $totalSpent,
+                'remainingBudget' => $remaining,
+                'captain' => [
+                    ...$capSnapshot,
+                    'registrationId' => $capReg->getId(),
+                    'cost' => $t->getCaptainCost(),
+                ],
+                'roster' => array_map(function (DraftPick $p): array {
+                    $reg = $p->getRegistration();
+                    $snapshot = $reg ? $this->formatPlayer($reg) : [];
+
+                    return [
+                        ...$snapshot,
+                        'pickNumber' => $p->getPickNumber(),
+                        'roundNumber' => $p->getRoundNumber(),
+                        'registrationId' => $reg?->getId(),
+                        'cost' => $p->getCost(),
+                    ];
+                }, $teamPicks),
+            ];
+        }
+
+        if ($isBudgetMode && $currentPickObj !== null) {
+            $activeTeamId = $currentPickObj->getTeam()->getId();
+            $remBudget = $teamRemainingMap[$activeTeamId] ?? 0;
+            $slotsAfterPick = max(0, ($teamOpenSlotsMap[$activeTeamId] ?? 1) - 1);
+
+            foreach ($pool as $idx => $candidate) {
+                $otherCosts = [];
+                foreach ($pool as $otherIdx => $other) {
+                    if ($otherIdx !== $idx) {
+                        $otherCosts[] = $other['cost'];
+                    }
+                }
+                sort($otherCosts);
+                $minReserve = array_sum(array_slice($otherCosts, 0, $slotsAfterPick));
+
+                $pool[$idx]['canAfford'] = ($candidate['cost'] + $minReserve) <= $remBudget;
+            }
+        }
+
+        usort($pool, static fn (array $a, array $b): int => $b['tierOrder'] <=> $a['tierOrder']);
+
+        $picksTimeline = array_map(function (DraftPick $p): array {
+            $reg = $p->getRegistration();
+            $pickedData = null;
+
+            if ($reg !== null) {
+                $snapshot = $this->formatPlayer($reg);
+                $pickedData = [
+                    ...$snapshot,
+                    'registrationId' => $reg->getId(),
+                    'cost' => $p->getCost(),
+                ];
+            }
+
+            return [
+                'id' => $p->getId(),
+                'pickNumber' => $p->getPickNumber(),
+                'roundNumber' => $p->getRoundNumber(),
+                'teamId' => $p->getTeam()->getId(),
+                'teamName' => $p->getTeam()->getName(),
+                'seedOrder' => $p->getTeam()->getSeedOrder(),
+                'pickedPlayer' => $pickedData,
+            ];
+        }, $picks);
+
+        return [
+            'initialized' => true,
+            'tournament' => [
+                'id' => $tournament->getId(),
+                'name' => $tournament->getName(),
+                'status' => $tournament->getStatus(),
+                'draftMode' => $tournament->getDraftMode(),
+                'teamBudget' => $teamBudget,
+                'rankCosts' => $rankCosts,
+            ],
+            'teams' => $teamsData,
+            'picks' => $picksTimeline,
+            'currentPick' => $currentPickObj ? [
+                'id' => $currentPickObj->getId(),
+                'pickNumber' => $currentPickObj->getPickNumber(),
+                'roundNumber' => $currentPickObj->getRoundNumber(),
+                'teamId' => $currentPickObj->getTeam()->getId(),
+                'teamName' => $currentPickObj->getTeam()->getName(),
+                'captainUserId' => $currentPickObj->getTeam()->getCaptain()->getUser()?->getId(),
+            ] : null,
+            'pool' => $pool,
+        ];
+    }
+
+    private function formatPlayer(TournamentRegistration $reg): array
+    {
+        $user = $reg->getUser();
+        $primaryAcc = $user?->getPrimaryRiotLeagueAccount();
+        $riotId = $reg->getRiotId() ?? $primaryAcc?->getRiotId() ?? $user?->getUsername() ?? 'Unknown';
+        $lolRank = $reg->getLolRank() ?? 'Unranked';
+
+        return [
+            'userId' => $user?->getId(),
+            'username' => $riotId,
+            'riotId' => $riotId,
+            'region' => $reg->getRegion() ?? $primaryAcc?->getRegion() ?? 'EUW',
+            'avatar' => $user?->getAvatar(),
+            'avatarUrl' => $user?->getAvatarUrl(),
+            'lolRank' => $lolRank,
+            'tier' => $this->rankResolver->extractTier($lolRank),
+            'tierSlug' => $this->rankResolver->getTierSlug($lolRank),
+            'tierOrder' => $this->rankResolver->getTierOrder($lolRank),
+            'secondaryAccounts' => $reg->getSecondaryAccounts(),
+            'links' => [
+                'opgg' => $reg->getOpggUrl(),
+                'leagueOfGraphs' => $reg->getLeagueofgraphsUrl(),
+                'dpm' => $reg->getDpmUrl(),
+            ],
+        ];
+    }
+}

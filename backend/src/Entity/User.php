@@ -128,7 +128,7 @@ class User implements UserInterface
             return null;
         }
 
-        return sprintf('https://cdn.discordapp.com/avatars/%s/%s.png?size=128', $this->discordId, $this->avatar);
+        return sprintf('https://cdn.discordapp.com/avatars/%s/%s.png?size=256', $this->discordId, $this->avatar);
     }
 
     public function getCreatedAt(): ?\DateTimeImmutable
