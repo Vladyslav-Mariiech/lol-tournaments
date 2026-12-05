@@ -143,8 +143,19 @@ onMounted(async () => {
               })
             }}
           </span>
-          <router-link to="/tournaments" class="ticker-link">
-            {{ $t('portal.goToApply') }}
+          <router-link
+            :to="
+              nearestTournament.status === 'draft'
+                ? `/tournaments/${nearestTournament.id}/draft`
+                : `/tournaments/${nearestTournament.id}`
+            "
+            class="ticker-link"
+          >
+            {{
+              nearestTournament.status === 'draft'
+                ? '🔴 СМОТРЕТЬ ДРАФТ LIVE →'
+                : $t('portal.goToApply')
+            }}
           </router-link>
         </div>
       </template>

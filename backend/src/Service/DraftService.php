@@ -364,6 +364,7 @@ class DraftService
             $tier = $this->extractTier($reg->getLolRank());
             $pool[] = [
                 'id' => $regId,
+                'userId' => $reg->getUser()?->getId(),
                 'username' => $reg->getUser()?->getUsername() ?? 'Unknown',
                 'discordId' => $reg->getUser()?->getDiscordId() ?? '',
                 'avatar' => $reg->getUser()?->getAvatar(),
@@ -414,6 +415,7 @@ class DraftService
                     'pickNumber' => $p->getPickNumber(),
                     'roundNumber' => $p->getRoundNumber(),
                     'registrationId' => $p->getRegistration()?->getId(),
+                    'userId' => $p->getRegistration()?->getUser()?->getId(),
                     'username' => $p->getRegistration()?->getUser()?->getUsername() ?? '',
                     'lolRank' => $p->getRegistration()?->getLolRank() ?? 'Unranked',
                     'cost' => $p->getCost(),

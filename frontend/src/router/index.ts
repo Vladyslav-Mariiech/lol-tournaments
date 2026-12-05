@@ -24,6 +24,11 @@ const router = createRouter({
       name: 'tournament-draft',
       component: () => import('@/views/TournamentDraftView.vue'),
     },
+    {
+      path: '/tournaments/:id',
+      name: 'tournament-detail',
+      component: () => import('@/views/TournamentDetailView.vue'),
+    },
   ],
 })
 

@@ -9,6 +9,8 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Mercure\HubInterface;
+use Symfony\Component\Mercure\Update;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -136,5 +138,13 @@ class DraftController extends AbstractController
     private function isAdmin(?User $user): bool
     {
         return $user !== null && in_array('ROLE_ADMIN', $user->getRoles(), true);
+    }
+
+    private function publishState(HubInterface $hub, int $tournamentId, array $state): void
+    {
+        $hub->publish(new Update(
+            sprintf('/tournaments/%d/draft', $tournamentId),
+            json_encode($state, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)
+        ));
     }
 }

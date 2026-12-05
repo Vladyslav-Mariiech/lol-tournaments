@@ -12,6 +12,8 @@ interface Tournament {
   status: string
   maxTeams: number
   registeredTeams?: number
+  isRegistered?: boolean
+  myRegistrationsCount?: number
   startDate: string | null
 }
 
@@ -34,7 +36,7 @@ interface RegistrationEntry {
 const authStore = useAuthStore()
 const route = useRoute()
 const router = useRouter()
-const { t, locale } = useI18n({ useScope: "global" })
+const { t, locale } = useI18n({ useScope: 'global' })
 
 const tournaments = ref<Tournament[]>([])
 const userAccounts = ref<LolAccount[]>([])
@@ -271,7 +273,11 @@ onMounted(async () => {
             </span>
           </div>
 
-          <h3 class="card-title">{{ item.name }}</h3>
+          <h3 class="card-title">
+            <router-link :to="`/tournaments/${item.id}`" class="card-title-link">
+              {{ item.name }}
+            </router-link>
+          </h3>
 
           <div class="card-meta">
             <div class="meta-row">
@@ -292,17 +298,48 @@ onMounted(async () => {
           </div>
 
           <div class="card-actions">
-            <button
-              v-if="authStore.isAuthenticated"
-              type="button"
-              class="card-join-btn"
-              @click="openRegisterModal(item)"
+            <router-link
+              v-if="item.status === 'draft'"
+              :to="`/tournaments/${item.id}/draft`"
+              class="card-join-btn live-draft-btn"
             >
-              {{ $t('tournaments.register') }}
-            </button>
-            <button v-else type="button" class="card-join-btn" @click="authStore.login">
-              {{ $t('tournaments.loginToJoin') }}
-            </button>
+              🔴 СМОТРЕТЬ ДРАФТ LIVE
+            </router-link>
+
+            <router-link
+              v-else-if="item.status === 'active' || item.status === 'completed'"
+              :to="`/tournaments/${item.id}`"
+              class="card-join-btn"
+            >
+              СОСТАВЫ КОМАНД →
+            </router-link>
+
+            <template v-else>
+              <router-link
+                v-if="authStore.isAuthenticated && item.isRegistered"
+                :to="`/tournaments/${item.id}`"
+                class="card-join-btn registered-btn"
+              >
+                ✓ ВЫ В ПУЛЕ • ЛОББИ ТУРНИРА
+              </router-link>
+
+              <button
+                v-else-if="authStore.isAuthenticated"
+                type="button"
+                class="card-join-btn"
+                @click="openRegisterModal(item)"
+              >
+                {{ $t('tournaments.register') }}
+              </button>
+
+              <button v-else type="button" class="card-join-btn" @click="authStore.login">
+                {{ $t('tournaments.loginToJoin') }}
+              </button>
+            </template>
+
+            <router-link :to="`/tournaments/${item.id}`" class="admin-roster-link">
+              Лобби участников ({{ item.registeredTeams ?? 0 }}) →
+            </router-link>
 
             <router-link
               v-if="authStore.isAdmin"
@@ -385,7 +422,9 @@ onMounted(async () => {
             <span class="eyebrow">{{ $t('modal.applyEyebrow') }}</span>
             <h3>{{ selectedTournament.name }}</h3>
           </div>
-          <button type="button" class="close-btn" @click="showRegisterModal = false">&times;</button>
+          <button type="button" class="close-btn" @click="showRegisterModal = false">
+            &times;
+          </button>
         </div>
 
         <form @submit.prevent="submitRegistration" class="modal-form">
@@ -581,7 +620,10 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  transition: transform 0.25s, border-color 0.25s, box-shadow 0.25s;
+  transition:
+    transform 0.25s,
+    border-color 0.25s,
+    box-shadow 0.25s;
 }
 
 .glass-card:hover {
@@ -702,6 +744,29 @@ onMounted(async () => {
   background: var(--crimson);
   border-color: var(--crimson);
   color: #fff;
+}
+
+.card-title-link {
+  color: inherit;
+  text-decoration: none;
+}
+.card-title-link:hover {
+  color: var(--champagne);
+}
+.card-join-btn {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+}
+.card-join-btn.live-draft-btn {
+  background: rgba(225, 29, 72, 0.22);
+  border-color: #fb7185;
+  color: #fff;
+}
+.card-join-btn.registered-btn {
+  background: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #34d399;
 }
 
 .admin-roster-link {
