@@ -32,6 +32,15 @@ class Tournament
     #[ORM\Column]
     private ?\DateTimeImmutable $createdAt = null;
 
+    #[ORM\Column(length: 20, options: ['default' => 'budget'])]
+    private string $draftMode = 'budget'; // 'budget' | 'free'
+
+    #[ORM\Column(nullable: true, options: ['default' => 30])]
+    private ?int $teamBudget = 30;
+
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $rankCosts = null;
+
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
@@ -105,6 +114,39 @@ class Tournament
     public function setCreatedAt(\DateTimeImmutable $createdAt): static
     {
         $this->createdAt = $createdAt;
+        return $this;
+    }
+
+    public function getDraftMode(): string
+    {
+        return $this->draftMode;
+    }
+
+    public function setDraftMode(string $draftMode): static
+    {
+        $this->draftMode = $draftMode;
+        return $this;
+    }
+
+    public function getTeamBudget(): ?int
+    {
+        return $this->teamBudget;
+    }
+
+    public function setTeamBudget(?int $teamBudget): static
+    {
+        $this->teamBudget = $teamBudget;
+        return $this;
+    }
+
+    public function getRankCosts(): ?array
+    {
+        return $this->rankCosts;
+    }
+
+    public function setRankCosts(?array $rankCosts): static
+    {
+        $this->rankCosts = $rankCosts;
         return $this;
     }
 }

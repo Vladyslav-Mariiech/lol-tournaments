@@ -370,6 +370,18 @@ onMounted(async () => {
           <p class="eyebrow">ROSTER & SEEDING CONTROL</p>
           <h1>{{ tournament?.name || 'Загрузка турнира...' }}</h1>
         </div>
+        <div style="display: flex; gap: 16px; align-items: center; margin-bottom: 10px">
+          <router-link to="/tournaments" class="back-link" style="margin-bottom: 0"
+            >← К списку турниров</router-link
+          >
+          <router-link
+            :to="`/tournaments/${tournamentId}/draft`"
+            class="back-link"
+            style="margin-bottom: 0; color: #fb7185; font-weight: 600"
+          >
+            ⚔️ Комната драфта →
+          </router-link>
+        </div>
 
         <div v-if="tournament" class="kpi-strip">
           <div class="kpi-card">
