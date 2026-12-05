@@ -9,6 +9,7 @@ const props = withDefaults(
     lolRank?: string | null
     size?: number
     mode?: 'winged' | 'ring'
+    animated?: boolean
   }>(),
   {
     avatarUrl: null,
@@ -16,6 +17,7 @@ const props = withDefaults(
     lolRank: 'Unranked',
     size: 112,
     mode: 'winged',
+    animated: true,
   },
 )
 
@@ -32,11 +34,29 @@ const VALID_BORDERS = new Set([
   'challenger',
 ])
 
+const ANIMATED_BORDERS = new Set([
+  'bronze',
+  'silver',
+  'gold',
+  'platinum',
+  'emerald',
+  'diamond',
+  'master',
+  'grandmaster',
+  'challenger',
+])
+
 const normalizedSlug = computed(() => (props.tierSlug || 'unranked').toLowerCase())
 
 const borderSrc = computed(() =>
   props.mode === 'winged' && VALID_BORDERS.has(normalizedSlug.value)
     ? `/ranked/borders/${normalizedSlug.value}.png`
+    : null,
+)
+
+const animVideoSrc = computed(() =>
+  props.mode === 'winged' && props.animated && ANIMATED_BORDERS.has(normalizedSlug.value)
+    ? `/ranked/borders-anim/${normalizedSlug.value}.webm`
     : null,
 )
 
@@ -75,17 +95,61 @@ const initial = computed(() => {
       {{ initial }}
     </div>
 
+    <!-- Основная металлическая рамка -->
     <img v-if="borderSrc" :src="borderSrc" alt="" class="border-overlay" aria-hidden="true" />
+
+    <!-- Оригинальная анимация энергии крыльев из клиента LoL -->
+    <video
+      v-if="animVideoSrc"
+      :key="animVideoSrc"
+      :src="animVideoSrc"
+      class="border-magic-video"
+      autoplay
+      loop
+      muted
+      playsinline
+      aria-hidden="true"
+    />
   </div>
 </template>
 
 <style scoped>
 .ranked-avatar {
+  --ring-color: rgba(216, 195, 165, 0.45);
+  --ring-glow: rgba(216, 195, 165, 0.2);
+
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+}
+
+.tier-challenger {
+  --ring-color: #38bdf8;
+  --ring-glow: rgba(251, 191, 36, 0.4);
+}
+.tier-grandmaster {
+  --ring-color: #ef4444;
+  --ring-glow: rgba(239, 68, 68, 0.4);
+}
+.tier-master {
+  --ring-color: #c084fc;
+  --ring-glow: rgba(192, 132, 252, 0.4);
+}
+.tier-diamond {
+  --ring-color: #38bdf8;
+  --ring-glow: rgba(56, 189, 248, 0.35);
+}
+.tier-emerald {
+  --ring-color: #10b981;
+  --ring-glow: rgba(16, 185, 129, 0.35);
+}
+.tier-platinum {
+  --ring-color: #2dd4bf;
+}
+.tier-gold {
+  --ring-color: #eab308;
 }
 
 .avatar-img,
@@ -96,9 +160,9 @@ const initial = computed(() => {
   display: flex;
   align-items: center;
   justify-content: center;
+  z-index: 1;
 }
 
-/* Посадка крупного фото ровно в металлическое кольцо рамки LoL */
 .in-frame {
   width: 42.5%;
   height: 42.5%;
@@ -107,37 +171,13 @@ const initial = computed(() => {
   transform: translate(-50%, -50%);
 }
 
-/* Полноразмерный круг для компактных строк и Unranked */
 .full-circle {
   width: 100%;
   height: 100%;
   top: 0;
   left: 0;
-  border: 2px solid rgba(216, 195, 165, 0.45);
-}
-
-.tier-challenger .full-circle,
-.tier-grandmaster .full-circle {
-  border-color: #fbbf24;
-  box-shadow: 0 0 10px rgba(251, 191, 36, 0.35);
-}
-.tier-master .full-circle {
-  border-color: #c084fc;
-  box-shadow: 0 0 10px rgba(192, 132, 252, 0.35);
-}
-.tier-diamond .full-circle {
-  border-color: #38bdf8;
-  box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
-}
-.tier-emerald .full-circle {
-  border-color: #10b981;
-  box-shadow: 0 0 10px rgba(16, 185, 129, 0.3);
-}
-.tier-platinum .full-circle {
-  border-color: #2dd4bf;
-}
-.tier-gold .full-circle {
-  border-color: #eab308;
+  border: 2px solid var(--ring-color);
+  box-shadow: 0 0 10px var(--ring-glow);
 }
 
 .avatar-fallback {
@@ -155,5 +195,21 @@ const initial = computed(() => {
   transform: scale(1.62);
   pointer-events: none;
   user-select: none;
+  z-index: 3;
+}
+
+.border-magic-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scale(1.56) translateY(2%);
+  mix-blend-mode: screen;
+  opacity: 0.52;
+  filter: saturate(0.85);
+  pointer-events: none;
+  user-select: none;
+  z-index: 2;
 }
 </style>
