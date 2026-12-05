@@ -183,12 +183,13 @@ function splitName(full: string): { name: string; tag: string } {
           <template v-if="team.roster[slot - 1]">
             <div class="slot-left">
               <RankedAvatar
-                mode="ring"
+                mode="winged"
                 :avatar-url="team.roster[slot - 1].avatarUrl"
                 :username="team.roster[slot - 1].username"
                 :tier-slug="team.roster[slot - 1].tierSlug"
                 :lol-rank="team.roster[slot - 1].lolRank"
-                :size="34"
+                :size="42"
+                class="roster-winged-avatar"
               />
               <span class="nick">
                 {{ splitName(team.roster[slot - 1].riotId || team.roster[slot - 1].username).name
@@ -460,6 +461,10 @@ function splitName(full: string): { name: string; tag: string } {
   gap: 6px;
 }
 
+.roster-winged-avatar {
+  margin: -11px -6px -9px -8px;
+}
+
 .slot-row {
   display: flex;
   align-items: center;
@@ -470,7 +475,7 @@ function splitName(full: string): { name: string; tag: string } {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.06);
   font-size: 13px;
-  min-height: 46px;
+  min-height: 50px;
 }
 
 .slot-row.is-me {

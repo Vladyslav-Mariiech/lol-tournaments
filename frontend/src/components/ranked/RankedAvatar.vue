@@ -100,9 +100,9 @@ const initial = computed(() => {
 
 /* Посадка крупного фото ровно в металлическое кольцо рамки LoL */
 .in-frame {
-  width: 39%;
-  height: 39%;
-  top: 62%;
+  width: 42.5%;
+  height: 42.5%;
+  top: 64.5%;
   left: 50%;
   transform: translate(-50%, -50%);
 }
