@@ -17,7 +17,7 @@ class TournamentRegistrationService
         private readonly TournamentRegistrationRepository $registrationRepository,
         private readonly UserAccountService $accountService,
         private readonly RiotApiService $riotApiService,
-        private readonly EntityManagerInterface $em
+        private readonly EntityManagerInterface $em,
     ) {}
 
     /**
@@ -34,73 +34,80 @@ class TournamentRegistrationService
             throw new BadRequestHttpException('Регистрация на этот турнир закрыта');
         }
 
-        $accountsData = $payload['accounts'] ?? [];
-        if (empty($accountsData) || !is_array($accountsData)) {
-            throw new BadRequestHttpException('Укажите хотя бы один аккаунт для регистрации');
+        $alreadyRegistered = $this->registrationRepository->findOneBy([
+            'tournament' => $tournament,
+            'user' => $user,
+        ]);
+
+        if ($alreadyRegistered) {
+            throw new BadRequestHttpException('Вы уже зарегистрированы на этот турнир');
         }
 
-        $createdRegistrations = [];
+        // 1. Привязываем новые аккаунты, если они переданы в форме регистрации
+        $accountsData = is_array($payload['accounts'] ?? null) ? $payload['accounts'] : [];
+        $captainWilling = (bool) ($payload['isCaptainWilling'] ?? false);
+        $chosenPrimaryId = isset($payload['primaryAccountId']) ? (int) $payload['primaryAccountId'] : null;
 
         foreach ($accountsData as $index => $item) {
-            $itemNum = $index + 1;
+            if (!empty($item['isCaptainWilling'])) {
+                $captainWilling = true;
+            }
+
             $accountId = $item['accountId'] ?? null;
-            $riotId = trim($item['riotId'] ?? '');
-            $region = trim($item['region'] ?? 'euw1');
+            if ($accountId && $chosenPrimaryId === null && $index === 0) {
+                $chosenPrimaryId = (int) $accountId;
+            }
 
-            if ($accountId) {
-                $targetAccount = null;
-                foreach ($user->getLolAccounts() as $acc) {
-                    if ($acc->getId() === (int)$accountId && !$acc->isUnlinked()) {
-                        $targetAccount = $acc;
-                        break;
-                    }
-                }
-
-                if (!$targetAccount) {
-                    throw new BadRequestHttpException(sprintf('Запись #%d: Выбранный аккаунт не найден или отвязан', $itemNum));
-                }
-            } else {
-                if (empty($riotId)) {
-                    throw new BadRequestHttpException(sprintf('Запись #%d: Укажите Riot ID или выберите привязанный аккаунт', $itemNum));
-                }
+            if (!$accountId && !empty(trim((string) ($item['riotId'] ?? '')))) {
+                $riotId = trim((string) $item['riotId']);
+                $region = trim((string) ($item['region'] ?? 'euw1'));
+                $makePrimary = (bool) ($item['isPrimary'] ?? ($index === 0 && $chosenPrimaryId === null));
 
                 try {
-                    $targetAccount = $this->accountService->linkAccount($user, $riotId, $region);
+                    $linked = $this->accountService->linkAccount($user, $riotId, $region, $makePrimary);
+                    if ($makePrimary) {
+                        $chosenPrimaryId = $linked->getId();
+                    }
                 } catch (\Exception $e) {
-                    throw new BadRequestHttpException(sprintf('Запись #%d: %s', $itemNum, $e->getMessage()));
+                    throw new BadRequestHttpException(sprintf('Аккаунт #%d: %s', $index + 1, $e->getMessage()));
                 }
             }
-
-            // Проверяем дубликат Riot ID на текущем турнире
-            $existingRegistration = $this->registrationRepository->createQueryBuilder('r')
-                ->where('r.tournament = :tournament')
-                ->andWhere('r.opggUrl LIKE :opgg')
-                ->setParameter('tournament', $tournament)
-                ->setParameter('opgg', '%' . urlencode($targetAccount->getGameName()) . '%')
-                ->getQuery()
-                ->getOneOrNullResult();
-
-            if ($existingRegistration) {
-                throw new BadRequestHttpException(sprintf('Запись #%d: Аккаунт %s уже зарегистрирован на этот турнир', $itemNum, $targetAccount->getRiotId()));
-            }
-
-            $links = $this->riotApiService->buildExternalLinks($targetAccount->getRiotId(), $targetAccount->getRegion());
-
-            $registration = new TournamentRegistration();
-            $registration->setTournament($tournament);
-            $registration->setUser($user);
-            $registration->setLolRank($targetAccount->getLolRank());
-            $registration->setOpggUrl($links['opgg']);
-            $registration->setLeagueofgraphsUrl($links['leagueOfGraphs']);
-            $registration->setDpmUrl($links['dpm']);
-            $registration->setIsCaptainWilling((bool)($item['isCaptainWilling'] ?? false));
-
-            $this->em->persist($registration);
-            $createdRegistrations[] = $registration;
         }
 
+        // 2. Если игрок выбрал конкретный аккаунт как основной при подаче заявки — фиксируем это в профиле
+        if ($chosenPrimaryId !== null) {
+            $currentPrimary = $user->getPrimaryRiotLeagueAccount();
+            if (!$currentPrimary || $currentPrimary->getId() !== $chosenPrimaryId) {
+                $this->accountService->setPrimaryAccount($user, $chosenPrimaryId);
+            }
+        }
+
+        // 3. Создаём единую заявку по основному аккаунту + прикрепляем список твинков
+        $primaryAccount = $user->getPrimaryRiotLeagueAccount();
+        if (!$primaryAccount) {
+            throw new BadRequestHttpException('Укажите основной Riot ID в профиле или в форме регистрации');
+        }
+
+        $links = $this->riotApiService->buildExternalLinks(
+            $primaryAccount->getRiotId(),
+            $primaryAccount->getRegion() ?? 'euw1'
+        );
+
+        $registration = new TournamentRegistration();
+        $registration->setTournament($tournament);
+        $registration->setUser($user);
+        $registration->setRiotId($primaryAccount->getRiotId());
+        $registration->setRegion($primaryAccount->getRegion());
+        $registration->setLolRank($primaryAccount->getLolRank());
+        $registration->setSecondaryAccounts($user->getSecondaryRiotLeagueAccountsData());
+        $registration->setOpggUrl($links['opgg']);
+        $registration->setLeagueofgraphsUrl($links['leagueOfGraphs']);
+        $registration->setDpmUrl($links['dpm']);
+        $registration->setIsCaptainWilling($captainWilling);
+
+        $this->em->persist($registration);
         $this->em->flush();
 
-        return $createdRegistrations;
+        return [$registration];
     }
 }

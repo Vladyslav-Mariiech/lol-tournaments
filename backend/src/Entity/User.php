@@ -22,7 +22,7 @@ class User implements UserInterface
     private ?string $discordId = null;
 
     /**
-     * @var list<string> The user roles
+     * @var list<string>
      */
     #[ORM\Column]
     private array $roles = [];
@@ -37,18 +37,15 @@ class User implements UserInterface
     private ?\DateTimeImmutable $createdAt = null;
 
     /**
-     * @var Collection<int, UserLolAccount>
+     * @var Collection<int, UserRiotLeagueAccount>
      */
-    #[ORM\OneToMany(mappedBy: 'user', targetEntity: UserLolAccount::class, cascade: ['remove'], orphanRemoval: true)]
-    private Collection $lolAccounts;
+    #[ORM\OneToMany(mappedBy: 'user', targetEntity: UserRiotLeagueAccount::class, cascade: ['remove'], orphanRemoval: true)]
+    private Collection $riotLeagueAccounts;
 
     public function __construct()
     {
-        $this->createdAt = new \DateTimeImmutable(
-            'now',
-            new \DateTimeZone('UTC')
-        );
-        $this->lolAccounts = new ArrayCollection();
+        $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->riotLeagueAccounts = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -64,27 +61,20 @@ class User implements UserInterface
     public function setDiscordId(string $discordId): static
     {
         $this->discordId = $discordId;
-
         return $this;
     }
 
-    /**
-     * A visual identifier that represents this user.
-     *
-     * @see UserInterface
-     */
     public function getUserIdentifier(): string
     {
         return (string) $this->discordId;
     }
 
     /**
-     * @see UserInterface
+     * @return list<string>
      */
     public function getRoles(): array
     {
         $roles = $this->roles;
-        // guarantee every user at least has ROLE_USER
         $roles[] = 'ROLE_USER';
 
         return array_unique($roles);
@@ -96,14 +86,12 @@ class User implements UserInterface
     public function setRoles(array $roles): static
     {
         $this->roles = $roles;
-
         return $this;
     }
 
     #[\Deprecated]
     public function eraseCredentials(): void
     {
-        // @deprecated, to be removed when upgrading to Symfony 8
     }
 
     public function getUsername(): ?string
@@ -114,7 +102,6 @@ class User implements UserInterface
     public function setUsername(string $username): static
     {
         $this->username = $username;
-
         return $this;
     }
 
@@ -126,8 +113,22 @@ class User implements UserInterface
     public function setAvatar(?string $avatar): static
     {
         $this->avatar = $avatar;
-
         return $this;
+    }
+
+    public function getAvatarUrl(): ?string
+    {
+        if (!$this->avatar) {
+            return null;
+        }
+        if (str_starts_with($this->avatar, 'http')) {
+            return $this->avatar;
+        }
+        if (!$this->discordId) {
+            return null;
+        }
+
+        return sprintf('https://cdn.discordapp.com/avatars/%s/%s.png?size=128', $this->discordId, $this->avatar);
     }
 
     public function getCreatedAt(): ?\DateTimeImmutable
@@ -138,36 +139,77 @@ class User implements UserInterface
     public function setCreatedAt(\DateTimeImmutable $createdAt): static
     {
         $this->createdAt = $createdAt;
-
         return $this;
     }
 
     /**
-     * @return Collection<int, UserLolAccount>
+     * @return Collection<int, UserRiotLeagueAccount>
      */
-    public function getLolAccounts(): Collection
+    public function getRiotLeagueAccounts(): Collection
     {
-        return $this->lolAccounts;
+        return $this->riotLeagueAccounts;
     }
 
-    public function addLolAccount(UserLolAccount $lolAccount): static
+    public function addRiotLeagueAccount(UserRiotLeagueAccount $account): static
     {
-        if (!$this->lolAccounts->contains($lolAccount)) {
-            $this->lolAccounts->add($lolAccount);
-            $lolAccount->setUser($this);
+        if (!$this->riotLeagueAccounts->contains($account)) {
+            $this->riotLeagueAccounts->add($account);
+            $account->setUser($this);
         }
 
         return $this;
     }
 
-    public function removeLolAccount(UserLolAccount $lolAccount): static
+    public function removeRiotLeagueAccount(UserRiotLeagueAccount $account): static
     {
-        if ($this->lolAccounts->removeElement($lolAccount)) {
-            if ($lolAccount->getUser() === $this) {
-                $lolAccount->setUser(null);
+        if ($this->riotLeagueAccounts->removeElement($account)) {
+            if ($account->getUser() === $this) {
+                $account->setUser(null);
             }
         }
 
         return $this;
+    }
+
+    public function getPrimaryRiotLeagueAccount(): ?UserRiotLeagueAccount
+    {
+        $fallback = null;
+
+        foreach ($this->riotLeagueAccounts as $account) {
+            if ($account->isUnlinked()) {
+                continue;
+            }
+            if ($account->isPrimary()) {
+                return $account;
+            }
+            $fallback ??= $account;
+        }
+
+        return $fallback;
+    }
+
+    /**
+     * @return array<int, array{riotId: string, region: string, lolRank: string}>
+     */
+    public function getSecondaryRiotLeagueAccountsData(): array
+    {
+        $primary = $this->getPrimaryRiotLeagueAccount();
+        $result = [];
+
+        foreach ($this->riotLeagueAccounts as $account) {
+            if ($account->isUnlinked()) {
+                continue;
+            }
+            if ($primary && $account->getId() === $primary->getId()) {
+                continue;
+            }
+            $result[] = [
+                'riotId' => $account->getRiotId(),
+                'region' => $account->getRegion() ?? 'euw1',
+                'lolRank' => $account->getLolRank() ?? 'Unranked',
+            ];
+        }
+
+        return $result;
     }
 }

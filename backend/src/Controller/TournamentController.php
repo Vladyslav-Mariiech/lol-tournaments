@@ -9,6 +9,7 @@ use App\Entity\TournamentRegistration;
 use App\Entity\User;
 use App\Repository\TournamentRegistrationRepository;
 use App\Repository\TournamentRepository;
+use App\Service\League\RankTierResolver;
 use App\Service\TournamentRegistrationService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -57,6 +58,7 @@ class TournamentController extends AbstractController
         int $id,
         TournamentRepository $tournamentRepository,
         TournamentRegistrationRepository $registrationRepository,
+        RankTierResolver $rankResolver,
         EntityManagerInterface $em,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
@@ -75,12 +77,20 @@ class TournamentController extends AbstractController
                 ['id' => 'ASC']
             );
 
+            $primaryAcc = $user->getPrimaryRiotLeagueAccount();
             $myRegIds = [];
+
             foreach ($userRegs as $reg) {
                 $myRegIds[] = $reg->getId();
+                $lolRank = $reg->getLolRank() ?? 'Unranked';
+
                 $myRegistrations[] = [
                     'id' => $reg->getId(),
-                    'lolRank' => $reg->getLolRank() ?? 'Unranked',
+                    'riotId' => $reg->getRiotId() ?? $primaryAcc?->getRiotId() ?? $user->getUsername(),
+                    'region' => $reg->getRegion() ?? $primaryAcc?->getRegion() ?? 'EUW',
+                    'lolRank' => $lolRank,
+                    'tierSlug' => $rankResolver->getTierSlug($lolRank),
+                    'secondaryAccounts' => $reg->getSecondaryAccounts(),
                     'isCaptainWilling' => $reg->isCaptainWilling(),
                     'links' => [
                         'opgg' => $reg->getOpggUrl(),
@@ -91,7 +101,6 @@ class TournamentController extends AbstractController
                 ];
             }
 
-            // Проверяем, назначен ли игрок капитаном или выбран в команду на драфте
             if ($myRegIds !== []) {
                 $teams = $em->getRepository(DraftTeam::class)->findBy(['tournament' => $tournament]);
                 foreach ($teams as $team) {
@@ -183,11 +192,10 @@ class TournamentController extends AbstractController
 
         try {
             $registrations = $registrationService->registerUser($user, $id, $payload);
-            $count = count($registrations);
 
             return $this->json([
-                'message' => sprintf('Успешно зарегистрировано аккаунтов: %d!', $count),
-                'totalRegistered' => $count,
+                'message' => 'Вы успешно зарегистрированы на турнир!',
+                'totalRegistered' => count($registrations),
             ], Response::HTTP_CREATED);
         } catch (NotFoundHttpException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_NOT_FOUND);
@@ -256,6 +264,7 @@ class TournamentController extends AbstractController
         int $id,
         TournamentRepository $tournamentRepository,
         TournamentRegistrationRepository $registrationRepository,
+        RankTierResolver $rankResolver,
     ): JsonResponse {
         $tournament = $tournamentRepository->find($id);
 
@@ -268,17 +277,25 @@ class TournamentController extends AbstractController
             ['registeredAt' => 'ASC']
         );
 
-        $data = array_map(static function (TournamentRegistration $reg): array {
+        $data = array_map(static function (TournamentRegistration $reg) use ($rankResolver): array {
             $user = $reg->getUser();
+            $primaryAcc = $user?->getPrimaryRiotLeagueAccount();
+            $lolRank = $reg->getLolRank() ?? 'Unranked';
+
             return [
                 'id' => $reg->getId(),
                 'user' => [
-                    'id' => $user->getId(),
-                    'username' => $user->getUsername(),
-                    'avatar' => $user->getAvatar(),
-                    'discordId' => $user->getDiscordId(),
+                    'id' => $user?->getId(),
+                    'username' => $user?->getUsername(),
+                    'avatar' => $user?->getAvatar(),
+                    'avatarUrl' => $user?->getAvatarUrl(),
+                    'discordId' => $user?->getDiscordId(),
                 ],
-                'lolRank' => $reg->getLolRank(),
+                'riotId' => $reg->getRiotId() ?? $primaryAcc?->getRiotId() ?? $user?->getUsername(),
+                'region' => $reg->getRegion() ?? $primaryAcc?->getRegion() ?? 'EUW',
+                'lolRank' => $lolRank,
+                'tierSlug' => $rankResolver->getTierSlug($lolRank),
+                'secondaryAccounts' => $reg->getSecondaryAccounts(),
                 'isCaptainWilling' => $reg->isCaptainWilling(),
                 'links' => [
                     'opgg' => $reg->getOpggUrl(),

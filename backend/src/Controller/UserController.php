@@ -3,7 +3,8 @@
 namespace App\Controller;
 
 use App\Entity\User;
-use App\Entity\UserLolAccount;
+use App\Entity\UserRiotLeagueAccount;
+use App\Service\League\RankTierResolver;
 use App\Service\UserAccountService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -16,17 +17,16 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 #[Route('/api/user')]
 class UserController extends AbstractController
 {
-    /**
-     * Список привязанных Riot-аккаунтов текущего пользователя
-     */
     #[Route('/accounts', name: 'api_user_accounts', methods: ['GET'])]
-    public function getAccounts(#[CurrentUser] ?User $user): JsonResponse
-    {
+    public function getAccounts(
+        RankTierResolver $rankResolver,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Необходимо авторизоваться'], Response::HTTP_UNAUTHORIZED);
         }
 
-        $accounts = array_map(static function (UserLolAccount $acc) {
+        $accounts = array_map(static function (UserRiotLeagueAccount $acc) use ($rankResolver): array {
             return [
                 'id' => $acc->getId(),
                 'puuid' => $acc->getPuuid(),
@@ -35,40 +35,40 @@ class UserController extends AbstractController
                 'tagLine' => $acc->getTagLine(),
                 'region' => $acc->getRegion(),
                 'lolRank' => $acc->getLolRank(),
+                'tierSlug' => $rankResolver->getTierSlug($acc->getLolRank()),
                 'isPrimary' => $acc->isPrimary(),
                 'isUnlinked' => $acc->isUnlinked(),
                 'createdAt' => $acc->getCreatedAt()?->format(\DateTimeInterface::ATOM),
             ];
-        }, $user->getLolAccounts()->toArray());
+        }, $user->getRiotLeagueAccounts()->toArray());
 
         return $this->json([
-            'accounts' => array_values($accounts)
+            'accounts' => array_values($accounts),
         ]);
     }
 
-    /**
-     * Привязать новый Riot ID
-     */
     #[Route('/accounts/link', name: 'api_user_accounts_link', methods: ['POST'])]
     public function linkAccount(
         Request $request,
         UserAccountService $accountService,
-        #[CurrentUser] ?User $user
+        RankTierResolver $rankResolver,
+        #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Необходимо авторизоваться'], Response::HTTP_UNAUTHORIZED);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
-        $riotId = trim($payload['riotId'] ?? '');
-        $region = trim($payload['region'] ?? 'euw1');
+        $riotId = trim((string) ($payload['riotId'] ?? ''));
+        $region = trim((string) ($payload['region'] ?? 'euw1'));
+        $makePrimary = (bool) ($payload['isPrimary'] ?? false);
 
-        if (empty($riotId)) {
+        if ($riotId === '') {
             return $this->json(['error' => 'Укажите ваш Riot ID (например, Name#TAG)'], Response::HTTP_BAD_REQUEST);
         }
 
         try {
-            $account = $accountService->linkAccount($user, $riotId, $region);
+            $account = $accountService->linkAccount($user, $riotId, $region, $makePrimary);
 
             return $this->json([
                 'message' => 'Аккаунт успешно привязан',
@@ -77,22 +77,20 @@ class UserController extends AbstractController
                     'riotId' => $account->getRiotId(),
                     'region' => $account->getRegion(),
                     'lolRank' => $account->getLolRank(),
+                    'tierSlug' => $rankResolver->getTierSlug($account->getLolRank()),
                     'isPrimary' => $account->isPrimary(),
-                ]
+                ],
             ], Response::HTTP_CREATED);
         } catch (BadRequestHttpException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }
     }
 
-    /**
-     * Отвязать Riot ID
-     */
     #[Route('/accounts/{id}/unlink', name: 'api_user_accounts_unlink', methods: ['POST'])]
     public function unlinkAccount(
         int $id,
         UserAccountService $accountService,
-        #[CurrentUser] ?User $user
+        #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Необходимо авторизоваться'], Response::HTTP_UNAUTHORIZED);
@@ -106,14 +104,11 @@ class UserController extends AbstractController
         }
     }
 
-    /**
-     * Сделать аккаунт основным (Primary)
-     */
     #[Route('/accounts/{id}/primary', name: 'api_user_accounts_primary', methods: ['POST'])]
     public function setPrimary(
         int $id,
         UserAccountService $accountService,
-        #[CurrentUser] ?User $user
+        #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Необходимо авторизоваться'], Response::HTTP_UNAUTHORIZED);

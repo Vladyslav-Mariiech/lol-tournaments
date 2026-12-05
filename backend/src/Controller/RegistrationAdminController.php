@@ -40,7 +40,7 @@ class RegistrationAdminController extends AbstractController
 
             $regUser = $registration->getUser();
             if ($regUser && str_starts_with((string) $regUser->getDiscordId(), self::BOT_PREFIX)) {
-                foreach ($regUser->getLolAccounts() as $acc) {
+                foreach ($regUser->getRiotLeagueAccounts() as $acc) {
                     if ($acc->isPrimary()) {
                         $acc->setLolRank($rank === '' ? null : $rank);
                     }

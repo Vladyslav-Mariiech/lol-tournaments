@@ -5,7 +5,7 @@ namespace App\Controller;
 use App\Entity\Tournament;
 use App\Entity\TournamentRegistration;
 use App\Entity\User;
-use App\Entity\UserLolAccount;
+use App\Entity\UserRiotLeagueAccount;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -117,12 +117,9 @@ class DevController extends AbstractController
         $currentCount = $regRepo->count(['tournament' => $tournament]);
         $maxTeams = $tournament->getMaxTeams() ?? 16;
 
-        if ($fillToMax) {
-            $toCreate = max(0, $maxTeams - $currentCount);
-        } else {
-            $requested = max(1, min(64, (int) ($payload['count'] ?? 5)));
-            $toCreate = $requested;
-        }
+        $toCreate = $fillToMax
+            ? max(0, $maxTeams - $currentCount)
+            : max(1, min(64, (int) ($payload['count'] ?? 5)));
 
         if ($toCreate === 0) {
             return $this->json([
@@ -141,7 +138,6 @@ class DevController extends AbstractController
             $encodedSummoner = rawurlencode($gameName . '-' . $tagLine);
             $rank = $rankPool[array_rand($rankPool)];
 
-            // Высокие ранги чаще соглашаются быть капитанами (~30% пула)
             $isHighTier = str_starts_with($rank, 'Diamond')
                 || str_starts_with($rank, 'Master')
                 || str_starts_with($rank, 'Grandmaster')
@@ -155,20 +151,51 @@ class DevController extends AbstractController
             $botUser->setAvatar(null);
             $em->persist($botUser);
 
-            $lolAccount = new UserLolAccount();
-            $lolAccount->setUser($botUser);
-            $lolAccount->setPuuid('dev-puuid-' . bin2hex(random_bytes(12)));
-            $lolAccount->setGameName($gameName);
-            $lolAccount->setTagLine($tagLine);
-            $lolAccount->setRegion($region);
-            $lolAccount->setLolRank($rank);
-            $lolAccount->setIsPrimary(true);
-            $em->persist($lolAccount);
+            $primaryAccount = new UserRiotLeagueAccount();
+            $primaryAccount->setUser($botUser);
+            $primaryAccount->setPuuid('dev-puuid-' . bin2hex(random_bytes(12)));
+            $primaryAccount->setGameName($gameName);
+            $primaryAccount->setTagLine($tagLine);
+            $primaryAccount->setRegion($region);
+            $primaryAccount->setLolRank($rank);
+            $primaryAccount->setIsPrimary(true);
+            $em->persist($primaryAccount);
+
+            // ~35% ботов получают 1-2 дополнительных аккаунта (твинка) для проверки отображения в UI
+            $secondaryList = [];
+            if (random_int(1, 100) <= 35) {
+                $altCount = random_int(1, 2);
+                for ($a = 0; $a < $altCount; $a++) {
+                    $altName = self::NICK_POOL[array_rand(self::NICK_POOL)] . random_int(10, 99);
+                    $altRegion = self::REGIONS[array_rand(self::REGIONS)];
+                    $altTag = $altRegion === 'RU' ? 'RU1' : ($altRegion === 'EUW' ? 'EUW' : 'EUNE');
+                    $altRank = $rankPool[array_rand($rankPool)];
+
+                    $altAcc = new UserRiotLeagueAccount();
+                    $altAcc->setUser($botUser);
+                    $altAcc->setPuuid('dev-puuid-' . bin2hex(random_bytes(12)));
+                    $altAcc->setGameName($altName);
+                    $altAcc->setTagLine($altTag);
+                    $altAcc->setRegion($altRegion);
+                    $altAcc->setLolRank($altRank);
+                    $altAcc->setIsPrimary(false);
+                    $em->persist($altAcc);
+
+                    $secondaryList[] = [
+                        'riotId' => $altName . '#' . $altTag,
+                        'region' => $altRegion,
+                        'lolRank' => $altRank,
+                    ];
+                }
+            }
 
             $registration = new TournamentRegistration();
             $registration->setTournament($tournament);
             $registration->setUser($botUser);
+            $registration->setRiotId($riotId);
+            $registration->setRegion($region);
             $registration->setLolRank($rank);
+            $registration->setSecondaryAccounts($secondaryList);
             $registration->setIsCaptainWilling($captainWilling);
             $registration->setOpggUrl(sprintf('https://www.op.gg/summoners/%s/%s', strtolower($region), $encodedSummoner));
             $registration->setLeagueofgraphsUrl(sprintf('https://www.leagueofgraphs.com/summoner/%s/%s', strtolower($region), $encodedSummoner));
@@ -219,7 +246,7 @@ class DevController extends AbstractController
             $newRank = $rankPool[array_rand($rankPool)];
             $reg->setLolRank($newRank);
 
-            foreach ($regUser->getLolAccounts() as $acc) {
+            foreach ($regUser->getRiotLeagueAccounts() as $acc) {
                 if ($acc->isPrimary()) {
                     $acc->setLolRank($newRank);
                 }
@@ -267,7 +294,6 @@ class DevController extends AbstractController
             $em->remove($reg);
             $removed++;
 
-            // Если бот не участвует в других турнирах — удаляем и самого User + LolAccount
             $otherRegsCount = $regRepo->count(['user' => $regUser]);
             if ($otherRegsCount <= 1) {
                 $em->remove($regUser);

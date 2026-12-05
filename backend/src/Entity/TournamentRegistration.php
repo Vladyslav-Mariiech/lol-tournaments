@@ -3,6 +3,7 @@
 namespace App\Entity;
 
 use App\Repository\TournamentRegistrationRepository;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity(repositoryClass: TournamentRegistrationRepository::class)]
@@ -22,8 +23,17 @@ class TournamentRegistration
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private ?User $user = null;
 
+    #[ORM\Column(length: 100, nullable: true)]
+    private ?string $riotId = null;
+
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $region = null;
+
     #[ORM\Column(length: 50, nullable: true)]
     private ?string $lolRank = null;
+
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $secondaryAccounts = null;
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $opggUrl = null;
@@ -53,8 +63,20 @@ class TournamentRegistration
     public function getUser(): ?User { return $this->user; }
     public function setUser(?User $user): static { $this->user = $user; return $this; }
 
+    public function getRiotId(): ?string { return $this->riotId; }
+    public function setRiotId(?string $riotId): static { $this->riotId = $riotId; return $this; }
+
+    public function getRegion(): ?string { return $this->region; }
+    public function setRegion(?string $region): static { $this->region = $region; return $this; }
+
     public function getLolRank(): ?string { return $this->lolRank; }
     public function setLolRank(?string $lolRank): static { $this->lolRank = $lolRank; return $this; }
+
+    /**
+     * @return array<int, array{riotId: string, region: string, lolRank: string}>
+     */
+    public function getSecondaryAccounts(): array { return $this->secondaryAccounts ?? []; }
+    public function setSecondaryAccounts(?array $secondaryAccounts): static { $this->secondaryAccounts = $secondaryAccounts; return $this; }
 
     public function getOpggUrl(): ?string { return $this->opggUrl; }
     public function setOpggUrl(?string $opggUrl): static { $this->opggUrl = $opggUrl; return $this; }
