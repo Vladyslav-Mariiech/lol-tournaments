@@ -188,7 +188,7 @@ function splitName(full: string): { name: string; tag: string } {
                 :username="team.roster[slot - 1].username"
                 :tier-slug="team.roster[slot - 1].tierSlug"
                 :lol-rank="team.roster[slot - 1].lolRank"
-                :size="42"
+                :size="36"
                 class="roster-winged-avatar"
               />
               <span class="nick">
@@ -462,7 +462,7 @@ function splitName(full: string): { name: string; tag: string } {
 }
 
 .roster-winged-avatar {
-  margin: -11px -6px -9px -8px;
+  margin: -9px -4px -8px -6px;
 }
 
 .slot-row {
