@@ -74,5 +74,90 @@
     "serverError": "Server error (HTTP {status})",
     "networkError": "Failed to reach the server",
     "successFallback": "Registration successful"
+  },
+  "draft": {
+    "loading": "Loading draft studio...",
+    "header": {
+      "backToTournament": "Back to tournament",
+      "eyebrow": "SPLIT-SNAKE CAPTAIN DRAFT",
+      "fallbackTitle": "Team Draft",
+      "unmuteTitle": "Unmute draft sounds",
+      "muteTitle": "Mute draft sounds",
+      "soundOff": "🔇 Sound off",
+      "soundOn": "🔊 Sound on",
+      "viewGrid": "Grid",
+      "viewClash": "Clash Lobby",
+      "registrations": "Roster",
+      "autoPick": "Auto-pick",
+      "completeAll": "Complete",
+      "reset": "Reset"
+    },
+    "setup": {
+      "poolCount": "Players in pool:",
+      "captainsCount": "Ready captains:",
+      "teamCountLabel": "Number of teams (× 5 players)",
+      "teamOption": "{teams} teams ({players} players)",
+      "costSystemLabel": "Player cost system",
+      "modeBudget": "Salary Cap (Budget)",
+      "modeFree": "Free Draft (Turn order only)",
+      "teamBudgetLabel": "Team budget (including captain cost)",
+      "budgetPoints": "{count} pts",
+      "rankCostsTitle": "Rank costs (editable before launch)",
+      "launchBtn": "Seed Captains (Roll) & Start Draft",
+      "waitingBadge": "WAITING TO START",
+      "waitingTitle": "Captain seeding hasn't started yet",
+      "waitingDesc": "As soon as the organizer starts the draw, this page will update automatically."
+    },
+    "command": {
+      "roundProgress": "ROUND {current}/{total}",
+      "pickNumber": "PICK #{number}",
+      "completed": "DRAFT COMPLETED — ALL ROSTERS LOCKED",
+      "yourTurn": "Your turn! Pick a player from the pool",
+      "youCaptain": "Captain of {team} (#{seed})",
+      "youDrafted": "Drafted to {team} (R{round})",
+      "youInPool": "You are in the waiting pool"
+    },
+    "team": {
+      "captain": "CAPTAIN",
+      "tieBreakRoll": "Tie-break roll",
+      "picking": "PICKING",
+      "you": "YOU",
+      "pts": "{count} pts",
+      "remaining": "Remaining: {count}",
+      "captainChoosing": "Captain choosing...",
+      "slotNumber": "Slot #{number}"
+    },
+    "pool": {
+      "title": "Free Agent Pool",
+      "searchPlaceholder": "Nick, alt or rank...",
+      "tabAll": "All",
+      "otherAccountsTooltip": "Player's other accounts: {list}",
+      "accShort": "+{count} acc.",
+      "take": "PICK"
+    },
+    "clash": {
+      "nowPicking": "NOW PICKING",
+      "spentLabel": "Spent:",
+      "remainingInline": "remaining: {count}",
+      "roundBadge": "ROUND {round}",
+      "slotUpper": "SLOT #{number}",
+      "awaitingPick": "Awaiting pick...",
+      "openSlot": "Open"
+    },
+    "banner": {
+      "itsYou": "THAT'S YOU",
+      "otherAccounts": "Player's other accounts"
+    },
+    "splash": {
+      "kicker": "PICK #{pick} • ROUND {round}",
+      "pickingTeam": "{team} PICKS",
+      "badgeLabel": "R{round} PICK"
+    },
+    "errors": {
+      "loadFailed": "Failed to load draft",
+      "networkError": "Network error",
+      "initFailed": "Failed to start draft",
+      "pickFailed": "Failed to pick player"
+    }
   }
 }

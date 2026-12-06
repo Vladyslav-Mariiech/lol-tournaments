@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
 import type { DraftTeam, PoolPlayer } from '@/types/draft'
 
@@ -12,6 +13,8 @@ const props = defineProps<{
   currentUserId?: number | null
   hoveredPlayer?: PoolPlayer | null
 }>()
+
+const { t } = useI18n()
 
 const BANNER_SLUGS = new Set([
   'iron',
@@ -62,6 +65,14 @@ const projectedRemaining = computed(() => {
   return props.team.remainingBudget - previewCost.value
 })
 
+const rosterSlots = computed(() =>
+  [0, 1, 2, 3].map((idx) => ({
+    slotNum: idx + 2,
+    isNextActive: props.isTurn && !props.team.roster[idx] && props.team.roster.length === idx,
+    member: props.team.roster[idx] ?? null,
+  })),
+)
+
 function isMe(userId?: number | null): boolean {
   return Boolean(props.currentUserId && userId && props.currentUserId === userId)
 }
@@ -101,11 +112,15 @@ function splitName(full: string): { name: string; tag: string } {
         <div class="hero-info-col">
           <div class="hero-top-meta">
             <span class="seed-num">#{{ team.seedOrder }}</span>
-            <span class="captain-role-tag">👑 КАПИТАН</span>
-            <span v-if="team.rollValue !== null" class="roll-chip" title="Tie-break roll">
+            <span class="captain-role-tag">👑 {{ t('draft.team.captain') }}</span>
+            <span
+              v-if="team.rollValue !== null"
+              class="roll-chip"
+              :title="t('draft.team.tieBreakRoll')"
+            >
               🎲 {{ team.rollValue }}
             </span>
-            <span v-if="isTurn" class="turn-badge">ПИКАЕТ</span>
+            <span v-if="isTurn" class="turn-badge">{{ t('draft.team.picking') }}</span>
           </div>
 
           <h3 class="team-title" :title="team.name">{{ shortTeamName }}</h3>
@@ -122,12 +137,14 @@ function splitName(full: string): { name: string; tag: string } {
                 team.captain.secondaryAccounts.map((a) => `${a.riotId} (${a.lolRank})`).join(', ')
               "
             >
-              +{{ team.captain.secondaryAccounts.length }} акк.
+              {{ t('draft.pool.accShort', { count: team.captain.secondaryAccounts.length }) }}
             </span>
 
-            <span v-if="isMe(team.captain.userId)" class="me-badge">ВЫ</span>
+            <span v-if="isMe(team.captain.userId)" class="me-badge">{{ t('draft.team.you') }}</span>
 
-            <span v-if="isBudgetMode" class="pts cap">{{ team.captainCost }} pts</span>
+            <span v-if="isBudgetMode" class="pts cap">
+              {{ t('draft.team.pts', { count: team.captainCost }) }}
+            </span>
           </div>
         </div>
       </div>
@@ -153,7 +170,7 @@ function splitName(full: string): { name: string; tag: string } {
                 (hoveredPlayer && !hoveredPlayer.canAfford && isTurn),
             }"
           >
-            Остаток: {{ projectedRemaining }}
+            {{ t('draft.team.remaining', { count: projectedRemaining }) }}
           </span>
         </div>
 
@@ -172,59 +189,61 @@ function splitName(full: string): { name: string; tag: string } {
       <!-- 4 слота игроков -->
       <ul class="roster">
         <li
-          v-for="slot in 4"
-          :key="slot"
+          v-for="slot in rosterSlots"
+          :key="slot.slotNum"
           class="slot-row"
           :class="{
-            'is-me': isMe(team.roster[slot - 1]?.userId),
-            'next-active-slot': isTurn && !team.roster[slot - 1] && team.roster.length === slot - 1,
+            'is-me': isMe(slot.member?.userId),
+            'next-active-slot': slot.isNextActive,
           }"
         >
-          <template v-if="team.roster[slot - 1]">
+          <template v-if="slot.member">
             <div class="slot-left">
               <RankedAvatar
                 mode="winged"
-                :avatar-url="team.roster[slot - 1].avatarUrl"
-                :username="team.roster[slot - 1].username"
-                :tier-slug="team.roster[slot - 1].tierSlug"
-                :lol-rank="team.roster[slot - 1].lolRank"
+                :avatar-url="slot.member.avatarUrl"
+                :username="slot.member.username"
+                :tier-slug="slot.member.tierSlug"
+                :lol-rank="slot.member.lolRank"
                 :size="36"
                 class="roster-winged-avatar"
               />
               <span class="nick">
-                {{ splitName(team.roster[slot - 1].riotId || team.roster[slot - 1].username).name
+                {{ splitName(slot.member.riotId || slot.member.username).name
                 }}<span class="tag">{{
-                  splitName(team.roster[slot - 1].riotId || team.roster[slot - 1].username).tag
+                  splitName(slot.member.riotId || slot.member.username).tag
                 }}</span>
               </span>
               <span
-                v-if="team.roster[slot - 1].secondaryAccounts?.length"
+                v-if="slot.member.secondaryAccounts?.length"
                 class="mini-alts"
                 :title="
-                  team.roster[slot - 1]
-                    .secondaryAccounts!.map((a) => `${a.riotId} (${a.lolRank})`)
-                    .join(', ')
+                  slot.member.secondaryAccounts.map((a) => `${a.riotId} (${a.lolRank})`).join(', ')
                 "
               >
-                +{{ team.roster[slot - 1].secondaryAccounts!.length }}
+                +{{ slot.member.secondaryAccounts.length }}
               </span>
-              <span v-if="isMe(team.roster[slot - 1].userId)" class="me-badge">ВЫ</span>
+              <span v-if="isMe(slot.member.userId)" class="me-badge">
+                {{ t('draft.team.you') }}
+              </span>
             </div>
 
             <div class="slot-right">
-              <span class="rank-txt" :class="`t-${team.roster[slot - 1].tierSlug}`">
-                {{ team.roster[slot - 1].lolRank.split(' (')[0] }}
+              <span class="rank-txt" :class="`t-${slot.member.tierSlug}`">
+                {{ slot.member.lolRank.split(' (')[0] }}
               </span>
-              <span v-if="isBudgetMode" class="pts pick">{{ team.roster[slot - 1].cost }}</span>
+              <span v-if="isBudgetMode" class="pts pick">{{ slot.member.cost }}</span>
             </div>
           </template>
 
-          <template v-else-if="isTurn && team.roster.length === slot - 1">
-            <span class="active-placeholder">⚔️ Выбор капитана...</span>
+          <template v-else-if="slot.isNextActive">
+            <span class="active-placeholder">⚔️ {{ t('draft.team.captainChoosing') }}</span>
           </template>
 
           <template v-else>
-            <span class="empty-txt">Слот #{{ slot + 1 }}</span>
+            <span class="empty-txt">{{
+              t('draft.team.slotNumber', { number: slot.slotNum })
+            }}</span>
           </template>
         </li>
       </ul>

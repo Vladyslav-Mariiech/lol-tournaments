@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useDraftRealtime } from '@/composables/useDraftRealtime'
 import { useDraftSounds } from '@/composables/useDraftSounds'
@@ -15,6 +16,7 @@ const COST_TIERS = ['Challenger', 'Grandmaster', 'Master', 'Diamond', 'Emerald',
 
 const route = useRoute()
 const authStore = useAuthStore()
+const { t } = useI18n()
 const tournamentId = Number(route.params.id || 1)
 
 const state = ref<DraftState | null>(null)
@@ -51,11 +53,11 @@ async function fetchDraftState(silent = false) {
       cache: 'no-store',
     })
     const data = await res.json()
-    if (!res.ok) throw new Error(data.error || 'Ошибка загрузки драфта')
+    if (!res.ok) throw new Error(data.error || t('draft.errors.loadFailed'))
     state.value = data
   } catch (e: unknown) {
     if (!silent) {
-      errorMsg.value = e instanceof Error ? e.message : 'Ошибка сети'
+      errorMsg.value = e instanceof Error ? e.message : t('draft.errors.networkError')
     }
   } finally {
     if (!silent) {
@@ -127,6 +129,14 @@ function shortTeamLabel(teamName: string): string {
   return teamName.replace(/^Team\s+/i, '')
 }
 
+function getRosterSlots(team: DraftState['teams'][number]) {
+  return [0, 1, 2, 3].map((idx) => ({
+    slotNum: idx + 2,
+    isPulsing: state.value?.currentPick?.teamId === team.id && team.roster.length === idx,
+    member: team.roster[idx] ?? null,
+  }))
+}
+
 async function startDraft() {
   try {
     isBusy.value = true
@@ -151,7 +161,7 @@ async function startDraft() {
     })
     const data = await res.json()
     if (!res.ok) {
-      errorMsg.value = data.error || 'Не удалось запустить драфт'
+      errorMsg.value = data.error || t('draft.errors.initFailed')
       return
     }
     state.value = data
@@ -174,7 +184,7 @@ async function pickPlayer(player: PoolPlayer) {
     })
     const data = await res.json()
     if (!res.ok) {
-      errorMsg.value = data.error || 'Ошибка выбора игрока'
+      errorMsg.value = data.error || t('draft.errors.pickFailed')
       return
     }
     state.value = data
@@ -235,20 +245,20 @@ onMounted(async () => {
       <header class="draft-top-bar">
         <div>
           <router-link :to="`/tournaments/${tournamentId}`" class="back-link">
-            ← К странице турнира
+            ← {{ t('draft.header.backToTournament') }}
           </router-link>
-          <p class="eyebrow">SPLIT-SNAKE CAPTAIN DRAFT</p>
-          <h1>{{ state?.tournament.name || 'Драфт команд' }}</h1>
+          <p class="eyebrow">{{ t('draft.header.eyebrow') }}</p>
+          <h1>{{ state?.tournament.name || t('draft.header.fallbackTitle') }}</h1>
         </div>
 
         <div class="header-actions">
           <button
             type="button"
             class="ctrl-btn"
-            :title="isMuted ? 'Включить звуки драфта' : 'Выключить звуки драфта'"
+            :title="isMuted ? t('draft.header.unmuteTitle') : t('draft.header.muteTitle')"
             @click="toggleMute"
           >
-            {{ isMuted ? '🔇 Звук выкл.' : '🔊 Звук вкл.' }}
+            {{ isMuted ? t('draft.header.soundOff') : t('draft.header.soundOn') }}
           </button>
 
           <div v-if="state?.initialized" class="view-switcher">
@@ -258,7 +268,7 @@ onMounted(async () => {
               :class="{ active: viewMode === 'grid' }"
               @click="viewMode = 'grid'"
             >
-              Сетка
+              {{ t('draft.header.viewGrid') }}
             </button>
             <button
               type="button"
@@ -266,13 +276,13 @@ onMounted(async () => {
               :class="{ active: viewMode === 'clash' }"
               @click="viewMode = 'clash'"
             >
-              ⚔️ Лобби Clash
+              ⚔️ {{ t('draft.header.viewClash') }}
             </button>
           </div>
 
           <template v-if="authStore.isAdmin">
             <router-link :to="`/admin/tournaments/${tournamentId}/registrations`" class="ctrl-btn">
-              ⚙ Заявки
+              ⚙ {{ t('draft.header.registrations') }}
             </router-link>
 
             <template v-if="state?.initialized">
@@ -283,7 +293,7 @@ onMounted(async () => {
                 :disabled="isBusy"
                 @click="triggerAutoPick(false)"
               >
-                ⚡ Авто-пик
+                ⚡ {{ t('draft.header.autoPick') }}
               </button>
               <button
                 v-if="state.currentPick"
@@ -292,10 +302,10 @@ onMounted(async () => {
                 :disabled="isBusy"
                 @click="triggerAutoPick(true)"
               >
-                ⏩ Завершить
+                ⏩ {{ t('draft.header.completeAll') }}
               </button>
               <button type="button" class="ctrl-btn danger" :disabled="isBusy" @click="resetDraft">
-                Сброс
+                {{ t('draft.header.reset') }}
               </button>
             </template>
           </template>
@@ -303,17 +313,17 @@ onMounted(async () => {
       </header>
 
       <div v-if="errorMsg" class="error-banner">{{ errorMsg }}</div>
-      <div v-if="isLoading" class="loading-box">Загрузка студии драфта...</div>
+      <div v-if="isLoading" class="loading-box">{{ t('draft.loading') }}</div>
 
       <!-- ЭКРАН 1: НАСТРОЙКА И ЗАПУСК ЖЕРЕБЬЁВКИ -->
       <section v-else-if="state && !state.initialized" class="setup-panel">
         <div class="setup-stats">
           <div class="stat-pill">
-            <span>Участников в пуле:</span>
+            <span>{{ t('draft.setup.poolCount') }}</span>
             <strong>{{ state.poolStats?.totalRegistrations ?? 0 }}</strong>
           </div>
           <div class="stat-pill">
-            <span>Готовых капитанов:</span>
+            <span>{{ t('draft.setup.captainsCount') }}</span>
             <strong>{{ state.poolStats?.willingCaptains ?? 0 }}</strong>
           </div>
         </div>
@@ -321,7 +331,7 @@ onMounted(async () => {
         <template v-if="authStore.isAdmin">
           <div class="setup-grid">
             <div class="setup-group">
-              <label>Количество команд (× 5 игроков)</label>
+              <label>{{ t('draft.setup.teamCountLabel') }}</label>
               <div class="segmented-row">
                 <button
                   v-for="cnt in [4, 8, 12, 16] as const"
@@ -331,13 +341,13 @@ onMounted(async () => {
                   :class="{ active: teamCount === cnt }"
                   @click="teamCount = cnt"
                 >
-                  {{ cnt }} команд ({{ cnt * 5 }} чел.)
+                  {{ t('draft.setup.teamOption', { teams: cnt, players: cnt * 5 }) }}
                 </button>
               </div>
             </div>
 
             <div class="setup-group">
-              <label>Система стоимости игроков</label>
+              <label>{{ t('draft.setup.costSystemLabel') }}</label>
               <div class="segmented-row">
                 <button
                   type="button"
@@ -345,7 +355,7 @@ onMounted(async () => {
                   :class="{ active: draftMode === 'budget' }"
                   @click="draftMode = 'budget'"
                 >
-                  С бюджетом (Salary Cap)
+                  {{ t('draft.setup.modeBudget') }}
                 </button>
                 <button
                   type="button"
@@ -353,13 +363,13 @@ onMounted(async () => {
                   :class="{ active: draftMode === 'free' }"
                   @click="draftMode = 'free'"
                 >
-                  Без ценников (только очередь)
+                  {{ t('draft.setup.modeFree') }}
                 </button>
               </div>
             </div>
 
             <div v-if="draftMode === 'budget'" class="setup-group">
-              <label>Бюджет на команду (включая рейтинг капитана)</label>
+              <label>{{ t('draft.setup.teamBudgetLabel') }}</label>
               <div class="segmented-row">
                 <button
                   v-for="b in [25, 30, 35, 40]"
@@ -369,7 +379,7 @@ onMounted(async () => {
                   :class="{ active: teamBudget === b }"
                   @click="teamBudget = b"
                 >
-                  {{ b }} очков
+                  {{ t('draft.setup.budgetPoints', { count: b }) }}
                 </button>
                 <input
                   v-model.number="teamBudget"
@@ -383,7 +393,7 @@ onMounted(async () => {
           </div>
 
           <div v-if="draftMode === 'budget'" class="costs-editor">
-            <div class="costs-title">Стоимость рангов (можно изменить перед стартом)</div>
+            <div class="costs-title">{{ t('draft.setup.rankCostsTitle') }}</div>
             <div class="costs-grid">
               <div v-for="tier in COST_TIERS" :key="tier" class="cost-cell">
                 <span>{{ tier }}</span>
@@ -394,7 +404,7 @@ onMounted(async () => {
 
           <div class="setup-footer">
             <button type="button" class="launch-btn" :disabled="isBusy" @click="startDraft">
-              🎲 Посеять капитанов (Roll) и начать драфт
+              🎲 {{ t('draft.setup.launchBtn') }}
             </button>
           </div>
         </template>
@@ -402,12 +412,10 @@ onMounted(async () => {
         <div v-else class="viewer-wait-box">
           <span class="live-sync-pill" :class="{ sse: isRealtimeConnected }">
             <span class="live-dot"></span>
-            ОЖИДАНИЕ СТАРТА
+            {{ t('draft.setup.waitingBadge') }}
           </span>
-          <h3>Жеребьёвка капитанов ещё не запущена</h3>
-          <p>
-            Как только организатор запустит распределение, эта страница обновится автоматически.
-          </p>
+          <h3>{{ t('draft.setup.waitingTitle') }}</h3>
+          <p>{{ t('draft.setup.waitingDesc') }}</p>
         </div>
       </section>
 
@@ -420,14 +428,23 @@ onMounted(async () => {
                 <span class="live-dot"></span>
                 {{ isRealtimeConnected ? 'INSTANT LIVE' : 'LIVE' }}
               </span>
-              <span class="turn-round">РАУНД {{ state.currentPick.roundNumber }}/4</span>
+              <span class="turn-round">
+                {{
+                  t('draft.command.roundProgress', {
+                    current: state.currentPick.roundNumber,
+                    total: 4,
+                  })
+                }}
+              </span>
               <span class="turn-sep">•</span>
-              <span class="turn-pick">ПИК #{{ state.currentPick.pickNumber }}</span>
+              <span class="turn-pick">
+                {{ t('draft.command.pickNumber', { number: state.currentPick.pickNumber }) }}
+              </span>
               <span class="turn-sep">→</span>
               <strong class="turn-team">{{ state.currentPick.teamName }}</strong>
             </template>
             <template v-else>
-              <strong class="finished-label"> ✓ ДРАФТ ЗАВЕРШЁН — ВСЕ СОСТАВЫ СФОРМИРОВАНЫ </strong>
+              <strong class="finished-label">✓ {{ t('draft.command.completed') }}</strong>
             </template>
           </div>
 
@@ -438,18 +455,28 @@ onMounted(async () => {
               "
               class="status-chip turn"
             >
-              ⚔️ Ваш ход! Выберите игрока в пуле
+              ⚔️ {{ t('draft.command.yourTurn') }}
             </span>
             <span v-else-if="myTeamInfo?.role === 'captain'" class="status-chip captain">
-              👑 Капитан {{ shortTeamLabel(myTeamInfo.team.name) }} (#{{
-                myTeamInfo.team.seedOrder
-              }})
+              👑
+              {{
+                t('draft.command.youCaptain', {
+                  team: shortTeamLabel(myTeamInfo.team.name),
+                  seed: myTeamInfo.team.seedOrder,
+                })
+              }}
             </span>
             <span v-else-if="myTeamInfo?.role === 'player'" class="status-chip drafted">
-              ✓ Вы в {{ myTeamInfo.team.name }} (R{{ myTeamInfo.roundNumber }})
+              ✓
+              {{
+                t('draft.command.youDrafted', {
+                  team: myTeamInfo.team.name,
+                  round: myTeamInfo.roundNumber,
+                })
+              }}
             </span>
             <span v-else-if="isUserInPool" class="status-chip waiting">
-              ⏳ Вы в пуле ожидания
+              ⏳ {{ t('draft.command.youInPool') }}
             </span>
           </div>
         </div>
@@ -518,48 +545,39 @@ onMounted(async () => {
                   >🎲 {{ team.rollValue }}</span
                 >
                 <span v-if="state.currentPick?.teamId === team.id" class="live-turn-tag">
-                  СЕЙЧАС ПИКАЕТ
+                  {{ t('draft.clash.nowPicking') }}
                 </span>
               </div>
 
               <div v-if="isBudgetMode" class="clash-budget">
-                Потрачено: <strong>{{ team.totalSpent }}</strong> /
-                {{ state.tournament.teamBudget }} (остаток: {{ team.remainingBudget }})
+                {{ t('draft.clash.spentLabel') }} <strong>{{ team.totalSpent }}</strong> /
+                {{ state.tournament.teamBudget }} ({{
+                  t('draft.clash.remainingInline', { count: team.remainingBudget })
+                }})
               </div>
             </div>
 
             <div class="banners-five-grid">
               <PlayerLobbyBanner
                 :player="team.captain"
-                badge-label="КАПИТАН"
+                :badge-label="t('draft.team.captain')"
                 :cost="isBudgetMode ? team.captainCost : null"
                 :is-captain="true"
                 :is-me="authStore.user?.id === team.captain.userId"
               />
 
-              <template v-for="slot in 4" :key="slot">
+              <template v-for="slot in getRosterSlots(team)" :key="slot.slotNum">
                 <PlayerLobbyBanner
-                  v-if="team.roster[slot - 1]"
-                  :player="team.roster[slot - 1]"
-                  :badge-label="`РАУНД ${team.roster[slot - 1].roundNumber}`"
-                  :cost="isBudgetMode ? team.roster[slot - 1].cost : null"
-                  :is-me="authStore.user?.id === team.roster[slot - 1].userId"
+                  v-if="slot.member"
+                  :player="slot.member"
+                  :badge-label="t('draft.clash.roundBadge', { round: slot.member.roundNumber })"
+                  :cost="isBudgetMode ? slot.member.cost : null"
+                  :is-me="authStore.user?.id === slot.member.userId"
                 />
-                <div
-                  v-else
-                  class="empty-banner-slot"
-                  :class="{
-                    pulsing:
-                      state.currentPick?.teamId === team.id && team.roster.length === slot - 1,
-                  }"
-                >
-                  <span>СЛОТ #{{ slot + 1 }}</span>
+                <div v-else class="empty-banner-slot" :class="{ pulsing: slot.isPulsing }">
+                  <span>{{ t('draft.clash.slotUpper', { number: slot.slotNum }) }}</span>
                   <small>
-                    {{
-                      state.currentPick?.teamId === team.id && team.roster.length === slot - 1
-                        ? 'Ожидание пика...'
-                        : 'Свободно'
-                    }}
+                    {{ slot.isPulsing ? t('draft.clash.awaitingPick') : t('draft.clash.openSlot') }}
                   </small>
                 </div>
               </template>

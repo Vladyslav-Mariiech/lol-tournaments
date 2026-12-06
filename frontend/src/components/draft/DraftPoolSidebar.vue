@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
 import type { PoolPlayer } from '@/types/draft'
 
@@ -15,6 +16,8 @@ const emit = defineEmits<{
   (e: 'pick', player: PoolPlayer): void
   (e: 'hover-player', player: PoolPlayer | null): void
 }>()
+
+const { t } = useI18n()
 
 const search = ref('')
 const tierFilter = ref<'ALL' | 'HIGH' | 'EMERALD' | 'LOW'>('ALL')
@@ -50,7 +53,7 @@ function handleSelect(player: PoolPlayer) {
   <aside class="pool-panel">
     <div class="pool-head">
       <div class="title-row">
-        <h2>Свободный пул</h2>
+        <h2>{{ t('draft.pool.title') }}</h2>
         <span class="counter">{{ pool.length }}</span>
       </div>
 
@@ -58,13 +61,13 @@ function handleSelect(player: PoolPlayer) {
         v-model="search"
         type="text"
         class="search-input"
-        placeholder="Ник, твинк или ранг..."
+        :placeholder="t('draft.pool.searchPlaceholder')"
       />
 
       <div class="tabs">
         <button
           v-for="tab in [
-            { id: 'ALL', label: 'Все' },
+            { id: 'ALL', label: t('draft.pool.tabAll') },
             { id: 'HIGH', label: 'Diamond+' },
             { id: 'EMERALD', label: 'Emerald' },
             { id: 'LOW', label: 'Plat−' },
@@ -119,11 +122,14 @@ function handleSelect(player: PoolPlayer) {
               v-if="player.secondaryAccounts?.length"
               class="alt-pill"
               :title="
-                'Другие аккаунты: ' +
-                player.secondaryAccounts.map((a) => `${a.riotId} (${a.lolRank})`).join(', ')
+                t('draft.pool.otherAccountsTooltip', {
+                  list: player.secondaryAccounts
+                    .map((a) => `${a.riotId} (${a.lolRank})`)
+                    .join(', '),
+                })
               "
             >
-              +{{ player.secondaryAccounts.length }} акк.
+              {{ t('draft.pool.accShort', { count: player.secondaryAccounts.length }) }}
             </span>
           </div>
 
@@ -148,7 +154,9 @@ function handleSelect(player: PoolPlayer) {
 
         <div class="item-right">
           <span v-if="isBudgetMode" class="cost-badge">{{ player.cost }}</span>
-          <span v-if="canUserPick && player.canAfford" class="take-lbl">ВЗЯТЬ</span>
+          <span v-if="canUserPick && player.canAfford" class="take-lbl">
+            {{ t('draft.pool.take') }}
+          </span>
         </div>
       </div>
     </div>

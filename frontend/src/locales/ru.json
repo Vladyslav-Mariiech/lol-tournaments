@@ -74,5 +74,90 @@
     "serverError": "Ошибка сервера (HTTP {status})",
     "networkError": "Не удалось связаться с сервером",
     "successFallback": "Регистрация прошла успешно"
+  },
+  "draft": {
+    "loading": "Загрузка студии драфта...",
+    "header": {
+      "backToTournament": "К странице турнира",
+      "eyebrow": "SPLIT-SNAKE CAPTAIN DRAFT",
+      "fallbackTitle": "Драфт команд",
+      "unmuteTitle": "Включить звуки драфта",
+      "muteTitle": "Выключить звуки драфта",
+      "soundOff": "🔇 Звук выкл.",
+      "soundOn": "🔊 Звук вкл.",
+      "viewGrid": "Сетка",
+      "viewClash": "Лобби Clash",
+      "registrations": "Заявки",
+      "autoPick": "Авто-пик",
+      "completeAll": "Завершить",
+      "reset": "Сброс"
+    },
+    "setup": {
+      "poolCount": "Участников в пуле:",
+      "captainsCount": "Готовых капитанов:",
+      "teamCountLabel": "Количество команд (× 5 игроков)",
+      "teamOption": "{teams} команд ({players} чел.)",
+      "costSystemLabel": "Система стоимости игроков",
+      "modeBudget": "С бюджетом (Salary Cap)",
+      "modeFree": "Без ценников (только очередь)",
+      "teamBudgetLabel": "Бюджет на команду (включая рейтинг капитана)",
+      "budgetPoints": "{count} очков",
+      "rankCostsTitle": "Стоимость рангов (можно изменить перед стартом)",
+      "launchBtn": "Посеять капитанов (Roll) и начать драфт",
+      "waitingBadge": "ОЖИДАНИЕ СТАРТА",
+      "waitingTitle": "Жеребьёвка капитанов ещё не запущена",
+      "waitingDesc": "Как только организатор запустит распределение, эта страница обновится автоматически."
+    },
+    "command": {
+      "roundProgress": "РАУНД {current}/{total}",
+      "pickNumber": "ПИК #{number}",
+      "completed": "ДРАФТ ЗАВЕРШЁН — ВСЕ СОСТАВЫ СФОРМИРОВАНЫ",
+      "yourTurn": "Ваш ход! Выберите игрока в пуле",
+      "youCaptain": "Капитан {team} (#{seed})",
+      "youDrafted": "Вы в {team} (R{round})",
+      "youInPool": "Вы в пуле ожидания"
+    },
+    "team": {
+      "captain": "КАПИТАН",
+      "tieBreakRoll": "Бросок тай-брейка",
+      "picking": "ПИКАЕТ",
+      "you": "ВЫ",
+      "pts": "{count} pts",
+      "remaining": "Остаток: {count}",
+      "captainChoosing": "Выбор капитана...",
+      "slotNumber": "Слот #{number}"
+    },
+    "pool": {
+      "title": "Свободный пул",
+      "searchPlaceholder": "Ник, твинк или ранг...",
+      "tabAll": "Все",
+      "otherAccountsTooltip": "Другие аккаунты игрока: {list}",
+      "accShort": "+{count} акк.",
+      "take": "ВЗЯТЬ"
+    },
+    "clash": {
+      "nowPicking": "СЕЙЧАС ПИКАЕТ",
+      "spentLabel": "Потрачено:",
+      "remainingInline": "остаток: {count}",
+      "roundBadge": "РАУНД {round}",
+      "slotUpper": "СЛОТ #{number}",
+      "awaitingPick": "Ожидание пика...",
+      "openSlot": "Свободно"
+    },
+    "banner": {
+      "itsYou": "ЭТО ВЫ",
+      "otherAccounts": "Другие аккаунты игрока"
+    },
+    "splash": {
+      "kicker": "ПИК #{pick} • РАУНД {round}",
+      "pickingTeam": "{team} ВЫБИРАЕТ",
+      "badgeLabel": "R{round} PICK"
+    },
+    "errors": {
+      "loadFailed": "Ошибка загрузки драфта",
+      "networkError": "Ошибка сети",
+      "initFailed": "Не удалось запустить драфт",
+      "pickFailed": "Ошибка выбора игрока"
+    }
   }
 }

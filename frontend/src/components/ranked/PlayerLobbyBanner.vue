@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
 import RankedAvatar from './RankedAvatar.vue'
 import type { DraftPlayerSnapshot } from '@/types/draft'
 
@@ -20,6 +21,8 @@ const props = withDefaults(
     compact: false,
   },
 )
+
+const { t } = useI18n()
 
 const BANNER_SLUGS = new Set([
   'iron',
@@ -78,7 +81,7 @@ const alts = computed(() => props.player.secondaryAccounts || [])
           {{ badgeLabel }}
         </span>
         <span v-if="cost !== null && cost > 0" class="cost-tag" :class="{ captain: isCaptain }">
-          {{ cost }} pts
+          {{ t('draft.team.pts', { count: cost }) }}
         </span>
       </div>
 
@@ -97,14 +100,14 @@ const alts = computed(() => props.player.secondaryAccounts || [])
           {{ splitName.name }}<span class="riot-tag">{{ splitName.tag }}</span>
         </div>
         <div class="rank-caption">{{ player.lolRank }}</div>
-        <span v-if="isMe" class="me-pill">ЭТО ВЫ</span>
+        <span v-if="isMe" class="me-pill">{{ t('draft.banner.itsYou') }}</span>
       </div>
 
       <!-- Бейдж твинков с тултипом -->
       <div v-if="alts.length > 0" class="alts-wrap">
-        <span class="alts-badge">+{{ alts.length }} акк.</span>
+        <span class="alts-badge">{{ t('draft.pool.accShort', { count: alts.length }) }}</span>
         <div class="alts-popover">
-          <div class="popover-title">Другие аккаунты игрока</div>
+          <div class="popover-title">{{ t('draft.banner.otherAccounts') }}</div>
           <div v-for="alt in alts" :key="alt.riotId" class="alt-item">
             <span class="alt-id">{{ alt.riotId }}</span>
             <span class="alt-rank">{{ alt.lolRank }}</span>

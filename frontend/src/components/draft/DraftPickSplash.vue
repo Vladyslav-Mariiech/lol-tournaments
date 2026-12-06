@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import PlayerLobbyBanner from '@/components/ranked/PlayerLobbyBanner.vue'
 import type { TimelinePick } from '@/types/draft.ts'
 
@@ -10,6 +11,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'new-pick'): void
 }>()
+
+const { t } = useI18n()
 
 const activeSplash = ref<TimelinePick | null>(null)
 const lastSeenPickId = ref<number | null>(null)
@@ -53,14 +56,21 @@ function dismiss() {
     <div v-if="activeSplash && activeSplash.pickedPlayer" class="splash-backdrop" @click="dismiss">
       <div class="splash-card" @click.stop>
         <div class="splash-kicker">
-          ПИК #{{ activeSplash.pickNumber }} • РАУНД {{ activeSplash.roundNumber }}
+          {{
+            t('draft.splash.kicker', {
+              pick: activeSplash.pickNumber,
+              round: activeSplash.roundNumber,
+            })
+          }}
         </div>
-        <div class="splash-team">{{ activeSplash.teamName }} ВЫБИРАЕТ</div>
+        <div class="splash-team">
+          {{ t('draft.splash.pickingTeam', { team: activeSplash.teamName }) }}
+        </div>
 
         <div class="splash-banner-slot">
           <PlayerLobbyBanner
             :player="activeSplash.pickedPlayer"
-            :badge-label="`R${activeSplash.roundNumber} PICK`"
+            :badge-label="t('draft.splash.badgeLabel', { round: activeSplash.roundNumber })"
             :cost="activeSplash.pickedPlayer.cost"
           />
         </div>
