@@ -9,7 +9,7 @@ import AppHeader from '@/components/AppHeader.vue'
 import DraftTeamCard from '@/components/draft/DraftTeamCard.vue'
 import DraftPoolSidebar from '@/components/draft/DraftPoolSidebar.vue'
 import DraftPickSplash from '@/components/draft/DraftPickSplash.vue'
-import PlayerLobbyBanner from '@/components/ranked/PlayerLobbyBanner.vue'
+import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
 import type { DraftState, PoolPlayer, TimelinePick } from '@/types/draft'
 
 const COST_TIERS = ['Challenger', 'Grandmaster', 'Master', 'Diamond', 'Emerald', 'Platinum', 'Gold']
@@ -24,7 +24,6 @@ const isLoading = ref(true)
 const isBusy = ref(false)
 const errorMsg = ref('')
 const hoveredPlayer = ref<PoolPlayer | null>(null)
-const viewMode = ref<'grid' | 'clash'>('grid')
 
 // Настройки перед стартом драфта
 const teamCount = ref<4 | 8 | 12 | 16>(4)
@@ -100,6 +99,15 @@ const isUserInPool = computed(() => {
   return state.value.pool.some((p) => p.userId === uid)
 })
 
+const teamsById = computed(() => {
+  const map = new Map<number, DraftState['teams'][number]>()
+  if (!state.value) return map
+  for (const team of state.value.teams) {
+    map.set(team.id, team)
+  }
+  return map
+})
+
 const roundsGrouped = computed(() => {
   if (!state.value) return []
   const map = new Map<number, TimelinePick[]>()
@@ -110,7 +118,6 @@ const roundsGrouped = computed(() => {
   return Array.from(map.entries()).map(([roundNumber, items]) => ({ roundNumber, items }))
 })
 
-// Оповещение капитана звуком, когда очередь переходит к нему
 watch(
   () => state.value?.currentPick?.captainUserId,
   (newCaptainId, oldCaptainId) => {
@@ -129,12 +136,10 @@ function shortTeamLabel(teamName: string): string {
   return teamName.replace(/^Team\s+/i, '')
 }
 
-function getRosterSlots(team: DraftState['teams'][number]) {
-  return [0, 1, 2, 3].map((idx) => ({
-    slotNum: idx + 2,
-    isPulsing: state.value?.currentPick?.teamId === team.id && team.roster.length === idx,
-    member: team.roster[idx] ?? null,
-  }))
+function getPickTooltip(p: TimelinePick): string {
+  const base = `R${p.roundNumber} #${p.pickNumber} • ${shortTeamLabel(p.teamName)}`
+  if (!p.pickedPlayer) return base
+  return `${base} → ${p.pickedPlayer.riotId || p.pickedPlayer.username}`
 }
 
 async function startDraft() {
@@ -236,82 +241,161 @@ onMounted(async () => {
 
 <template>
   <div class="draft-page">
+    <div class="ambient-backdrop" aria-hidden="true"></div>
     <AppHeader />
 
     <!-- Эфирная вспышка при новом пике -->
     <DraftPickSplash v-if="state?.initialized" :picks="state.picks" @new-pick="playPickLockSound" />
 
-    <div class="draft-shell">
-      <header class="draft-top-bar">
-        <div>
-          <router-link :to="`/tournaments/${tournamentId}`" class="back-link">
-            ← {{ t('draft.header.backToTournament') }}
-          </router-link>
-          <p class="eyebrow">{{ t('draft.header.eyebrow') }}</p>
-          <h1>{{ state?.tournament.name || t('draft.header.fallbackTitle') }}</h1>
-        </div>
-
-        <div class="header-actions">
-          <button
-            type="button"
-            class="ctrl-btn"
-            :title="isMuted ? t('draft.header.unmuteTitle') : t('draft.header.muteTitle')"
-            @click="toggleMute"
-          >
-            {{ isMuted ? t('draft.header.soundOff') : t('draft.header.soundOn') }}
-          </button>
-
-          <div v-if="state?.initialized" class="view-switcher">
-            <button
-              type="button"
-              class="switch-btn"
-              :class="{ active: viewMode === 'grid' }"
-              @click="viewMode = 'grid'"
-            >
-              {{ t('draft.header.viewGrid') }}
-            </button>
-            <button
-              type="button"
-              class="switch-btn"
-              :class="{ active: viewMode === 'clash' }"
-              @click="viewMode = 'clash'"
-            >
-              ⚔️ {{ t('draft.header.viewClash') }}
-            </button>
+    <!-- КРАСНАЯ ЗОНА: ЕДИНЫЙ ИНТЕРАКТИВНЫЙ HUD СТУДИИ -->
+    <header class="studio-hud">
+      <div class="hud-inner">
+        <div class="hud-main-row">
+          <div class="hud-title-group">
+            <router-link :to="`/tournaments/${tournamentId}`" class="back-link">
+              ← {{ t('draft.header.backToTournament') }}
+            </router-link>
+            <div class="title-line">
+              <h1>{{ state?.tournament.name || t('draft.header.fallbackTitle') }}</h1>
+              <span class="eyebrow-tag">{{ t('draft.header.eyebrow') }}</span>
+            </div>
           </div>
 
-          <template v-if="authStore.isAdmin">
-            <router-link :to="`/admin/tournaments/${tournamentId}/registrations`" class="ctrl-btn">
-              ⚙ {{ t('draft.header.registrations') }}
-            </router-link>
-
-            <template v-if="state?.initialized">
-              <button
-                v-if="state.currentPick"
-                type="button"
-                class="ctrl-btn"
-                :disabled="isBusy"
-                @click="triggerAutoPick(false)"
-              >
-                ⚡ {{ t('draft.header.autoPick') }}
-              </button>
-              <button
-                v-if="state.currentPick"
-                type="button"
-                class="ctrl-btn accent"
-                :disabled="isBusy"
-                @click="triggerAutoPick(true)"
-              >
-                ⏩ {{ t('draft.header.completeAll') }}
-              </button>
-              <button type="button" class="ctrl-btn danger" :disabled="isBusy" @click="resetDraft">
-                {{ t('draft.header.reset') }}
-              </button>
+          <!-- Центральный статус эфира -->
+          <div v-if="state?.initialized" class="hud-live-center">
+            <template v-if="state.currentPick">
+              <span class="live-pill" :class="{ sse: isRealtimeConnected }">
+                <span class="live-dot"></span>
+                {{ isRealtimeConnected ? 'INSTANT LIVE' : 'LIVE' }}
+              </span>
+              <span class="hud-round">
+                {{
+                  t('draft.command.roundProgress', {
+                    current: state.currentPick.roundNumber,
+                    total: 4,
+                  })
+                }}
+              </span>
+              <span class="hud-sep">•</span>
+              <span class="hud-pick">
+                {{ t('draft.command.pickNumber', { number: state.currentPick.pickNumber }) }}
+              </span>
+              <span class="hud-sep">→</span>
+              <strong class="hud-team">{{ shortTeamLabel(state.currentPick.teamName) }}</strong>
             </template>
-          </template>
-        </div>
-      </header>
+            <template v-else>
+              <strong class="completed-pill">✓ {{ t('draft.command.completed') }}</strong>
+            </template>
+          </div>
 
+          <!-- Правая панель управления -->
+          <div class="hud-controls">
+            <template v-if="state?.initialized && (myTeamInfo || isUserInPool)">
+              <span
+                v-if="
+                  myTeamInfo?.role === 'captain' && state.currentPick?.teamId === myTeamInfo.team.id
+                "
+                class="role-status turn"
+              >
+                ⚔️ {{ t('draft.command.yourTurn') }}
+              </span>
+              <span v-else-if="myTeamInfo?.role === 'captain'" class="role-status">
+                👑
+                {{
+                  t('draft.command.youCaptain', {
+                    team: shortTeamLabel(myTeamInfo.team.name),
+                    seed: myTeamInfo.team.seedOrder,
+                  })
+                }}
+              </span>
+              <span v-else-if="myTeamInfo?.role === 'player'" class="role-status drafted">
+                ✓
+                {{
+                  t('draft.command.youDrafted', {
+                    team: myTeamInfo.team.name,
+                    round: myTeamInfo.roundNumber,
+                  })
+                }}
+              </span>
+              <span v-else-if="isUserInPool" class="role-status">
+                ⏳ {{ t('draft.command.youInPool') }}
+              </span>
+            </template>
+
+            <button
+              type="button"
+              class="hud-btn"
+              :title="isMuted ? t('draft.header.unmuteTitle') : t('draft.header.muteTitle')"
+              @click="toggleMute"
+            >
+              {{ isMuted ? t('draft.header.soundOff') : t('draft.header.soundOn') }}
+            </button>
+
+            <template v-if="authStore.isAdmin">
+              <router-link :to="`/admin/tournaments/${tournamentId}/registrations`" class="hud-btn">
+                ⚙ {{ t('draft.header.registrations') }}
+              </router-link>
+
+              <template v-if="state?.initialized">
+                <button
+                  v-if="state.currentPick"
+                  type="button"
+                  class="hud-btn"
+                  :disabled="isBusy"
+                  @click="triggerAutoPick(false)"
+                >
+                  ⚡ {{ t('draft.header.autoPick') }}
+                </button>
+                <button
+                  v-if="state.currentPick"
+                  type="button"
+                  class="hud-btn accent"
+                  :disabled="isBusy"
+                  @click="triggerAutoPick(true)"
+                >
+                  ⏩ {{ t('draft.header.completeAll') }}
+                </button>
+                <button type="button" class="hud-btn danger" :disabled="isBusy" @click="resetDraft">
+                  {{ t('draft.header.reset') }}
+                </button>
+              </template>
+            </template>
+          </div>
+        </div>
+
+        <!-- Интерактивная мини-лента змейки пиков R1-R4 -->
+        <div v-if="state?.initialized" class="snake-ribbon">
+          <div v-for="r in roundsGrouped" :key="r.roundNumber" class="snake-round-group">
+            <span class="snake-r-lbl">R{{ r.roundNumber }}</span>
+            <div class="snake-nodes">
+              <div
+                v-for="p in r.items"
+                :key="p.id"
+                class="snake-node"
+                :class="{
+                  active: state.currentPick?.id === p.id,
+                  done: p.pickedPlayer !== null,
+                }"
+                :title="getPickTooltip(p)"
+              >
+                <RankedAvatar
+                  mode="ring"
+                  :avatar-url="teamsById.get(p.teamId)?.captain.avatarUrl"
+                  :username="shortTeamLabel(p.teamName)"
+                  :tier-slug="teamsById.get(p.teamId)?.captain.tierSlug"
+                  :lol-rank="teamsById.get(p.teamId)?.captain.lolRank"
+                  :size="24"
+                />
+                <span v-if="p.pickedPlayer" class="node-done-dot">✓</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <!-- ЖЁЛТАЯ ЗОНА: ПОЛНОШИРИННАЯ АРЕНА -->
+    <main class="arena-shell">
       <div v-if="errorMsg" class="error-banner">{{ errorMsg }}</div>
       <div v-if="isLoading" class="loading-box">{{ t('draft.loading') }}</div>
 
@@ -410,7 +494,7 @@ onMounted(async () => {
         </template>
 
         <div v-else class="viewer-wait-box">
-          <span class="live-sync-pill" :class="{ sse: isRealtimeConnected }">
+          <span class="live-pill" :class="{ sse: isRealtimeConnected }">
             <span class="live-dot"></span>
             {{ t('draft.setup.waitingBadge') }}
           </span>
@@ -419,287 +503,333 @@ onMounted(async () => {
         </div>
       </section>
 
-      <!-- ЭКРАН 2: АКТИВНЫЙ ДРАФТ -->
-      <template v-else-if="state && state.initialized">
-        <div class="command-bar" :class="{ finished: !state.currentPick }">
-          <div class="command-left">
-            <template v-if="state.currentPick">
-              <span class="live-sync-pill" :class="{ sse: isRealtimeConnected }">
-                <span class="live-dot"></span>
-                {{ isRealtimeConnected ? 'INSTANT LIVE' : 'LIVE' }}
-              </span>
-              <span class="turn-round">
-                {{
-                  t('draft.command.roundProgress', {
-                    current: state.currentPick.roundNumber,
-                    total: 4,
-                  })
-                }}
-              </span>
-              <span class="turn-sep">•</span>
-              <span class="turn-pick">
-                {{ t('draft.command.pickNumber', { number: state.currentPick.pickNumber }) }}
-              </span>
-              <span class="turn-sep">→</span>
-              <strong class="turn-team">{{ state.currentPick.teamName }}</strong>
-            </template>
-            <template v-else>
-              <strong class="finished-label">✓ {{ t('draft.command.completed') }}</strong>
-            </template>
-          </div>
-
-          <div v-if="myTeamInfo || isUserInPool" class="command-right">
-            <span
-              v-if="
-                myTeamInfo?.role === 'captain' && state.currentPick?.teamId === myTeamInfo.team.id
-              "
-              class="status-chip turn"
-            >
-              ⚔️ {{ t('draft.command.yourTurn') }}
-            </span>
-            <span v-else-if="myTeamInfo?.role === 'captain'" class="status-chip captain">
-              👑
-              {{
-                t('draft.command.youCaptain', {
-                  team: shortTeamLabel(myTeamInfo.team.name),
-                  seed: myTeamInfo.team.seedOrder,
-                })
-              }}
-            </span>
-            <span v-else-if="myTeamInfo?.role === 'player'" class="status-chip drafted">
-              ✓
-              {{
-                t('draft.command.youDrafted', {
-                  team: myTeamInfo.team.name,
-                  round: myTeamInfo.roundNumber,
-                })
-              }}
-            </span>
-            <span v-else-if="isUserInPool" class="status-chip waiting">
-              ⏳ {{ t('draft.command.youInPool') }}
-            </span>
-          </div>
-        </div>
-
-        <div class="rounds-strip">
-          <div v-for="r in roundsGrouped" :key="r.roundNumber" class="round-block">
-            <div class="round-label">R{{ r.roundNumber }}</div>
-            <div class="round-pills">
-              <div
-                v-for="p in r.items"
-                :key="p.id"
-                class="pick-chip"
-                :class="{
-                  active: state.currentPick?.id === p.id,
-                  done: p.pickedPlayer !== null,
-                }"
-              >
-                <span v-if="p.pickedPlayer" class="chip-check">✓</span>
-                <span v-else class="chip-seed">#{{ p.seedOrder }}</span>
-                <span class="chip-name">{{ shortTeamLabel(p.teamName) }}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <!-- РЕЖИМ А: КОМПАКТНАЯ СЕТКА КОМАНД + ПУЛ -->
-        <div v-if="viewMode === 'grid'" class="draft-workspace">
-          <div class="teams-grid">
-            <DraftTeamCard
-              v-for="team in state.teams"
-              :key="team.id"
-              :team="team"
-              :is-turn="state.currentPick?.teamId === team.id"
-              :is-my-team="myTeamInfo?.team.id === team.id"
-              :is-budget-mode="isBudgetMode"
-              :team-budget="state.tournament.teamBudget"
-              :current-user-id="authStore.user?.id"
-              :hovered-player="hoveredPlayer"
-            />
-          </div>
-
-          <DraftPoolSidebar
-            :pool="state.pool"
-            :can-user-pick="canUserPick"
+      <!-- ЭКРАН 2: АКТИВНЫЙ ДРАФТ (5 РАВНЫХ СЛОТОВ + ПУЛ) -->
+      <div v-else-if="state && state.initialized" class="arena-workspace">
+        <div class="teams-column">
+          <DraftTeamCard
+            v-for="team in state.teams"
+            :key="team.id"
+            :team="team"
+            :is-turn="state.currentPick?.teamId === team.id"
+            :is-my-team="myTeamInfo?.team.id === team.id"
             :is-budget-mode="isBudgetMode"
-            :is-busy="isBusy"
+            :team-budget="state.tournament.teamBudget"
             :current-user-id="authStore.user?.id"
-            @pick="pickPlayer"
-            @hover-player="(p) => (hoveredPlayer = p)"
+            :hovered-player="hoveredPlayer"
           />
         </div>
 
-        <!-- РЕЖИМ Б: ЛОББИ CLASH (5 РАНГОВЫХ ЗНАМЁН В РЯД НА КАЖДУЮ КОМАНДУ) -->
-        <div v-else class="clash-lobby-list">
-          <section
-            v-for="team in state.teams"
-            :key="team.id"
-            class="clash-team-row"
-            :class="{ 'is-turn': state.currentPick?.teamId === team.id }"
-          >
-            <div class="clash-row-head">
-              <div class="clash-team-title">
-                <span class="seed-pill">#{{ team.seedOrder }}</span>
-                <h2>{{ team.name }}</h2>
-                <span v-if="team.rollValue !== null" class="roll-pill"
-                  >🎲 {{ team.rollValue }}</span
-                >
-                <span v-if="state.currentPick?.teamId === team.id" class="live-turn-tag">
-                  {{ t('draft.clash.nowPicking') }}
-                </span>
-              </div>
-
-              <div v-if="isBudgetMode" class="clash-budget">
-                {{ t('draft.clash.spentLabel') }} <strong>{{ team.totalSpent }}</strong> /
-                {{ state.tournament.teamBudget }} ({{
-                  t('draft.clash.remainingInline', { count: team.remainingBudget })
-                }})
-              </div>
-            </div>
-
-            <div class="banners-five-grid">
-              <PlayerLobbyBanner
-                :player="team.captain"
-                :badge-label="t('draft.team.captain')"
-                :cost="isBudgetMode ? team.captainCost : null"
-                :is-captain="true"
-                :is-me="authStore.user?.id === team.captain.userId"
-              />
-
-              <template v-for="slot in getRosterSlots(team)" :key="slot.slotNum">
-                <PlayerLobbyBanner
-                  v-if="slot.member"
-                  :player="slot.member"
-                  :badge-label="t('draft.clash.roundBadge', { round: slot.member.roundNumber })"
-                  :cost="isBudgetMode ? slot.member.cost : null"
-                  :is-me="authStore.user?.id === slot.member.userId"
-                />
-                <div v-else class="empty-banner-slot" :class="{ pulsing: slot.isPulsing }">
-                  <span>{{ t('draft.clash.slotUpper', { number: slot.slotNum }) }}</span>
-                  <small>
-                    {{ slot.isPulsing ? t('draft.clash.awaitingPick') : t('draft.clash.openSlot') }}
-                  </small>
-                </div>
-              </template>
-            </div>
-          </section>
-        </div>
-      </template>
-    </div>
+        <DraftPoolSidebar
+          :pool="state.pool"
+          :can-user-pick="canUserPick"
+          :is-budget-mode="isBudgetMode"
+          :is-busy="isBusy"
+          :current-user-id="authStore.user?.id"
+          @pick="pickPlayer"
+          @hover-player="(p) => (hoveredPlayer = p)"
+        />
+      </div>
+    </main>
   </div>
 </template>
 
 <style scoped>
 .draft-page {
   --bg-obsidian: #07060b;
-  --bg-surface: rgba(14, 12, 22, 0.92);
   --crimson: #e11d48;
   --pearl: #f4f1f8;
   --muted: #9892a6;
   --champagne: #d8c3a5;
 
+  position: relative;
   min-height: 100vh;
-  background: radial-gradient(circle at 50% 0%, #141022 0%, var(--bg-obsidian) 50%);
+  background-color: var(--bg-obsidian);
   color: var(--pearl);
-  padding: 96px 3.5% 64px;
+  padding-top: 72px;
+  padding-bottom: 56px;
 }
 
-.draft-shell {
-  max-width: 1460px;
+.ambient-backdrop {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 75% 45% at 50% 0%, rgba(225, 29, 72, 0.11) 0%, transparent 65%),
+    radial-gradient(ellipse 55% 40% at 15% 60%, rgba(124, 58, 237, 0.07) 0%, transparent 70%),
+    radial-gradient(ellipse 50% 45% at 88% 75%, rgba(216, 195, 165, 0.05) 0%, transparent 70%);
+  z-index: 0;
+}
+
+/* КРАСНАЯ ЗОНА: ЕДИНЫЙ ВЕРХНИЙ HUD */
+.studio-hud {
+  position: relative;
+  z-index: 10;
+  width: 100%;
+  background: rgba(10, 9, 16, 0.84);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  margin-bottom: 18px;
+}
+
+.hud-inner {
+  width: 95%;
+  max-width: 1840px;
   margin: 0 auto;
+  padding: 12px 0;
 }
 
-.draft-top-bar {
+.hud-main-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  align-items: flex-end;
   gap: 14px;
-  margin-bottom: 16px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.hud-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .back-link {
-  display: inline-block;
   color: var(--muted);
   text-decoration: none;
-  font-size: 12px;
-  margin-bottom: 6px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
 }
 
 .back-link:hover {
   color: var(--champagne);
 }
 
-.eyebrow {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.24em;
-  color: var(--champagne);
-  margin: 0 0 2px;
+.title-line {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
 }
 
-.draft-top-bar h1 {
+.title-line h1 {
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: clamp(26px, 3.2vw, 38px);
+  font-size: clamp(24px, 2.4vw, 32px);
   font-weight: 400;
   margin: 0;
+  line-height: 1.05;
 }
 
-.header-actions {
+.eyebrow-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: rgba(216, 195, 165, 0.72);
+}
+
+.hud-live-center {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: rgba(225, 29, 72, 0.14);
+  border: 1px solid rgba(225, 29, 72, 0.38);
+  font-size: 12px;
+}
+
+.live-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #fda4af;
+}
+
+.live-pill.sse {
+  color: #6ee7b7;
+}
+
+.live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e11d48;
+  box-shadow: 0 0 8px #e11d48;
+}
+
+.live-pill.sse .live-dot {
+  background: #10b981;
+  box-shadow: 0 0 8px #10b981;
+}
+
+.hud-round {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--champagne);
+}
+
+.hud-team {
+  color: #fff;
+}
+
+.completed-pill {
+  color: #6ee7b7;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.hud-controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
-.view-switcher {
-  display: inline-flex;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 6px;
-  padding: 2px;
-}
-
-.switch-btn {
-  background: transparent;
-  border: 0;
-  color: var(--muted);
-  font-size: 12px;
+.role-status {
+  font-size: 11px;
   font-weight: 600;
-  padding: 6px 11px;
-  border-radius: 4px;
-  cursor: pointer;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: rgba(216, 195, 165, 0.1);
+  border: 1px solid rgba(216, 195, 165, 0.28);
+  color: var(--champagne);
 }
 
-.switch-btn.active {
-  background: rgba(216, 195, 165, 0.2);
-  color: #fff;
+.role-status.turn {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: #fbbf24;
+  color: #fde68a;
 }
 
-.ctrl-btn {
+.role-status.drafted {
+  background: rgba(16, 185, 129, 0.15);
+  border-color: rgba(16, 185, 129, 0.4);
+  color: #6ee7b7;
+}
+
+.hud-btn {
   display: inline-flex;
   align-items: center;
   text-decoration: none;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.13);
   color: var(--pearl);
-  padding: 8px 12px;
-  border-radius: 6px;
-  font-size: 12px;
+  padding: 6px 11px;
+  border-radius: 5px;
+  font-size: 11px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    background-color 0.15s ease;
 }
 
-.ctrl-btn.accent {
-  background: rgba(225, 29, 72, 0.22);
+.hud-btn:hover {
+  border-color: rgba(216, 195, 165, 0.5);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.hud-btn.accent {
   border-color: rgba(225, 29, 72, 0.55);
+  background: rgba(225, 29, 72, 0.18);
 }
 
-.ctrl-btn.danger {
+.hud-btn.danger {
   color: #fca5a5;
-  border-color: rgba(239, 68, 68, 0.4);
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+/* Мини-лента змейки пиков внутри HUD */
+.snake-ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.snake-round-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.snake-r-lbl {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: rgba(216, 195, 165, 0.65);
+}
+
+.snake-nodes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.snake-node {
+  position: relative;
+  border-radius: 50%;
+  padding: 2px;
+  border: 1px solid transparent;
+  opacity: 0.62;
+  transition:
+    transform 0.18s ease,
+    opacity 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.snake-node.done {
+  opacity: 0.9;
+}
+
+.snake-node.active {
+  opacity: 1;
+  transform: scale(1.18);
+  border-color: #fb7185;
+  box-shadow: 0 0 12px rgba(225, 29, 72, 0.6);
+}
+
+.node-done-dot {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #10b981;
+  color: #052e16;
+  font-size: 8px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ЖЁЛТАЯ ЗОНА: ПОЛНОШИРИННАЯ АРЕНА */
+.arena-shell {
+  position: relative;
+  z-index: 1;
+  width: 95%;
+  max-width: 1840px;
+  margin: 0 auto;
+}
+
+.arena-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 390px;
+  gap: 24px;
+  align-items: start;
+}
+
+.teams-column {
+  display: flex;
+  flex-direction: column;
 }
 
 .error-banner {
@@ -712,287 +842,17 @@ onMounted(async () => {
   font-size: 13px;
 }
 
-/* Command Bar */
-.command-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 16px;
-  border-radius: 10px;
-  background: linear-gradient(90deg, rgba(225, 29, 72, 0.18), rgba(147, 51, 234, 0.14));
-  border: 1px solid rgba(225, 29, 72, 0.45);
-  margin-bottom: 12px;
-  font-size: 13px;
-}
-
-.command-bar.finished {
-  background: rgba(16, 185, 129, 0.12);
-  border-color: rgba(16, 185, 129, 0.38);
-}
-
-.command-left,
-.command-right {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 10px;
-}
-
-.finished-label {
-  color: #6ee7b7;
-}
-
-.live-sync-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(225, 29, 72, 0.24);
-  color: #fda4af;
-  border: 1px solid rgba(225, 29, 72, 0.5);
-}
-
-.live-sync-pill.sse {
-  background: rgba(16, 185, 129, 0.18);
-  color: #6ee7b7;
-  border-color: rgba(16, 185, 129, 0.45);
-}
-
-.live-sync-pill.sse .live-dot {
-  background: #10b981;
-  box-shadow: 0 0 8px #10b981;
-}
-
-.live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #e11d48;
-  box-shadow: 0 0 8px #e11d48;
-}
-
-.turn-round {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  color: var(--champagne);
-}
-
-.turn-team {
-  color: #fff;
-  font-size: 14px;
-}
-
-.status-chip {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 6px;
-}
-
-.status-chip.turn {
-  background: rgba(245, 158, 11, 0.22);
-  border: 1px solid #fbbf24;
-  color: #fde68a;
-}
-
-.status-chip.captain,
-.status-chip.waiting {
-  background: rgba(216, 195, 165, 0.14);
-  border: 1px solid rgba(216, 195, 165, 0.35);
-  color: var(--champagne);
-}
-
-.status-chip.drafted {
-  background: rgba(16, 185, 129, 0.16);
-  border: 1px solid rgba(16, 185, 129, 0.42);
-  color: #6ee7b7;
-}
-
-/* Rounds Strip */
-.rounds-strip {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-  gap: 8px;
-  margin-bottom: 16px;
-}
-
-.round-block {
-  background: var(--bg-surface);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  padding: 7px 10px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.round-label {
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--champagne);
-  min-width: 22px;
-}
-
-.round-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.pick-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  padding: 3px 7px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.05);
-  color: #b4aec4;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.pick-chip.done {
-  background: rgba(16, 185, 129, 0.09);
-  border-color: rgba(16, 185, 129, 0.25);
-  color: #9ca3af;
-}
-
-.chip-check {
-  color: #34d399;
-  font-weight: 800;
-}
-
-.pick-chip.active {
-  background: rgba(225, 29, 72, 0.3);
-  border-color: #fb7185;
-  color: #fff;
-  font-weight: 700;
-}
-
-/* Grid Workspace */
-.draft-workspace {
-  display: grid;
-  grid-template-columns: 1fr 370px;
-  gap: 18px;
-  align-items: start;
-}
-
-.teams-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(355px, 1fr));
-  gap: 16px;
-}
-
-/* Clash Lobby Banners View */
-.clash-lobby-list {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-}
-
-.clash-team-row {
-  background: var(--bg-surface);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 14px;
-  padding: 16px 18px;
-}
-
-.clash-team-row.is-turn {
-  border-color: #fb7185;
-  box-shadow: 0 0 28px rgba(225, 29, 72, 0.22);
-}
-
-.clash-row-head {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
-}
-
-.clash-team-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.clash-team-title h2 {
-  font-size: 18px;
-  margin: 0;
-}
-
-.seed-pill {
-  font-size: 12px;
-  font-weight: 800;
-  color: var(--champagne);
-}
-
-.roll-pill {
-  font-size: 11px;
-  padding: 2px 7px;
-  border-radius: 4px;
-  background: rgba(147, 51, 234, 0.25);
-  color: #e9d5ff;
-}
-
-.live-turn-tag {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: var(--crimson);
-  color: #fff;
-}
-
-.clash-budget {
-  font-size: 12px;
+.loading-box {
+  padding: 48px 0;
+  text-align: center;
   color: var(--muted);
-}
-
-.clash-budget strong {
-  color: var(--pearl);
-}
-
-.banners-five-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.empty-banner-slot {
-  min-height: 248px;
-  border-radius: 10px;
-  border: 1px dashed rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.02);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  color: rgba(152, 146, 166, 0.5);
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-}
-
-.empty-banner-slot.pulsing {
-  border-color: rgba(251, 113, 133, 0.7);
-  background: rgba(225, 29, 72, 0.09);
-  color: #fda4af;
 }
 
 /* Setup Panel */
 .setup-panel {
-  background: var(--bg-surface);
+  max-width: 920px;
+  margin: 24px auto;
+  background: rgba(14, 12, 22, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 14px;
   padding: 28px;
@@ -1124,11 +984,8 @@ onMounted(async () => {
 }
 
 @media (max-width: 1024px) {
-  .draft-workspace {
+  .arena-workspace {
     grid-template-columns: 1fr;
-  }
-  .banners-five-grid {
-    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
   }
 }
 </style>

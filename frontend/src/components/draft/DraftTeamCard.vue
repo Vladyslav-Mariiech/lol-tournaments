@@ -2,7 +2,23 @@
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
-import type { DraftTeam, PoolPlayer } from '@/types/draft'
+import type { DraftTeam, PoolPlayer, SecondaryAccount } from '@/types/draft'
+
+interface UnifiedSlot {
+  slotNum: number
+  isCaptain: boolean
+  isNextActive: boolean
+  member: {
+    userId?: number | null
+    username: string
+    riotId: string
+    avatarUrl?: string | null
+    tierSlug: string
+    lolRank: string
+    cost: number
+    secondaryAccounts?: SecondaryAccount[]
+  } | null
+}
 
 const props = defineProps<{
   team: DraftTeam
@@ -16,25 +32,7 @@ const props = defineProps<{
 
 const { t } = useI18n()
 
-const BANNER_SLUGS = new Set([
-  'iron',
-  'bronze',
-  'silver',
-  'gold',
-  'platinum',
-  'emerald',
-  'diamond',
-  'master',
-  'grandmaster',
-  'challenger',
-])
-
 const shortTeamName = computed(() => props.team.name.replace(/^Team\s+/i, ''))
-
-const captainBannerSrc = computed(() => {
-  const slug = (props.team.captain.tierSlug || 'unranked').toLowerCase()
-  return BANNER_SLUGS.has(slug) ? `/ranked/banners/${slug}.png` : '/ranked/banners/default.png'
-})
 
 const captainBarPct = computed(() => {
   const max = props.teamBudget || 30
@@ -65,13 +63,46 @@ const projectedRemaining = computed(() => {
   return props.team.remainingBudget - previewCost.value
 })
 
-const rosterSlots = computed(() =>
-  [0, 1, 2, 3].map((idx) => ({
-    slotNum: idx + 2,
-    isNextActive: props.isTurn && !props.team.roster[idx] && props.team.roster.length === idx,
-    member: props.team.roster[idx] ?? null,
-  })),
-)
+const fiveSlots = computed<UnifiedSlot[]>(() => {
+  const captainSlot: UnifiedSlot = {
+    slotNum: 1,
+    isCaptain: true,
+    isNextActive: false,
+    member: {
+      userId: props.team.captain.userId,
+      username: props.team.captain.username,
+      riotId: props.team.captain.riotId,
+      avatarUrl: props.team.captain.avatarUrl,
+      tierSlug: props.team.captain.tierSlug,
+      lolRank: props.team.captain.lolRank,
+      cost: props.team.captainCost,
+      secondaryAccounts: props.team.captain.secondaryAccounts,
+    },
+  }
+
+  const pickSlots: UnifiedSlot[] = [0, 1, 2, 3].map((idx) => {
+    const picked = props.team.roster[idx]
+    return {
+      slotNum: idx + 2,
+      isCaptain: false,
+      isNextActive: props.isTurn && !picked && props.team.roster.length === idx,
+      member: picked
+        ? {
+            userId: picked.userId,
+            username: picked.username,
+            riotId: picked.riotId,
+            avatarUrl: picked.avatarUrl,
+            tierSlug: picked.tierSlug,
+            lolRank: picked.lolRank,
+            cost: picked.cost,
+            secondaryAccounts: picked.secondaryAccounts,
+          }
+        : null,
+    }
+  })
+
+  return [captainSlot, ...pickSlots]
+})
 
 function isMe(userId?: number | null): boolean {
   return Boolean(props.currentUserId && userId && props.currentUserId === userId)
@@ -85,84 +116,34 @@ function splitName(full: string): { name: string; tag: string } {
 </script>
 
 <template>
-  <article
-    class="team-card"
+  <section
+    class="team-row"
     :class="{
       'is-turn': isTurn,
       'is-my-team': isMyTeam,
     }"
   >
-    <!-- Discord-style шапка капитана с ранговым баннером и крупным аватаром -->
-    <div class="captain-hero" :class="{ 'is-me': isMe(team.captain.userId) }">
-      <img :src="captainBannerSrc" alt="" class="hero-banner-bg" aria-hidden="true" />
-      <div class="hero-banner-overlay" aria-hidden="true"></div>
-
-      <div class="hero-inner">
-        <div class="hero-avatar-col">
-          <RankedAvatar
-            mode="winged"
-            :avatar-url="team.captain.avatarUrl"
-            :username="team.captain.username"
-            :tier-slug="team.captain.tierSlug"
-            :lol-rank="team.captain.lolRank"
-            :size="112"
-          />
-        </div>
-
-        <div class="hero-info-col">
-          <div class="hero-top-meta">
-            <span class="seed-num">#{{ team.seedOrder }}</span>
-            <span class="captain-role-tag">👑 {{ t('draft.team.captain') }}</span>
-            <span
-              v-if="team.rollValue !== null"
-              class="roll-chip"
-              :title="t('draft.team.tieBreakRoll')"
-            >
-              🎲 {{ team.rollValue }}
-            </span>
-            <span v-if="isTurn" class="turn-badge">{{ t('draft.team.picking') }}</span>
-          </div>
-
-          <h3 class="team-title" :title="team.name">{{ shortTeamName }}</h3>
-
-          <div class="captain-sub-row">
-            <span class="rank-txt" :class="`t-${team.captain.tierSlug}`">
-              {{ team.captain.lolRank }}
-            </span>
-
-            <span
-              v-if="team.captain.secondaryAccounts?.length"
-              class="mini-alts"
-              :title="
-                team.captain.secondaryAccounts.map((a) => `${a.riotId} (${a.lolRank})`).join(', ')
-              "
-            >
-              {{ t('draft.pool.accShort', { count: team.captain.secondaryAccounts.length }) }}
-            </span>
-
-            <span v-if="isMe(team.captain.userId)" class="me-badge">{{ t('draft.team.you') }}</span>
-
-            <span v-if="isBudgetMode" class="pts cap">
-              {{ t('draft.team.pts', { count: team.captainCost }) }}
-            </span>
-          </div>
-        </div>
+    <!-- Минималистичная шапка команды -->
+    <div class="team-row-head">
+      <div class="head-left">
+        <span class="seed-index">#{{ team.seedOrder }}</span>
+        <h3 class="team-name" :title="team.name">{{ shortTeamName }}</h3>
+        <span v-if="team.rollValue !== null" class="roll-tag" :title="t('draft.team.tieBreakRoll')">
+          🎲 {{ team.rollValue }}
+        </span>
+        <span v-if="isTurn" class="turn-pill">{{ t('draft.team.picking') }}</span>
       </div>
-    </div>
 
-    <div class="card-body">
-      <div v-if="isBudgetMode" class="budget-panel">
-        <div class="budget-numbers">
-          <div class="formula">
-            <span class="c-cap">👑 {{ team.captainCost }}</span>
-            <span class="c-sep">+</span>
-            <span class="c-picks">{{ team.picksCost }}</span>
-            <span v-if="previewCost > 0" class="c-preview">+ {{ previewCost }}</span>
-            <span class="c-sep">/ {{ teamBudget }}</span>
-          </div>
-
+      <div v-if="isBudgetMode" class="head-budget">
+        <div class="budget-readout">
+          <span class="b-cap">👑 {{ team.captainCost }}</span>
+          <span class="b-op">+</span>
+          <span class="b-picks">{{ team.picksCost }}</span>
+          <span v-if="previewCost > 0" class="b-preview">+ {{ previewCost }}</span>
+          <span class="b-total">/ {{ teamBudget }}</span>
+          <span class="b-dot">•</span>
           <span
-            class="rem-label"
+            class="b-rem"
             :class="{
               warn: (projectedRemaining ?? 0) <= 3,
               danger:
@@ -174,407 +155,401 @@ function splitName(full: string): { name: string; tag: string } {
           </span>
         </div>
 
-        <div class="seg-bar">
-          <div class="seg-cap" :style="{ width: `${captainBarPct}%` }"></div>
-          <div class="seg-picks" :style="{ width: `${picksBarPct}%` }"></div>
+        <div class="hairline-progress">
+          <div class="prog-cap" :style="{ width: `${captainBarPct}%` }"></div>
+          <div class="prog-picks" :style="{ width: `${picksBarPct}%` }"></div>
           <div
             v-if="previewBarPct > 0"
-            class="seg-preview"
+            class="prog-preview"
             :class="{ invalid: hoveredPlayer && !hoveredPlayer.canAfford }"
             :style="{ width: `${previewBarPct}%` }"
           ></div>
         </div>
       </div>
+    </div>
 
-      <!-- 4 слота игроков -->
-      <ul class="roster">
-        <li
-          v-for="slot in rosterSlots"
-          :key="slot.slotNum"
-          class="slot-row"
-          :class="{
-            'is-me': isMe(slot.member?.userId),
-            'next-active-slot': slot.isNextActive,
-          }"
-        >
-          <template v-if="slot.member">
-            <div class="slot-left">
-              <RankedAvatar
-                mode="winged"
-                :avatar-url="slot.member.avatarUrl"
-                :username="slot.member.username"
-                :tier-slug="slot.member.tierSlug"
-                :lol-rank="slot.member.lolRank"
-                :size="36"
-                class="roster-winged-avatar"
-              />
-              <span class="nick">
-                {{ splitName(slot.member.riotId || slot.member.username).name
-                }}<span class="tag">{{
-                  splitName(slot.member.riotId || slot.member.username).tag
-                }}</span>
+    <!-- 5 одинаковых колонок игроков -->
+    <div class="five-slots-grid">
+      <div
+        v-for="slot in fiveSlots"
+        :key="slot.slotNum"
+        class="player-cell"
+        :class="{
+          filled: Boolean(slot.member),
+          'is-captain': slot.isCaptain,
+          'is-me': isMe(slot.member?.userId),
+          'next-active': slot.isNextActive,
+        }"
+      >
+        <template v-if="slot.member">
+          <div class="cell-top-badges">
+            <span v-if="slot.isCaptain" class="role-tag captain">
+              👑 {{ t('draft.team.captain') }}
+            </span>
+            <span v-else class="slot-idx">#{{ slot.slotNum }}</span>
+
+            <span v-if="isBudgetMode" class="cost-pill" :class="{ captain: slot.isCaptain }">
+              {{ t('draft.team.pts', { count: slot.member.cost }) }}
+            </span>
+          </div>
+
+          <div class="avatar-orbit">
+            <RankedAvatar
+              mode="winged"
+              :avatar-url="slot.member.avatarUrl"
+              :username="slot.member.username"
+              :tier-slug="slot.member.tierSlug"
+              :lol-rank="slot.member.lolRank"
+              :size="64"
+            />
+          </div>
+
+          <div class="player-meta">
+            <div class="nick-row" :title="slot.member.riotId || slot.member.username">
+              <span class="nick-main">
+                {{ splitName(slot.member.riotId || slot.member.username).name }}
               </span>
+              <span class="nick-tag">
+                {{ splitName(slot.member.riotId || slot.member.username).tag }}
+              </span>
+            </div>
+
+            <div class="rank-row">
+              <span class="rank-name" :class="`t-${slot.member.tierSlug}`">
+                {{ slot.member.lolRank.split(' (')[0] }}
+              </span>
+
               <span
                 v-if="slot.member.secondaryAccounts?.length"
-                class="mini-alts"
+                class="alt-chip"
                 :title="
                   slot.member.secondaryAccounts.map((a) => `${a.riotId} (${a.lolRank})`).join(', ')
                 "
               >
                 +{{ slot.member.secondaryAccounts.length }}
               </span>
-              <span v-if="isMe(slot.member.userId)" class="me-badge">
+
+              <span v-if="isMe(slot.member.userId)" class="you-chip">
                 {{ t('draft.team.you') }}
               </span>
             </div>
+          </div>
+        </template>
 
-            <div class="slot-right">
-              <span class="rank-txt" :class="`t-${slot.member.tierSlug}`">
-                {{ slot.member.lolRank.split(' (')[0] }}
-              </span>
-              <span v-if="isBudgetMode" class="pts pick">{{ slot.member.cost }}</span>
+        <template v-else>
+          <div class="empty-orbit">
+            <div class="ghost-ring">
+              <span v-if="slot.isNextActive" class="ghost-icon">⚔️</span>
+              <span v-else class="ghost-num">{{ slot.slotNum }}</span>
             </div>
-          </template>
-
-          <template v-else-if="slot.isNextActive">
-            <span class="active-placeholder">⚔️ {{ t('draft.team.captainChoosing') }}</span>
-          </template>
-
-          <template v-else>
-            <span class="empty-txt">{{
-              t('draft.team.slotNumber', { number: slot.slotNum })
-            }}</span>
-          </template>
-        </li>
-      </ul>
+          </div>
+          <span class="empty-caption">
+            {{
+              slot.isNextActive
+                ? t('draft.team.captainChoosing')
+                : t('draft.team.slotNumber', { number: slot.slotNum })
+            }}
+          </span>
+        </template>
+      </div>
     </div>
-  </article>
+  </section>
 </template>
 
 <style scoped>
-.team-card {
-  background: rgba(14, 12, 22, 0.96);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 14px;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  transition:
-    border-color 0.2s,
-    box-shadow 0.2s;
-}
-
-.team-card.is-my-team {
-  border-color: rgba(216, 195, 165, 0.48);
-}
-
-.team-card.is-turn {
-  border-color: #fb7185;
-  box-shadow: 0 0 26px rgba(225, 29, 72, 0.28);
-}
-
-/* Discord-style Captain Hero Header */
-.captain-hero {
+.team-row {
   position: relative;
-  padding: 12px 14px 10px 8px;
+  padding: 14px 16px 16px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.03) 0%, rgba(14, 12, 22, 0.95) 100%);
+  border-left: 2px solid transparent;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
 }
 
-.captain-hero.is-me {
-  box-shadow: inset 0 0 0 1px rgba(216, 195, 165, 0.45);
+.team-row.is-my-team {
+  border-left-color: rgba(216, 195, 165, 0.65);
+  background: linear-gradient(90deg, rgba(216, 195, 165, 0.04) 0%, transparent 45%);
 }
 
-.hero-banner-bg {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 62px;
-  object-fit: cover;
-  object-position: center 75%;
-  opacity: 0.65;
-  pointer-events: none;
+.team-row.is-turn {
+  border-left-color: #fb7185;
+  background: linear-gradient(
+    90deg,
+    rgba(225, 29, 72, 0.1) 0%,
+    rgba(147, 51, 234, 0.04) 55%,
+    transparent 100%
+  );
 }
 
-.hero-banner-overlay {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 64px;
-  background: linear-gradient(180deg, rgba(7, 6, 11, 0.25) 0%, rgba(14, 12, 22, 0.98) 100%);
-  pointer-events: none;
-}
-
-.hero-inner {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.hero-avatar-col {
-  margin: -22px 0 -18px -10px;
-  flex-shrink: 0;
-}
-
-.hero-info-col {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.hero-top-meta {
+.team-row-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
 }
 
-.seed-num {
-  font-size: 12px;
-  font-weight: 800;
-  color: #d8c3a5;
-}
-
-.captain-role-tag {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  color: #fbbf24;
-  background: rgba(245, 158, 11, 0.18);
-  border: 1px solid rgba(245, 158, 11, 0.38);
-  padding: 1px 6px;
-  border-radius: 4px;
-}
-
-.roll-chip {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: rgba(147, 51, 234, 0.28);
-  color: #e9d5ff;
-}
-
-.turn-badge {
-  margin-left: auto;
-  font-size: 9.5px;
-  font-weight: 800;
-  letter-spacing: 0.12em;
-  padding: 3px 7px;
-  border-radius: 4px;
-  background: #e11d48;
-  color: #fff;
-}
-
-.team-title {
-  font-size: 19px;
-  font-weight: 700;
-  margin: 0;
-  color: #fff;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.captain-sub-row {
+.head-left {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
-}
-
-.card-body {
-  padding: 11px 14px 14px;
-  display: flex;
-  flex-direction: column;
+  align-items: baseline;
   gap: 10px;
 }
 
-.budget-panel {
+.seed-index {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(216, 195, 165, 0.7);
+}
+
+.team-name {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 24px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  color: #f4f1f8;
+  margin: 0;
+  line-height: 1.1;
+}
+
+.roll-tag {
+  font-size: 11px;
+  color: #c4b5fd;
+  background: rgba(139, 92, 246, 0.14);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.turn-pill {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(225, 29, 72, 0.26);
+  border: 1px solid rgba(251, 113, 133, 0.55);
+  color: #ffe4e6;
+}
+
+.head-budget {
   display: flex;
   flex-direction: column;
+  align-items: flex-end;
   gap: 5px;
+  min-width: 220px;
 }
 
-.budget-numbers {
-  display: flex;
-  justify-content: space-between;
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-}
-
-.formula {
+.budget-readout {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  font-size: 12px;
+  color: #9892a6;
+}
+
+.b-cap {
+  color: #fbbf24;
+  font-weight: 600;
+}
+
+.b-picks {
+  color: #f4f1f8;
+  font-weight: 600;
+}
+
+.b-preview {
+  color: #fda4af;
   font-weight: 700;
 }
 
-.c-cap {
+.b-dot {
+  opacity: 0.4;
+}
+
+.b-rem {
+  color: #34d399;
+  font-weight: 600;
+}
+
+.b-rem.warn {
   color: #fbbf24;
 }
-.c-picks {
+
+.b-rem.danger {
   color: #fb7185;
 }
-.c-preview {
-  color: #38bdf8;
-}
-.c-sep {
-  color: #9892a6;
-  font-weight: 500;
-}
 
-.rem-label {
-  font-weight: 700;
-  color: #34d399;
-}
-.rem-label.warn {
-  color: #fbbf24;
-}
-.rem-label.danger {
-  color: #f87171;
-}
-
-.seg-bar {
+.hairline-progress {
   width: 100%;
-  height: 5px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  height: 2px;
+  background: rgba(255, 255, 255, 0.09);
+  border-radius: 2px;
   overflow: hidden;
   display: flex;
 }
 
-.seg-cap {
-  height: 100%;
-  background: linear-gradient(90deg, #d97706, #fbbf24);
-  border-right: 1px solid #07060b;
+.prog-cap {
+  background: #f59e0b;
+  transition: width 0.25s ease;
 }
 
-.seg-picks {
-  height: 100%;
-  background: linear-gradient(90deg, #e11d48, #fb7185);
+.prog-picks {
+  background: #e11d48;
+  transition: width 0.25s ease;
 }
 
-.seg-preview {
-  height: 100%;
-  background: #38bdf8;
-  opacity: 0.75;
+.prog-preview {
+  background: rgba(251, 113, 133, 0.55);
+  transition: width 0.18s ease;
 }
 
-.seg-preview.invalid {
+.prog-preview.invalid {
   background: #ef4444;
 }
 
-.roster {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* 5 одинаковых колонок */
+.five-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.player-cell {
+  position: relative;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 158px;
+  padding: 8px 6px 10px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
 }
 
-.roster-winged-avatar {
-  margin: -9px -4px -8px -6px;
+.player-cell + .player-cell::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  top: 18%;
+  bottom: 18%;
+  width: 1px;
+  background: rgba(255, 255, 255, 0.06);
 }
 
-.slot-row {
+.player-cell.filled:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.player-cell.is-me {
+  background: rgba(216, 195, 165, 0.06);
+  border-color: rgba(216, 195, 165, 0.28);
+}
+
+.player-cell.next-active {
+  background: rgba(225, 29, 72, 0.07);
+  border-color: rgba(251, 113, 133, 0.42);
+}
+
+.cell-top-badges {
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  font-size: 13px;
-  min-height: 50px;
+  padding: 0 4px;
+  min-height: 18px;
+  z-index: 2;
 }
 
-.slot-row.is-me {
-  outline: 1px solid #d8c3a5;
-  background: rgba(216, 195, 165, 0.12);
+.role-tag.captain {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.16);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  padding: 1px 6px;
+  border-radius: 4px;
 }
 
-.slot-row.next-active-slot {
-  border: 1px dashed rgba(251, 113, 133, 0.75);
-  background: rgba(225, 29, 72, 0.1);
+.slot-idx {
+  font-size: 10px;
+  font-weight: 600;
+  color: rgba(152, 146, 166, 0.55);
 }
 
-.active-placeholder {
-  font-size: 12px;
+.cost-pill {
+  font-size: 10px;
   font-weight: 700;
   color: #fda4af;
+  background: rgba(225, 29, 72, 0.16);
+  padding: 1px 6px;
+  border-radius: 4px;
 }
 
-.slot-left {
+.cost-pill.captain {
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.avatar-orbit {
   display: flex;
   align-items: center;
-  gap: 9px;
-  min-width: 0;
+  justify-content: center;
+  margin: 4px 0 2px;
 }
 
-.nick {
+.player-meta {
+  width: 100%;
+  text-align: center;
+  z-index: 2;
+}
+
+.nick-row {
+  font-size: 13px;
   font-weight: 600;
+  color: #f4f1f8;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  padding: 0 4px;
 }
 
-.tag {
-  color: #9892a6;
+.nick-tag {
+  font-size: 11px;
   font-weight: 400;
-  font-size: 11.5px;
+  color: #8b849b;
 }
 
-.mini-alts {
-  font-size: 10px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(147, 51, 234, 0.26);
-  color: #e9d5ff;
-  cursor: help;
-  flex-shrink: 0;
-}
-
-.me-badge {
-  font-size: 9.5px;
-  font-weight: 800;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(216, 195, 165, 0.22);
-  color: #d8c3a5;
-  flex-shrink: 0;
-}
-
-.slot-right {
+.rank-row {
   display: flex;
   align-items: center;
-  gap: 7px;
-  flex-shrink: 0;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 11px;
 }
 
-.rank-txt {
-  font-size: 11.5px;
-  font-weight: 700;
+.rank-name {
+  font-weight: 600;
+  color: #a8a2b8;
 }
 
-.t-challenger,
+.t-challenger {
+  color: #38bdf8;
+}
 .t-grandmaster {
-  color: #fbbf24;
+  color: #f87171;
 }
 .t-master {
   color: #c084fc;
 }
 .t-diamond {
-  color: #38bdf8;
+  color: #60a5fa;
 }
 .t-emerald {
   color: #34d399;
@@ -583,36 +558,79 @@ function splitName(full: string): { name: string; tag: string } {
   color: #2dd4bf;
 }
 .t-gold {
-  color: #facc15;
-}
-.t-silver,
-.t-bronze,
-.t-iron,
-.t-unranked {
-  color: #9ca3af;
-}
-
-.pts {
-  font-size: 11px;
-  font-weight: 800;
-  padding: 2px 7px;
-  border-radius: 4px;
-}
-
-.pts.cap {
-  margin-left: auto;
-  background: rgba(245, 158, 11, 0.22);
   color: #fbbf24;
 }
 
-.pts.pick {
-  background: rgba(225, 29, 72, 0.18);
+.alt-chip {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #d8c3a5;
+  cursor: help;
+}
+
+.you-chip {
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(216, 195, 165, 0.22);
+  color: #f5e6cf;
+}
+
+/* Пустые слоты в едином минималистичном стиле */
+.empty-orbit {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ghost-ring {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(152, 146, 166, 0.45);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.player-cell.next-active .ghost-ring {
+  border-color: rgba(251, 113, 133, 0.65);
+  background: rgba(225, 29, 72, 0.1);
   color: #fda4af;
 }
 
-.empty-txt {
-  color: rgba(152, 146, 166, 0.45);
-  font-size: 12px;
-  font-style: italic;
+.empty-caption {
+  font-size: 11px;
+  color: rgba(152, 146, 166, 0.55);
+  text-align: center;
+}
+
+.player-cell.next-active .empty-caption {
+  color: #fda4af;
+  font-weight: 600;
+}
+
+@media (max-width: 1180px) {
+  .five-slots-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .player-cell + .player-cell::before {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .five-slots-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 </style>

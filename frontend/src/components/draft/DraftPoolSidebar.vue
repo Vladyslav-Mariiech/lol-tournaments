@@ -91,7 +91,7 @@ function handleSelect(player: PoolPlayer) {
         tabindex="0"
         class="pool-item"
         :class="[
-          `border-${player.tierSlug}`,
+          `tier-${player.tierSlug}`,
           {
             clickable: canUserPick && player.canAfford && !isBusy,
             unaffordable: isBudgetMode && !player.canAfford,
@@ -108,7 +108,8 @@ function handleSelect(player: PoolPlayer) {
           :username="player.username"
           :tier-slug="player.tierSlug"
           :lol-rank="player.lolRank"
-          :size="38"
+          :size="36"
+          class="pool-avatar"
         />
 
         <div class="item-mid">
@@ -165,29 +166,30 @@ function handleSelect(player: PoolPlayer) {
 
 <style scoped>
 .pool-panel {
-  background: rgba(14, 12, 22, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 12px;
-  padding: 12px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 4px 0 12px 20px;
   position: sticky;
-  top: 86px;
+  top: 84px;
 }
 
 .pool-head {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 10px;
+  gap: 10px;
+  margin-bottom: 12px;
 }
 
 .title-row {
   display: flex;
   justify-content: space-between;
-  align-items: center;
+  align-items: baseline;
 }
 
 .pool-head h2 {
-  font-size: 14px;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 22px;
+  font-weight: 500;
+  letter-spacing: 0.03em;
   margin: 0;
   color: #d8c3a5;
 }
@@ -195,83 +197,80 @@ function handleSelect(player: PoolPlayer) {
 .counter {
   font-size: 11px;
   font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  letter-spacing: 0.08em;
+  color: #9892a6;
 }
 
 .search-input {
-  background: rgba(7, 6, 11, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
   color: #f4f1f8;
-  padding: 7px 10px;
-  border-radius: 6px;
-  font-size: 12px;
+  padding: 7px 2px;
+  font-size: 13px;
   outline: none;
+  transition: border-color 0.2s ease;
+}
+
+.search-input:focus {
+  border-bottom-color: #d8c3a5;
 }
 
 .tabs {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 4px;
+  display: flex;
+  gap: 6px;
 }
 
 .tab-btn {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  flex: 1;
+  background: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.09);
   color: #9892a6;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 5px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 5px 6px;
   border-radius: 5px;
   cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.tab-btn:hover {
+  color: #f4f1f8;
+  border-color: rgba(255, 255, 255, 0.2);
 }
 
 .tab-btn.active {
-  background: rgba(225, 29, 72, 0.22);
-  border-color: rgba(225, 29, 72, 0.5);
-  color: #fff;
+  background: rgba(216, 195, 165, 0.14);
+  border-color: rgba(216, 195, 165, 0.48);
+  color: #f5e6cf;
 }
 
 .pool-list {
-  max-height: calc(100vh - 255px);
+  max-height: calc(100vh - 280px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding-right: 2px;
+  padding-right: 4px;
 }
 
 .pool-item {
   display: flex;
   align-items: center;
   gap: 10px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-left: 3px solid rgba(255, 255, 255, 0.2);
-  padding: 8px 11px;
-  border-radius: 8px;
-  transition: all 0.15s;
+  padding: 9px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.055);
+  border-radius: 6px;
+  transition:
+    background-color 0.15s ease,
+    opacity 0.15s ease;
 }
 
-.pool-item.border-challenger,
-.pool-item.border-grandmaster {
-  border-left-color: #fbbf24;
+.pool-avatar {
+  margin: -6px -4px;
 }
-.pool-item.border-master {
-  border-left-color: #c084fc;
-}
-.pool-item.border-diamond {
-  border-left-color: #38bdf8;
-}
-.pool-item.border-emerald {
-  border-left-color: #10b981;
-}
-.pool-item.border-platinum {
-  border-left-color: #2dd4bf;
-}
-.pool-item.border-gold {
-  border-left-color: #eab308;
+
+.pool-item.is-me {
+  background: rgba(216, 195, 165, 0.06);
 }
 
 .pool-item.clickable {
@@ -279,109 +278,111 @@ function handleSelect(player: PoolPlayer) {
 }
 
 .pool-item.clickable:hover {
-  border-color: #fb7185;
-  background: rgba(225, 29, 72, 0.14);
+  background: rgba(225, 29, 72, 0.12);
 }
 
 .pool-item.unaffordable {
   opacity: 0.36;
 }
 
-.pool-item.is-me {
-  border-color: rgba(216, 195, 165, 0.7);
-  background: rgba(216, 195, 165, 0.11);
-}
-
 .item-mid {
   flex: 1;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 .name-line {
   display: flex;
   align-items: center;
-  gap: 5px;
-  min-width: 0;
+  gap: 6px;
+  font-size: 13px;
+  color: #f4f1f8;
 }
 
 .name-line strong {
-  font-size: 13.5px;
+  font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .tag {
-  color: #9892a6;
   font-weight: 400;
   font-size: 11px;
+  color: #8b849b;
 }
 
 .alt-pill {
-  font-size: 9.5px;
-  font-weight: 700;
-  padding: 0 5px;
+  font-size: 10px;
+  font-weight: 600;
+  padding: 1px 6px;
   border-radius: 999px;
-  background: rgba(147, 51, 234, 0.25);
-  color: #e9d5ff;
-  cursor: help;
+  background: rgba(216, 195, 165, 0.12);
+  color: #d8c3a5;
   flex-shrink: 0;
+  cursor: help;
 }
 
 .sub-line {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-}
-
-.rank-lbl {
-  font-size: 11.5px;
+  gap: 8px;
+  margin-top: 2px;
+  font-size: 11px;
   color: #9892a6;
 }
 
 .scout-links {
-  display: flex;
-  gap: 4px;
+  display: inline-flex;
+  gap: 7px;
 }
 
 .scout-links a {
-  font-size: 9px;
-  font-weight: 700;
-  color: #9892a6;
+  color: rgba(216, 195, 165, 0.72);
   text-decoration: none;
-  padding: 0 4px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.06);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
 }
 
 .scout-links a:hover {
   color: #fff;
-  background: rgba(225, 29, 72, 0.35);
+  text-decoration: underline;
 }
 
 .item-right {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
   flex-shrink: 0;
 }
 
 .cost-badge {
   font-size: 11px;
-  font-weight: 800;
-  color: #fda4af;
-  background: rgba(225, 29, 72, 0.18);
+  font-weight: 700;
   padding: 2px 7px;
   border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #d8c3a5;
 }
 
 .take-lbl {
   font-size: 10px;
   font-weight: 800;
-  color: #34d399;
+  letter-spacing: 0.1em;
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: rgba(225, 29, 72, 0.24);
+  border: 1px solid rgba(251, 113, 133, 0.55);
+  color: #ffe4e6;
+}
+
+@media (max-width: 1024px) {
+  .pool-panel {
+    border-left: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 18px 0 0;
+    position: static;
+  }
 }
 </style>
