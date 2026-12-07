@@ -8,6 +8,7 @@ export interface Tournament {
   isRegistered?: boolean
   myRegistrationsCount?: number
   startDate: string | null
+  bannerUrl?: string | null
 }
 
 export interface LolAccount {

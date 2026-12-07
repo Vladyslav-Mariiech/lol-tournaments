@@ -13,6 +13,7 @@ use App\Service\League\RankTierResolver;
 use App\Service\TournamentRegistrationService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -47,6 +48,7 @@ class TournamentController extends AbstractController
                 'isRegistered' => $myRegsCount > 0,
                 'myRegistrationsCount' => $myRegsCount,
                 'startDate' => $t->getStartDate()?->format('Y-m-d H:i'),
+                'bannerUrl' => $t->getBannerUrl(),
             ];
         }, $tournaments);
 
@@ -141,12 +143,88 @@ class TournamentController extends AbstractController
             'maxTeams' => $tournament->getMaxTeams(),
             'registeredTeams' => $totalRegistered,
             'startDate' => $tournament->getStartDate()?->format('Y-m-d H:i'),
+            'bannerUrl' => $tournament->getBannerUrl(),
             'draftMode' => $tournament->getDraftMode(),
             'teamBudget' => $tournament->getTeamBudget(),
             'isRegistered' => count($myRegistrations) > 0,
             'myRegistrations' => $myRegistrations,
             'myTeam' => $myTeam,
         ]);
+    }
+
+    #[Route('/upload-banner', name: 'api_tournaments_upload_banner', methods: ['POST'])]
+    #[IsGranted('ROLE_ADMIN')]
+    public function uploadBanner(Request $request): JsonResponse
+    {
+        try {
+            $file = $request->files->get('file');
+            if (!$file instanceof UploadedFile) {
+                return $this->json(['error' => 'Файл изображения не передан (возможно, превышен post_max_size)'], Response::HTTP_BAD_REQUEST);
+            }
+            if (!$file->isValid()) {
+                return $this->json(['error' => 'Ошибка загрузки: ' . $file->getErrorMessage()], Response::HTTP_BAD_REQUEST);
+            }
+
+            if ($file->getSize() > 8 * 1024 * 1024) {
+                return $this->json(['error' => 'Максимальный размер изображения — 8 МБ'], Response::HTTP_BAD_REQUEST);
+            }
+
+            $imageInfo = @getimagesize($file->getPathname());
+            $typeMap = [
+                \IMAGETYPE_JPEG => 'jpg',
+                \IMAGETYPE_PNG => 'png',
+                \IMAGETYPE_WEBP => 'webp',
+            ];
+
+            if ($imageInfo === false || !isset($typeMap[$imageInfo[2]])) {
+                return $this->json(['error' => 'Поддерживаются только PNG, JPG и WebP'], Response::HTTP_BAD_REQUEST);
+            }
+
+            $projectDir = (string) $this->getParameter('kernel.project_dir');
+            $uploadDir = $projectDir . '/public/uploads/tournaments';
+            if (!is_dir($uploadDir) && !@mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
+                return $this->json(['error' => 'Нет прав на создание директории public/uploads/tournaments'], Response::HTTP_INTERNAL_SERVER_ERROR);
+            }
+
+            $baseName = bin2hex(random_bytes(12));
+
+            if (function_exists('imagewebp') && function_exists('imagecreatefromstring')) {
+                $raw = file_get_contents($file->getPathname());
+                $src = $raw !== false ? @imagecreatefromstring($raw) : false;
+                if ($src !== false) {
+                    $width = imagesx($src);
+                    $height = imagesy($src);
+                    if ($width > 1400) {
+                        $newWidth = 1400;
+                        $newHeight = (int) round($height * ($newWidth / $width));
+                        $resized = imagecreatetruecolor($newWidth, $newHeight);
+                        imagealphablending($resized, false);
+                        imagesavealpha($resized, true);
+                        imagecopyresampled($resized, $src, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
+                        imagedestroy($src);
+                        $src = $resized;
+                    } else {
+                        imagepalettetotruecolor($src);
+                        imagealphablending($src, true);
+                        imagesavealpha($src, true);
+                    }
+
+                    $filename = $baseName . '.webp';
+                    if (@imagewebp($src, $uploadDir . '/' . $filename, 84)) {
+                        imagedestroy($src);
+                        return $this->json(['url' => '/uploads/tournaments/' . $filename], Response::HTTP_CREATED);
+                    }
+                    imagedestroy($src);
+                }
+            }
+
+            $filename = $baseName . '.' . $typeMap[$imageInfo[2]];
+            $file->move($uploadDir, $filename);
+
+            return $this->json(['url' => '/uploads/tournaments/' . $filename], Response::HTTP_CREATED);
+        } catch (\Throwable $e) {
+            return $this->json(['error' => $e->getMessage()], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
     }
 
     #[Route('', name: 'api_tournaments_create', methods: ['POST'])]
@@ -166,6 +244,11 @@ class TournamentController extends AbstractController
 
         if (!empty($payload['startDate'])) {
             $tournament->setStartDate(new \DateTime($payload['startDate']));
+        }
+
+        $bannerUrl = isset($payload['bannerUrl']) ? trim((string) $payload['bannerUrl']) : '';
+        if ($bannerUrl !== '') {
+            $tournament->setBannerUrl(mb_substr($bannerUrl, 0, 512));
         }
 
         $em->persist($tournament);

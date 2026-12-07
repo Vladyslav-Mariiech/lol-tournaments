@@ -57,12 +57,19 @@ function openHub() {
 <template>
   <article
     class="surface-card"
-    :class="{ 'is-live': isDraftLive }"
+    :class="{ 'is-live': isDraftLive, 'has-art': Boolean(tournament.bannerUrl) }"
     role="link"
     tabindex="0"
     @click="openHub"
     @keydown.enter="openHub"
   >
+    <div
+      v-if="tournament.bannerUrl"
+      class="card-art"
+      :style="{ backgroundImage: `url(${tournament.bannerUrl})` }"
+      aria-hidden="true"
+    ></div>
+
     <div class="card-head">
       <div class="status-line" :class="tournament.status">
         <span class="status-dot"></span>
@@ -138,6 +145,8 @@ function openHub() {
 
 <style scoped>
 .surface-card {
+  position: relative;
+  overflow: hidden;
   min-height: 244px;
   padding: 32px 36px;
   border-radius: 16px;
@@ -167,6 +176,44 @@ function openHub() {
   background:
     radial-gradient(115% 110% at 0% 0%, rgba(225, 29, 72, 0.2) 0%, transparent 65%),
     rgba(255, 255, 255, 0.05);
+}
+
+.card-art {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 68%;
+  background-size: cover;
+  background-position: right 22%;
+  opacity: 0.24;
+  filter: saturate(0.72) contrast(1.04) brightness(0.86);
+  -webkit-mask-image:
+    linear-gradient(90deg, transparent 18%, rgba(0, 0, 0, 0.55) 48%, #000 84%),
+    linear-gradient(180deg, #000 0%, #000 66%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(90deg, transparent 18%, rgba(0, 0, 0, 0.55) 48%, #000 84%),
+    linear-gradient(180deg, #000 0%, #000 66%, transparent 100%);
+  mask-composite: intersect;
+  pointer-events: none;
+  transition:
+    opacity 0.35s ease,
+    transform 0.5s ease,
+    filter 0.35s ease;
+}
+
+.surface-card:hover .card-art {
+  opacity: 0.38;
+  filter: saturate(0.88) contrast(1.06) brightness(0.94);
+  transform: scale(1.025);
+}
+
+.card-head,
+.card-main,
+.card-foot {
+  position: relative;
+  z-index: 1;
 }
 
 .card-head {
@@ -215,8 +262,12 @@ function openHub() {
 
 .admin-link {
   font-size: 11px;
+  background: rgba(7, 6, 11, 0.65);
+  padding: 3px 8px;
+  border-radius: 4px;
+  backdrop-filter: blur(4px);
   letter-spacing: 0.08em;
-  color: #6e687d;
+  color: #8b849b;
   text-decoration: none;
   transition: color 0.18s ease;
 }
@@ -232,7 +283,9 @@ function openHub() {
   line-height: 1.08;
   letter-spacing: -0.01em;
   margin: 0;
+  max-width: 72%;
   color: #f4f1f8;
+  text-shadow: 0 2px 18px rgba(7, 6, 11, 0.75);
   transition: color 0.22s ease;
 }
 
@@ -253,7 +306,7 @@ function openHub() {
   align-items: center;
   gap: 10px;
   font-size: 13px;
-  color: #7d778c;
+  color: #8b849b;
 }
 
 .editorial-link {
@@ -290,7 +343,7 @@ function openHub() {
 }
 
 .editorial-link.muted {
-  color: #8b849b;
+  color: #9892a6;
 }
 
 .editorial-link.muted:hover {

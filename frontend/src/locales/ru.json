@@ -91,7 +91,14 @@
     "submitAccounts": "Зарегистрировать {count} акк.",
     "serverError": "Ошибка сервера (HTTP {status})",
     "networkError": "Не удалось связаться с сервером",
-    "successFallback": "Регистрация прошла успешно"
+    "successFallback": "Регистрация прошла успешно",
+    "bannerLabel": "Фоновый арт карточки (необязательно)",
+    "bannerModeFile": "Файл с ПК",
+    "bannerModeUrl": "Ссылка URL",
+    "bannerPickFile": "Выбрать изображение (PNG, JPG, WebP до 8 МБ)",
+    "bannerUrlPlaceholder": "https://example.com/poster.webp",
+    "bannerClear": "Убрать",
+    "bannerUploadFailed": "Не удалось загрузить изображение"
   },
   "draft": {
     "loading": "Загрузка студии драфта...",

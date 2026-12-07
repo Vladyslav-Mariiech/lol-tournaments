@@ -20,6 +20,10 @@ export default defineConfig({
         target: 'http://backend:8000',
         changeOrigin: false,
       },
+      '/uploads': {
+        target: 'http://backend:8000',
+        changeOrigin: false,
+      },
       '/.well-known/mercure': {
         target: 'http://mercure:80',
         changeOrigin: true,

@@ -29,6 +29,9 @@ class Tournament
     #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
     private ?\DateTimeInterface $startDate = null;
 
+    #[ORM\Column(length: 512, nullable: true)]
+    private ?string $bannerUrl = null;
+
     #[ORM\Column]
     private ?\DateTimeImmutable $createdAt = null;
 
@@ -103,6 +106,17 @@ class Tournament
     public function setStartDate(?\DateTimeInterface $startDate): static
     {
         $this->startDate = $startDate;
+        return $this;
+    }
+
+    public function getBannerUrl(): ?string
+    {
+        return $this->bannerUrl;
+    }
+
+    public function setBannerUrl(?string $bannerUrl): static
+    {
+        $this->bannerUrl = $bannerUrl;
         return $this;
     }
 

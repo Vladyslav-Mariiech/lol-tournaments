@@ -92,7 +92,14 @@
     "submitAccounts": "Register {count} acc.",
     "serverError": "Server error (HTTP {status})",
     "networkError": "Failed to reach the server",
-    "successFallback": "Registration successful"
+    "successFallback": "Registration successful",
+    "bannerLabel": "Card background art (optional)",
+    "bannerModeFile": "Upload file",
+    "bannerModeUrl": "Image URL",
+    "bannerPickFile": "Choose image (PNG, JPG, WebP up to 8 MB)",
+    "bannerUrlPlaceholder": "https://example.com/poster.webp",
+    "bannerClear": "Remove",
+    "bannerUploadFailed": "Failed to upload image"
   },
   "draft": {
     "loading": "Loading draft studio...",
