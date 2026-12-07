@@ -172,7 +172,14 @@ function openHub() {
 </template>
 
 <style scoped>
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600&display=swap');
+
 .surface-card {
+  --title-font: 'Manrope', sans-serif;
+  --title-size: clamp(24px, 2.1vw, 30px);
+  --title-weight: 500;
+  --title-tracking: -0.02em;
+
   position: relative;
   overflow: hidden;
   min-height: 244px;
@@ -305,11 +312,12 @@ function openHub() {
 }
 
 .card-title {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: clamp(32px, 2.6vw, 42px);
-  font-weight: 400;
-  line-height: 1.08;
-  letter-spacing: -0.01em;
+  font-family: var(--title-font);
+  font-size: var(--title-size);
+  font-weight: var(--title-weight);
+  font-variant-numeric: lining-nums;
+  line-height: 1.18;
+  letter-spacing: var(--title-tracking);
   margin: 0;
   max-width: 72%;
   color: #f4f1f8;
