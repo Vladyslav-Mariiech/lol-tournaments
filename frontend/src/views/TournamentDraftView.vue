@@ -280,9 +280,19 @@ onMounted(async () => {
       <div class="hud-inner">
         <div class="hud-main-row">
           <div class="hud-title-group">
-            <router-link :to="`/tournaments/${tournamentId}`" class="back-link">
-              ← {{ t('draft.header.backToTournament') }}
-            </router-link>
+            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+              <router-link :to="`/tournaments/${tournamentId}`" class="back-link">
+                ← {{ t('draft.header.backToTournament') }}
+              </router-link>
+              <router-link
+                v-if="authStore.isAdmin"
+                to="/admin"
+                class="back-link"
+                style="color: #fcd34d"
+              >
+                ⚙ {{ t('header.adminShort') }}
+              </router-link>
+            </div>
             <div class="title-line">
               <h1>{{ state?.tournament.name || t('draft.header.fallbackTitle') }}</h1>
               <span class="eyebrow-tag">{{ t('draft.header.eyebrow') }}</span>

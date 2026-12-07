@@ -366,21 +366,23 @@ onMounted(async () => {
       <!-- Шапка турнира и сводка пула -->
       <header class="admin-header">
         <div>
-          <router-link to="/tournaments" class="back-link">← К списку турниров</router-link>
+          <div style="display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin-bottom: 8px">
+            <router-link to="/admin" class="back-link" style="margin-bottom: 0; color: #fcd34d">
+              ← Админ-панель
+            </router-link>
+            <router-link :to="`/tournaments/${tournamentId}`" class="back-link" style="margin-bottom: 0">
+              Страница турнира
+            </router-link>
+            <router-link
+              :to="`/tournaments/${tournamentId}/draft`"
+              class="back-link"
+              style="margin-bottom: 0; color: #fb7185; font-weight: 600"
+            >
+              ⚔️ Комната драфта →
+            </router-link>
+          </div>
           <p class="eyebrow">ROSTER & SEEDING CONTROL</p>
           <h1>{{ tournament?.name || 'Загрузка турнира...' }}</h1>
-        </div>
-        <div style="display: flex; gap: 16px; align-items: center; margin-bottom: 10px">
-          <router-link to="/tournaments" class="back-link" style="margin-bottom: 0"
-            >← К списку турниров</router-link
-          >
-          <router-link
-            :to="`/tournaments/${tournamentId}/draft`"
-            class="back-link"
-            style="margin-bottom: 0; color: #fb7185; font-weight: 600"
-          >
-            ⚔️ Комната драфта →
-          </router-link>
         </div>
 
         <div v-if="tournament" class="kpi-strip">

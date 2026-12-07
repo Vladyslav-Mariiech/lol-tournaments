@@ -8,6 +8,7 @@
     "moderateRegistrations": "Заявки: {name}",
     "adminSection": "АДМИНИСТРИРОВАНИЕ",
     "adminPanel": "Админ-панель",
+    "adminShort": "Админка",
     "quickActions": "БЫСТРЫЕ ДЕЙСТВИЯ",
     "commandPalette": "Быстрый переход",
     "searchPlaceholder": "Перейти к разделу, турниру или действию...",
@@ -39,6 +40,11 @@
     "eyebrow": "РАСПИСАНИЕ И РЕГИСТРАЦИЯ",
     "title": "Текущие и предстоящие турниры",
     "allFormats": "Все форматы",
+    "statusFilter": {
+      "ALL": "Все",
+      "ACTIVE": "Активные",
+      "COMPLETED": "Завершённые"
+    },
     "emptyEyebrow": "НЕТ АКТИВНЫХ СОБЫТИЙ",
     "emptyTitle": "Турниры не найдены",
     "emptyDesc": "Попробуйте сбросить фильтр формата или дождитесь анонса новых матчей.",
@@ -47,6 +53,10 @@
     "participants": "УЧАСТНИКИ",
     "register": "ЗАРЕГИСТРИРОВАТЬСЯ",
     "loginToJoin": "ВОЙТИ ДЛЯ УЧАСТИЯ",
+    "watchDraftLive": "🔴 СМОТРЕТЬ ДРАФТ LIVE",
+    "viewRosters": "СОСТАВЫ КОМАНД →",
+    "inPoolOpenHub": "✓ ВЫ В ПУЛЕ • ОТКРЫТЬ ХАБ",
+    "openTournament": "Открыть турнир →",
     "adminRoster": "СПИСОК УЧАСТНИКОВ (ADMIN) →"
   },
   "modal": {

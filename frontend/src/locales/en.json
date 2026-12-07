@@ -8,6 +8,7 @@
     "moderateRegistrations": "Roster: {name}",
     "adminSection": "ADMINISTRATION",
     "adminPanel": "Admin Panel",
+    "adminShort": "Admin",
     "quickActions": "QUICK ACTIONS",
     "commandPalette": "Quick Jump",
     "searchPlaceholder": "Jump to page, tournament, or action...",
@@ -39,6 +40,11 @@
     "eyebrow": "SCHEDULE & REGISTRATION",
     "title": "Current & Upcoming Tournaments",
     "allFormats": "All formats",
+    "statusFilter": {
+      "ALL": "All",
+      "ACTIVE": "Active",
+      "COMPLETED": "Completed"
+    },
     "emptyEyebrow": "NO ACTIVE EVENTS",
     "emptyTitle": "No tournaments found",
     "emptyDesc": "Try resetting the format filter or wait for new match announcements.",
@@ -47,6 +53,10 @@
     "participants": "PARTICIPANTS",
     "register": "REGISTER",
     "loginToJoin": "LOGIN TO JOIN",
+    "watchDraftLive": "🔴 WATCH DRAFT LIVE",
+    "viewRosters": "TEAM ROSTERS →",
+    "inPoolOpenHub": "✓ IN POOL • OPEN HUB",
+    "openTournament": "Open Tournament →",
     "adminRoster": "PARTICIPANTS LIST (ADMIN) →"
   },
   "modal": {

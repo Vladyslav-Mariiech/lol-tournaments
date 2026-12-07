@@ -3,6 +3,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import AppHeader from '@/components/AppHeader.vue'
 
 interface Tournament {
@@ -41,6 +42,7 @@ const { t, locale } = useI18n({ useScope: 'global' })
 const tournaments = ref<Tournament[]>([])
 const userAccounts = ref<LolAccount[]>([])
 const activeFormatFilter = ref<'ALL' | '5v5' | '1v1'>('ALL')
+const activeStatusFilter = ref<'ALL' | 'ACTIVE' | 'COMPLETED'>('ALL')
 
 const showCreateModal = ref(false)
 const newTournament = ref({
@@ -56,8 +58,22 @@ const registrationEntries = ref<RegistrationEntry[]>([])
 const registrationError = ref<string | null>(null)
 
 const filteredTournaments = computed(() => {
-  if (activeFormatFilter.value === 'ALL') return tournaments.value
-  return tournaments.value.filter((item) => item.format === activeFormatFilter.value)
+  return tournaments.value.filter((item) => {
+    if (activeFormatFilter.value !== 'ALL' && item.format !== activeFormatFilter.value) {
+      return false
+    }
+    if (activeStatusFilter.value === 'ACTIVE') {
+      return !['completed', 'cancelled'].includes(item.status)
+    }
+    if (activeStatusFilter.value === 'COMPLETED') {
+      return ['completed', 'cancelled'].includes(item.status)
+    }
+    return true
+  })
+})
+
+const { connect: connectTournamentsLive } = useTopicRealtime('/tournaments/events', () => {
+  void fetchTournaments()
 })
 
 function formatDate(dateStr: string | null): string {
@@ -212,6 +228,7 @@ async function submitRegistration() {
 
 onMounted(async () => {
   await authStore.fetchUser()
+  connectTournamentsLive()
   await Promise.all([fetchTournaments(), fetchUserAccounts()])
 
   if (route.query.create === '1' && authStore.isAdmin) {
@@ -233,6 +250,19 @@ onMounted(async () => {
         </div>
 
         <div class="top-controls">
+          <div class="filter-pills">
+            <button
+              v-for="st in ['ALL', 'ACTIVE', 'COMPLETED'] as const"
+              :key="st"
+              type="button"
+              class="filter-btn"
+              :class="{ active: activeStatusFilter === st }"
+              @click="activeStatusFilter = st"
+            >
+              {{ $t(`tournaments.statusFilter.${st}`) }}
+            </button>
+          </div>
+
           <div class="filter-pills">
             <button
               v-for="fmt in ['ALL', '5v5', '1v1'] as const"
@@ -299,11 +329,11 @@ onMounted(async () => {
 
           <div class="card-actions">
             <router-link
-              v-if="item.status === 'draft'"
+              v-if="item.status === 'draft' || item.status === 'drafting'"
               :to="`/tournaments/${item.id}/draft`"
               class="card-join-btn live-draft-btn"
             >
-              🔴 СМОТРЕТЬ ДРАФТ LIVE
+              {{ $t('tournaments.watchDraftLive') }}
             </router-link>
 
             <router-link
@@ -311,7 +341,7 @@ onMounted(async () => {
               :to="`/tournaments/${item.id}`"
               class="card-join-btn"
             >
-              СОСТАВЫ КОМАНД →
+              {{ $t('tournaments.viewRosters') }}
             </router-link>
 
             <template v-else>
@@ -320,7 +350,7 @@ onMounted(async () => {
                 :to="`/tournaments/${item.id}`"
                 class="card-join-btn registered-btn"
               >
-                ✓ ВЫ В ПУЛЕ • ЛОББИ ТУРНИРА
+                {{ $t('tournaments.inPoolOpenHub') }}
               </router-link>
 
               <button
@@ -338,7 +368,7 @@ onMounted(async () => {
             </template>
 
             <router-link :to="`/tournaments/${item.id}`" class="admin-roster-link">
-              Лобби участников ({{ item.registeredTeams ?? 0 }}) →
+              {{ $t('tournaments.openTournament') }}
             </router-link>
 
             <router-link

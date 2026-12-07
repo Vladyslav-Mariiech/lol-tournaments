@@ -202,6 +202,9 @@ onMounted(async () => {
         <router-link to="/tournaments" class="back-link">← Все турниры</router-link>
 
         <div v-if="authStore.isAdmin" class="admin-links">
+          <router-link to="/admin" class="admin-chip">
+            ← Админ-панель
+          </router-link>
           <router-link :to="`/admin/tournaments/${tournamentId}/registrations`" class="admin-chip">
             ⚙ Модерация и боты
           </router-link>
@@ -291,7 +294,7 @@ onMounted(async () => {
             </button>
           </template>
 
-          <template v-else-if="hub.status === 'draft'">
+          <template v-else-if="hub.status === 'draft' || hub.status === 'drafting'">
             <div>
               <div class="live-indicator">
                 <span class="live-dot"></span>

@@ -302,6 +302,15 @@ onUnmounted(() => {
           </span>
         </router-link>
 
+        <router-link
+          v-if="authStore.isAdmin"
+          to="/admin"
+          class="nav-item admin-nav-link"
+          active-class="is-active"
+        >
+          <span>{{ $t('header.adminShort') }}</span>
+        </router-link>
+
         <div class="dropdown-wrapper">
           <button
             type="button"
@@ -588,6 +597,15 @@ onUnmounted(() => {
 
 .nav-item.is-active {
   color: #d8c3a5;
+}
+
+.nav-item.admin-nav-link {
+  color: #fcd34d;
+}
+
+.nav-item.admin-nav-link:hover,
+.nav-item.admin-nav-link.is-active {
+  color: #fde68a;
 }
 
 .nav-item.is-active::after {
