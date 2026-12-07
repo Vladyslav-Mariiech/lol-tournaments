@@ -243,7 +243,7 @@ onMounted(async () => {
 
 .status-tabs {
   display: flex;
-  gap: 22px;
+  gap: 18px;
 }
 
 .status-tab {
@@ -312,8 +312,8 @@ onMounted(async () => {
 
 .tournaments-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
-  gap: 22px;
+  grid-template-columns: repeat(auto-fill, minmax(480px, 1fr));
+  gap: 18px;
 }
 
 .empty-glass {

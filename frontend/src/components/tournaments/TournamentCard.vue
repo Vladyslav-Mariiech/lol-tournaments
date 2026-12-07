@@ -49,12 +49,6 @@ const formattedDate = computed(() => {
   }).format(parsed)
 })
 
-const fillPercent = computed(() => {
-  if (!props.tournament.maxTeams) return 0
-  const current = props.tournament.registeredTeams ?? 0
-  return Math.min(100, Math.round((current / props.tournament.maxTeams) * 100))
-})
-
 function openHub() {
   void router.push(`/tournaments/${props.tournament.id}`)
 }
@@ -62,324 +56,244 @@ function openHub() {
 
 <template>
   <article
-    class="tournament-card"
+    class="surface-card"
     :class="{ 'is-live': isDraftLive }"
     role="link"
     tabindex="0"
     @click="openHub"
     @keydown.enter="openHub"
   >
-    <div class="card-top">
-      <div class="badges-left">
-        <span class="pill-format">{{ tournament.format }}</span>
-        <span class="pill-status" :class="tournament.status">
-          <span class="pulse-dot"></span>
-          {{ localizedStatus }}
-        </span>
+    <div class="card-head">
+      <div class="status-line" :class="tournament.status">
+        <span class="status-dot"></span>
+        <span>{{ localizedStatus }}</span>
+        <span class="sep">·</span>
+        <span class="format-tag">{{ tournament.format }}</span>
       </div>
 
       <router-link
         v-if="isAdmin"
         :to="`/admin/tournaments/${tournament.id}/registrations`"
-        class="admin-chip"
+        class="admin-link"
         @click.stop
       >
         {{ t('tournaments.manageRoster') }}
       </router-link>
     </div>
 
-    <div class="card-body">
+    <div class="card-main">
       <h3 class="card-title">{{ tournament.name }}</h3>
-
-      <div class="meta-strip">
-        <div class="meta-block">
-          <span class="meta-label">{{ t('tournaments.startDate') }}</span>
-          <span class="meta-value">{{ formattedDate }}</span>
-        </div>
-
-        <div class="meta-block align-right">
-          <span class="meta-label">{{ t('tournaments.participants') }}</span>
-          <span class="meta-value">
-            {{ tournament.registeredTeams ?? 0 }} / {{ tournament.maxTeams }}
-          </span>
-        </div>
-      </div>
-
-      <div class="slot-track">
-        <div
-          class="slot-fill"
-          :class="{ 'is-live': isDraftLive }"
-          :style="{ width: `${fillPercent}%` }"
-        ></div>
-      </div>
     </div>
 
-    <div class="card-footer" @click.stop>
-      <router-link
-        v-if="isDraftLive"
-        :to="`/tournaments/${tournament.id}/draft`"
-        class="cta-btn live"
-      >
-        {{ t('tournaments.watchDraftLive') }}
-      </router-link>
+    <div class="card-foot">
+      <div class="meta-inline">
+        <span>{{ formattedDate }}</span>
+        <span class="sep">·</span>
+        <span>{{ tournament.registeredTeams ?? 0 }} / {{ tournament.maxTeams }}</span>
+      </div>
 
-      <router-link
-        v-else-if="isFinished"
-        :to="`/tournaments/${tournament.id}`"
-        class="cta-btn secondary"
-      >
-        {{ t('tournaments.viewRosters') }}
-      </router-link>
-
-      <template v-else>
+      <div class="action-slot" @click.stop>
         <router-link
-          v-if="isAuthenticated && tournament.isRegistered"
-          :to="`/tournaments/${tournament.id}`"
-          class="cta-btn registered"
+          v-if="isDraftLive"
+          :to="`/tournaments/${tournament.id}/draft`"
+          class="editorial-link live"
         >
-          {{ t('tournaments.inPoolOpenHub') }}
+          {{ t('tournaments.watchDraftLive') }}
         </router-link>
 
-        <button
-          v-else-if="isAuthenticated"
-          type="button"
-          class="cta-btn primary"
-          @click="emit('register', tournament)"
+        <router-link
+          v-else-if="isFinished"
+          :to="`/tournaments/${tournament.id}`"
+          class="editorial-link muted"
         >
-          {{ t('tournaments.register') }}
-        </button>
+          {{ t('tournaments.viewRosters') }}
+        </router-link>
 
-        <button v-else type="button" class="cta-btn primary" @click="emit('login')">
-          {{ t('tournaments.loginToJoin') }}
-        </button>
-      </template>
+        <template v-else>
+          <router-link
+            v-if="isAuthenticated && tournament.isRegistered"
+            :to="`/tournaments/${tournament.id}`"
+            class="editorial-link registered"
+          >
+            {{ t('tournaments.inPoolOpenHub') }}
+          </router-link>
+
+          <button
+            v-else-if="isAuthenticated"
+            type="button"
+            class="editorial-link primary"
+            @click="emit('register', tournament)"
+          >
+            {{ t('tournaments.register') }} →
+          </button>
+
+          <button v-else type="button" class="editorial-link primary" @click="emit('login')">
+            {{ t('tournaments.loginToJoin') }} →
+          </button>
+        </template>
+      </div>
     </div>
   </article>
 </template>
 
 <style scoped>
-.tournament-card {
-  background: rgba(14, 12, 22, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  backdrop-filter: blur(14px);
-  border-radius: 12px;
-  padding: 24px 26px;
+.surface-card {
+  min-height: 244px;
+  padding: 32px 36px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.024);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 22px;
+  gap: 36px;
   cursor: pointer;
   transition:
-    transform 0.2s ease,
-    border-color 0.2s ease,
-    background-color 0.2s ease;
+    background-color 0.28s ease,
+    transform 0.28s ease;
 }
 
-.tournament-card:hover {
+.surface-card:hover {
+  background: rgba(255, 255, 255, 0.048);
   transform: translateY(-2px);
-  border-color: rgba(216, 195, 165, 0.35);
-  background: rgba(18, 15, 28, 0.85);
 }
 
-.tournament-card.is-live {
-  border-color: rgba(225, 29, 72, 0.32);
+.surface-card.is-live {
+  background:
+    radial-gradient(115% 110% at 0% 0%, rgba(225, 29, 72, 0.13) 0%, transparent 62%),
+    rgba(255, 255, 255, 0.028);
 }
 
-.tournament-card.is-live:hover {
-  border-color: rgba(251, 113, 133, 0.65);
+.surface-card.is-live:hover {
+  background:
+    radial-gradient(115% 110% at 0% 0%, rgba(225, 29, 72, 0.2) 0%, transparent 65%),
+    rgba(255, 255, 255, 0.05);
 }
 
-.card-top {
+.card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
 }
 
-.badges-left {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.pill-format {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  padding: 4px 10px;
-  border-radius: 4px;
-  background: rgba(147, 51, 234, 0.16);
-  color: #d8b4fe;
-  border: 1px solid rgba(147, 51, 234, 0.32);
-}
-
-.pill-status {
+.status-line {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: rgba(16, 185, 129, 0.12);
-  color: #34d399;
-  border: 1px solid rgba(16, 185, 129, 0.28);
+  color: #d8c3a5;
 }
 
-.pill-status.draft,
-.pill-status.drafting {
-  background: rgba(225, 29, 72, 0.18);
-  color: #fda4af;
-  border-color: rgba(251, 113, 133, 0.45);
+.status-line.draft,
+.status-line.drafting {
+  color: #fb7185;
 }
 
-.pill-status.completed,
-.pill-status.closed,
-.pill-status.cancelled {
-  background: rgba(255, 255, 255, 0.05);
-  color: #9892a6;
-  border-color: rgba(255, 255, 255, 0.12);
+.status-line.completed,
+.status-line.closed,
+.status-line.cancelled {
+  color: #7d778c;
 }
 
-.pulse-dot {
+.status-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: currentColor;
 }
 
-.admin-chip {
-  font-size: 11px;
-  font-weight: 600;
-  color: #9892a6;
-  text-decoration: none;
-  padding: 4px 9px;
-  border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  transition: all 0.15s ease;
+.sep {
+  opacity: 0.35;
 }
 
-.admin-chip:hover {
-  color: #f5e6cf;
-  border-color: rgba(216, 195, 165, 0.4);
-  background: rgba(255, 255, 255, 0.04);
+.format-tag {
+  color: #8b849b;
+}
+
+.admin-link {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  color: #6e687d;
+  text-decoration: none;
+  transition: color 0.18s ease;
+}
+
+.admin-link:hover {
+  color: #f4f1f8;
 }
 
 .card-title {
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 32px;
-  font-weight: 500;
-  line-height: 1.1;
-  margin: 0 0 18px;
+  font-size: clamp(32px, 2.6vw, 42px);
+  font-weight: 400;
+  line-height: 1.08;
+  letter-spacing: -0.01em;
+  margin: 0;
   color: #f4f1f8;
+  transition: color 0.22s ease;
 }
 
-.meta-strip {
+.surface-card:hover .card-title {
+  color: #f5e6cf;
+}
+
+.card-foot {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 10px;
 }
 
-.meta-block {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+.meta-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #7d778c;
 }
 
-.meta-block.align-right {
-  text-align: right;
-}
-
-.meta-label {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: #8b849b;
-}
-
-.meta-value {
-  font-size: 14px;
-  font-weight: 600;
-  color: #f4f1f8;
-}
-
-.slot-track {
-  width: 100%;
-  height: 3px;
-  background: rgba(255, 255, 255, 0.07);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.slot-fill {
-  height: 100%;
-  background: linear-gradient(90deg, #9333ea, #d8c3a5);
-  border-radius: 999px;
-  transition: width 0.3s ease;
-}
-
-.slot-fill.is-live {
-  background: linear-gradient(90deg, #9333ea, #e11d48);
-}
-
-.cta-btn {
-  display: block;
-  width: 100%;
-  text-align: center;
-  text-decoration: none;
-  padding: 12px 16px;
-  border-radius: 6px;
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition: all 0.18s ease;
-}
-
-.cta-btn.primary {
+.editorial-link {
   background: transparent;
-  border: 1px solid rgba(216, 195, 165, 0.45);
+  border: 0;
+  padding: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  transition: color 0.18s ease;
+}
+
+.editorial-link.primary {
   color: #d8c3a5;
 }
 
-.cta-btn.primary:hover {
-  background: #e11d48;
-  border-color: #e11d48;
+.editorial-link.primary:hover {
   color: #fff;
 }
 
-.cta-btn.live {
-  background: rgba(225, 29, 72, 0.22);
-  border: 1px solid #fb7185;
+.editorial-link.live {
+  color: #fb7185;
+}
+
+.editorial-link.live:hover {
   color: #fff;
 }
 
-.cta-btn.live:hover {
-  background: #e11d48;
-}
-
-.cta-btn.registered {
-  background: rgba(16, 185, 129, 0.12);
-  border: 1px solid rgba(52, 211, 153, 0.4);
+.editorial-link.registered {
   color: #34d399;
 }
 
-.cta-btn.registered:hover {
-  background: rgba(16, 185, 129, 0.2);
+.editorial-link.muted {
+  color: #8b849b;
 }
 
-.cta-btn.secondary {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+.editorial-link.muted:hover {
   color: #f4f1f8;
-}
-
-.cta-btn.secondary:hover {
-  border-color: rgba(216, 195, 165, 0.45);
-  color: #d8c3a5;
 }
 </style>
