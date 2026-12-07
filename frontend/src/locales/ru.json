@@ -158,6 +158,16 @@
       "networkError": "Ошибка сети",
       "initFailed": "Не удалось запустить драфт",
       "pickFailed": "Ошибка выбора игрока"
+    },
+    "ticker": {
+      "standby": "СТУДИЯ ДРАФТА • ОЖИДАНИЕ ЗАПУСКА ЖЕРЕБЬЁВКИ",
+      "seededReady": "КАПИТАНЫ ПОСЕЯНЫ • ОЖИДАНИЕ ПЕРВОГО ПИКА",
+      "historyBtn": "Журнал ({count})",
+      "historyTitle": "Хронология пиков и посева",
+      "seedingOrder": "Посев капитанов (Roll):",
+      "noPicksYet": "Пиков пока не было",
+      "poolSummary": "В пуле: {total}",
+      "affordableHint": "По бюджету: {affordable}/{total}"
     }
   }
 }

@@ -158,6 +158,16 @@
       "networkError": "Network error",
       "initFailed": "Failed to start draft",
       "pickFailed": "Failed to pick player"
+    },
+    "ticker": {
+      "standby": "DRAFT STUDIO • AWAITING SEEDING LAUNCH",
+      "seededReady": "CAPTAINS SEEDED • AWAITING FIRST PICK",
+      "historyBtn": "Log ({count})",
+      "historyTitle": "Draft Pick & Seeding Log",
+      "seedingOrder": "Captain Seeding (Roll):",
+      "noPicksYet": "No picks locked yet",
+      "poolSummary": "In pool: {total}",
+      "affordableHint": "Affordable: {affordable}/{total}"
     }
   }
 }

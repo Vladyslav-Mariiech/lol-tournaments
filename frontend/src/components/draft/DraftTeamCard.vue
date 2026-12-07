@@ -123,7 +123,7 @@ function splitName(full: string): { name: string; tag: string } {
       'is-my-team': isMyTeam,
     }"
   >
-    <!-- Минималистичная шапка команды -->
+    <!-- Компактная шапка команды -->
     <div class="team-row-head">
       <div class="head-left">
         <span class="seed-index">#{{ team.seedOrder }}</span>
@@ -200,7 +200,7 @@ function splitName(full: string): { name: string; tag: string } {
               :username="slot.member.username"
               :tier-slug="slot.member.tierSlug"
               :lol-rank="slot.member.lolRank"
-              :size="64"
+              :size="46"
             />
           </div>
 
@@ -259,7 +259,7 @@ function splitName(full: string): { name: string; tag: string } {
 <style scoped>
 .team-row {
   position: relative;
-  padding: 14px 16px 16px;
+  padding: 7px 14px 9px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   border-left: 2px solid transparent;
   transition:
@@ -287,18 +287,18 @@ function splitName(full: string): { name: string; tag: string } {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 10px;
+  gap: 10px;
+  margin-bottom: 4px;
 }
 
 .head-left {
   display: flex;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
 }
 
 .seed-index {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
   color: rgba(216, 195, 165, 0.7);
@@ -306,27 +306,27 @@ function splitName(full: string): { name: string; tag: string } {
 
 .team-name {
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 500;
   letter-spacing: 0.03em;
   color: #f4f1f8;
   margin: 0;
-  line-height: 1.1;
+  line-height: 1.05;
 }
 
 .roll-tag {
-  font-size: 11px;
+  font-size: 10px;
   color: #c4b5fd;
   background: rgba(139, 92, 246, 0.14);
-  padding: 2px 7px;
+  padding: 1px 6px;
   border-radius: 999px;
 }
 
 .turn-pill {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.14em;
-  padding: 3px 8px;
+  padding: 2px 7px;
   border-radius: 4px;
   background: rgba(225, 29, 72, 0.26);
   border: 1px solid rgba(251, 113, 133, 0.55);
@@ -337,15 +337,15 @@ function splitName(full: string): { name: string; tag: string } {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 5px;
-  min-width: 220px;
+  gap: 3px;
+  min-width: 200px;
 }
 
 .budget-readout {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
+  font-size: 11px;
   color: #9892a6;
 }
 
@@ -413,7 +413,7 @@ function splitName(full: string): { name: string; tag: string } {
 .five-slots-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 8px;
+  gap: 6px;
 }
 
 .player-cell {
@@ -422,9 +422,9 @@ function splitName(full: string): { name: string; tag: string } {
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  min-height: 158px;
-  padding: 8px 6px 10px;
-  border-radius: 10px;
+  min-height: 106px;
+  padding: 4px 4px 5px;
+  border-radius: 8px;
   border: 1px solid transparent;
   transition:
     background-color 0.2s ease,
@@ -434,9 +434,9 @@ function splitName(full: string): { name: string; tag: string } {
 .player-cell + .player-cell::before {
   content: '';
   position: absolute;
-  left: -4px;
-  top: 18%;
-  bottom: 18%;
+  left: -3px;
+  top: 16%;
+  bottom: 16%;
   width: 1px;
   background: rgba(255, 255, 255, 0.06);
 }
@@ -461,34 +461,34 @@ function splitName(full: string): { name: string; tag: string } {
   align-items: center;
   justify-content: space-between;
   padding: 0 4px;
-  min-height: 18px;
+  min-height: 16px;
   z-index: 2;
 }
 
 .role-tag.captain {
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.07em;
   color: #fde68a;
   background: rgba(245, 158, 11, 0.16);
   border: 1px solid rgba(245, 158, 11, 0.35);
-  padding: 1px 6px;
-  border-radius: 4px;
+  padding: 1px 5px;
+  border-radius: 3px;
 }
 
 .slot-idx {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
   color: rgba(152, 146, 166, 0.55);
 }
 
 .cost-pill {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   color: #fda4af;
   background: rgba(225, 29, 72, 0.16);
-  padding: 1px 6px;
-  border-radius: 4px;
+  padding: 1px 5px;
+  border-radius: 3px;
 }
 
 .cost-pill.captain {
@@ -500,7 +500,7 @@ function splitName(full: string): { name: string; tag: string } {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 4px 0 2px;
+  margin: -7px 0 -5px;
 }
 
 .player-meta {
@@ -510,17 +510,18 @@ function splitName(full: string): { name: string; tag: string } {
 }
 
 .nick-row {
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
   color: #f4f1f8;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 0 4px;
+  padding: 0 3px;
+  line-height: 1.2;
 }
 
 .nick-tag {
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 400;
   color: #8b849b;
 }
@@ -529,9 +530,10 @@ function splitName(full: string): { name: string; tag: string } {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  margin-top: 2px;
-  font-size: 11px;
+  gap: 4px;
+  margin-top: 1px;
+  font-size: 10.5px;
+  line-height: 1.15;
 }
 
 .rank-name {
@@ -562,26 +564,26 @@ function splitName(full: string): { name: string; tag: string } {
 }
 
 .alt-chip {
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 700;
-  padding: 0 5px;
-  border-radius: 4px;
+  padding: 0 4px;
+  border-radius: 3px;
   background: rgba(255, 255, 255, 0.08);
   color: #d8c3a5;
   cursor: help;
 }
 
 .you-chip {
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  padding: 1px 5px;
+  padding: 0 4px;
   border-radius: 3px;
   background: rgba(216, 195, 165, 0.22);
   color: #f5e6cf;
 }
 
-/* Пустые слоты в едином минималистичном стиле */
+/* Пустые слоты */
 .empty-orbit {
   flex: 1;
   display: flex;
@@ -590,15 +592,15 @@ function splitName(full: string): { name: string; tag: string } {
 }
 
 .ghost-ring {
-  width: 58px;
-  height: 58px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   border: 1px dashed rgba(255, 255, 255, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
   color: rgba(152, 146, 166, 0.45);
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -609,7 +611,7 @@ function splitName(full: string): { name: string; tag: string } {
 }
 
 .empty-caption {
-  font-size: 11px;
+  font-size: 10px;
   color: rgba(152, 146, 166, 0.55);
   text-align: center;
 }

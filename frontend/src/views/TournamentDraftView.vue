@@ -24,6 +24,7 @@ const isLoading = ref(true)
 const isBusy = ref(false)
 const errorMsg = ref('')
 const hoveredPlayer = ref<PoolPlayer | null>(null)
+const showHistoryPopover = ref(false)
 
 // Настройки перед стартом драфта
 const teamCount = ref<4 | 8 | 12 | 16>(4)
@@ -116,6 +117,30 @@ const roundsGrouped = computed(() => {
     map.get(p.roundNumber)!.push(p)
   }
   return Array.from(map.entries()).map(([roundNumber, items]) => ({ roundNumber, items }))
+})
+
+const completedPicks = computed(() =>
+  (state.value?.picks ?? []).filter((p) => p.pickedPlayer !== null),
+)
+
+const latestCompletedPick = computed(() => {
+  const list = completedPicks.value
+  return list.length > 0 ? (list[list.length - 1] ?? null) : null
+})
+
+const poolTelemetry = computed(() => {
+  const pool = state.value?.pool ?? []
+  let high = 0
+  let emerald = 0
+  let low = 0
+  let affordable = 0
+  for (const p of pool) {
+    if (p.tierOrder >= 6) high++
+    else if (p.tier === 'Emerald') emerald++
+    else low++
+    if (p.canAfford) affordable++
+  }
+  return { total: pool.length, high, emerald, low, affordable }
 })
 
 watch(
@@ -224,7 +249,10 @@ async function resetDraft() {
       credentials: 'include',
     })
     const data = await res.json()
-    if (res.ok) state.value = data
+    if (res.ok) {
+      state.value = data
+      showHistoryPopover.value = false
+    }
   } finally {
     isBusy.value = false
   }
@@ -240,14 +268,14 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="draft-page">
+  <div class="draft-page" :class="{ 'is-setup': state && !state.initialized }">
     <div class="ambient-backdrop" aria-hidden="true"></div>
     <AppHeader />
 
     <!-- Эфирная вспышка при новом пике -->
     <DraftPickSplash v-if="state?.initialized" :picks="state.picks" @new-pick="playPickLockSound" />
 
-    <!-- КРАСНАЯ ЗОНА: ЕДИНЫЙ ИНТЕРАКТИВНЫЙ HUD СТУДИИ -->
+    <!-- ВЕРХНИЙ HUD СТУДИИ -->
     <header class="studio-hud">
       <div class="hud-inner">
         <div class="hud-main-row">
@@ -363,7 +391,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <!-- Интерактивная мини-лента змейки пиков R1-R4 -->
+        <!-- Мини-лента змейки пиков R1-R4 -->
         <div v-if="state?.initialized" class="snake-ribbon">
           <div v-for="r in roundsGrouped" :key="r.roundNumber" class="snake-round-group">
             <span class="snake-r-lbl">R{{ r.roundNumber }}</span>
@@ -384,7 +412,7 @@ onMounted(async () => {
                   :username="shortTeamLabel(p.teamName)"
                   :tier-slug="teamsById.get(p.teamId)?.captain.tierSlug"
                   :lol-rank="teamsById.get(p.teamId)?.captain.lolRank"
-                  :size="24"
+                  :size="22"
                 />
                 <span v-if="p.pickedPlayer" class="node-done-dot">✓</span>
               </div>
@@ -394,7 +422,7 @@ onMounted(async () => {
       </div>
     </header>
 
-    <!-- ЖЁЛТАЯ ЗОНА: ПОЛНОШИРИННАЯ АРЕНА -->
+    <!-- ЦЕНТРАЛЬНАЯ АРЕНА -->
     <main class="arena-shell">
       <div v-if="errorMsg" class="error-banner">{{ errorMsg }}</div>
       <div v-if="isLoading" class="loading-box">{{ t('draft.loading') }}</div>
@@ -503,9 +531,9 @@ onMounted(async () => {
         </div>
       </section>
 
-      <!-- ЭКРАН 2: АКТИВНЫЙ ДРАФТ (5 РАВНЫХ СЛОТОВ + ПУЛ) -->
+      <!-- ЭКРАН 2: АКТИВНЫЙ ДРАФТ (5 РАВНЫХ СЛОТОВ + ПУЛ БЕЗ СКРОЛЛА СТРАНИЦЫ) -->
       <div v-else-if="state && state.initialized" class="arena-workspace">
-        <div class="teams-column">
+        <div class="teams-column" :class="{ 'four-teams': state.teams.length <= 4 }">
           <DraftTeamCard
             v-for="team in state.teams"
             :key="team.id"
@@ -530,6 +558,118 @@ onMounted(async () => {
         />
       </div>
     </main>
+
+    <!-- НИЖНЯЯ ПОЛОСА АКТИВНОСТИ (FOOTER TICKER) -->
+    <footer class="studio-footer-ticker">
+      <div class="ticker-inner">
+        <div class="ticker-left">
+          <template v-if="state?.initialized">
+            <button
+              type="button"
+              class="ticker-log-trigger"
+              @click="showHistoryPopover = !showHistoryPopover"
+            >
+              <span class="ticker-pulse"></span>
+
+              <template v-if="latestCompletedPick && latestCompletedPick.pickedPlayer">
+                <span class="ticker-tag">
+                  R{{ latestCompletedPick.roundNumber }} #{{ latestCompletedPick.pickNumber }}
+                </span>
+                <strong class="ticker-team">
+                  {{ shortTeamLabel(latestCompletedPick.teamName) }}
+                </strong>
+                <span class="ticker-arrow">→</span>
+                <strong class="ticker-player">
+                  {{
+                    latestCompletedPick.pickedPlayer.riotId ||
+                    latestCompletedPick.pickedPlayer.username
+                  }}
+                </strong>
+                <span class="ticker-meta">
+                  ({{ latestCompletedPick.pickedPlayer.lolRank.split(' (')[0] }}
+                  <template v-if="isBudgetMode">
+                    • {{ latestCompletedPick.pickedPlayer.cost }} pts
+                  </template>
+                  )
+                </span>
+              </template>
+
+              <template v-else>
+                <span class="ticker-standby">{{ t('draft.ticker.seededReady') }}</span>
+              </template>
+
+              <span class="ticker-history-pill">
+                {{ t('draft.ticker.historyBtn', { count: completedPicks.length }) }}
+                {{ showHistoryPopover ? '▾' : '▴' }}
+              </span>
+            </button>
+          </template>
+
+          <template v-else>
+            <span class="ticker-standby">{{ t('draft.ticker.standby') }}</span>
+          </template>
+        </div>
+
+        <div v-if="state?.initialized" class="ticker-right">
+          <span class="tele-item">
+            {{ t('draft.ticker.poolSummary', { total: poolTelemetry.total }) }}
+          </span>
+          <span class="tele-sep">•</span>
+          <span class="tele-item tier-hi">Diamond+: {{ poolTelemetry.high }}</span>
+          <span class="tele-item tier-em">Emerald: {{ poolTelemetry.emerald }}</span>
+          <span class="tele-item tier-lo">Plat−: {{ poolTelemetry.low }}</span>
+
+          <template v-if="isBudgetMode && state.currentPick">
+            <span class="tele-sep">•</span>
+            <span class="tele-item afford">
+              {{
+                t('draft.ticker.affordableHint', {
+                  affordable: poolTelemetry.affordable,
+                  total: poolTelemetry.total,
+                })
+              }}
+            </span>
+          </template>
+        </div>
+      </div>
+
+      <!-- Всплывающий журнал пиков и бросков -->
+      <Transition name="popover-fade">
+        <div v-if="showHistoryPopover && state?.initialized" class="history-popover" @click.stop>
+          <div class="popover-head">
+            <span>{{ t('draft.ticker.historyTitle') }}</span>
+            <button type="button" class="close-pop" @click="showHistoryPopover = false">✕</button>
+          </div>
+
+          <div class="seeding-strip">
+            <span class="seed-lbl">{{ t('draft.ticker.seedingOrder') }}</span>
+            <span v-for="tm in state.teams" :key="tm.id" class="seed-badge">
+              #{{ tm.seedOrder }} {{ shortTeamLabel(tm.name) }}
+              <template v-if="tm.rollValue !== null">(🎲 {{ tm.rollValue }})</template>
+            </span>
+          </div>
+
+          <div class="history-list">
+            <div v-if="completedPicks.length === 0" class="history-empty">
+              {{ t('draft.ticker.noPicksYet') }}
+            </div>
+
+            <div v-for="p in [...completedPicks].reverse()" :key="p.id" class="history-row">
+              <template v-if="p.pickedPlayer">
+                <span class="h-num">#{{ p.pickNumber }} · R{{ p.roundNumber }}</span>
+                <span class="h-team">{{ shortTeamLabel(p.teamName) }}</span>
+                <span class="h-arrow">→</span>
+                <strong class="h-player">
+                  {{ p.pickedPlayer.riotId || p.pickedPlayer.username }}
+                </strong>
+                <span class="h-rank">{{ p.pickedPlayer.lolRank.split(' (')[0] }}</span>
+                <span v-if="isBudgetMode" class="h-cost">{{ p.pickedPlayer.cost }} pts</span>
+              </template>
+            </div>
+          </div>
+        </div>
+      </Transition>
+    </footer>
   </div>
 </template>
 
@@ -542,11 +682,20 @@ onMounted(async () => {
   --champagne: #d8c3a5;
 
   position: relative;
-  min-height: 100vh;
+  height: 100vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
   background-color: var(--bg-obsidian);
   color: var(--pearl);
   padding-top: 72px;
-  padding-bottom: 56px;
+  padding-bottom: 38px;
+}
+
+.draft-page.is-setup {
+  height: auto;
+  min-height: 100vh;
+  overflow-y: auto;
 }
 
 .ambient-backdrop {
@@ -560,23 +709,23 @@ onMounted(async () => {
   z-index: 0;
 }
 
-/* КРАСНАЯ ЗОНА: ЕДИНЫЙ ВЕРХНИЙ HUD */
+/* ВЕРХНИЙ HUD СТУДИИ */
 .studio-hud {
   position: relative;
   z-index: 10;
+  flex-shrink: 0;
   width: 100%;
-  background: rgba(10, 9, 16, 0.84);
+  background: rgba(10, 9, 16, 0.86);
   backdrop-filter: blur(12px);
   border-top: 1px solid rgba(255, 255, 255, 0.06);
   border-bottom: 1px solid rgba(255, 255, 255, 0.09);
-  margin-bottom: 18px;
 }
 
 .hud-inner {
   width: 95%;
   max-width: 1840px;
   margin: 0 auto;
-  padding: 12px 0;
+  padding: 8px 0;
 }
 
 .hud-main-row {
@@ -584,19 +733,19 @@ onMounted(async () => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
+  gap: 12px;
 }
 
 .hud-title-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 1px;
 }
 
 .back-link {
   color: var(--muted);
   text-decoration: none;
-  font-size: 11px;
+  font-size: 10.5px;
   letter-spacing: 0.04em;
 }
 
@@ -607,19 +756,19 @@ onMounted(async () => {
 .title-line {
   display: flex;
   align-items: baseline;
-  gap: 12px;
+  gap: 10px;
 }
 
 .title-line h1 {
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: clamp(24px, 2.4vw, 32px);
+  font-size: clamp(22px, 2.1vw, 28px);
   font-weight: 400;
   margin: 0;
-  line-height: 1.05;
+  line-height: 1;
 }
 
 .eyebrow-tag {
-  font-size: 9px;
+  font-size: 8.5px;
   font-weight: 700;
   letter-spacing: 0.22em;
   color: rgba(216, 195, 165, 0.72);
@@ -628,19 +777,19 @@ onMounted(async () => {
 .hud-live-center {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  padding: 6px 14px;
+  gap: 8px;
+  padding: 5px 13px;
   border-radius: 999px;
   background: rgba(225, 29, 72, 0.14);
   border: 1px solid rgba(225, 29, 72, 0.38);
-  font-size: 12px;
+  font-size: 11.5px;
 }
 
 .live-pill {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 10px;
+  gap: 5px;
+  font-size: 9.5px;
   font-weight: 800;
   letter-spacing: 0.12em;
   color: #fda4af;
@@ -664,7 +813,7 @@ onMounted(async () => {
 }
 
 .hud-round {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.1em;
   color: var(--champagne);
@@ -676,7 +825,7 @@ onMounted(async () => {
 
 .completed-pill {
   color: #6ee7b7;
-  font-size: 12px;
+  font-size: 11.5px;
   letter-spacing: 0.08em;
 }
 
@@ -684,13 +833,13 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .role-status {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  padding: 5px 10px;
+  padding: 4px 9px;
   border-radius: 5px;
   background: rgba(216, 195, 165, 0.1);
   border: 1px solid rgba(216, 195, 165, 0.28);
@@ -716,9 +865,9 @@ onMounted(async () => {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.13);
   color: var(--pearl);
-  padding: 6px 11px;
+  padding: 5px 10px;
   border-radius: 5px;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   cursor: pointer;
   transition:
@@ -747,20 +896,20 @@ onMounted(async () => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  margin-top: 10px;
-  padding-top: 10px;
+  gap: 12px;
+  margin-top: 7px;
+  padding-top: 7px;
   border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .snake-round-group {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
 }
 
 .snake-r-lbl {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
   letter-spacing: 0.12em;
   color: rgba(216, 195, 165, 0.65);
@@ -769,13 +918,13 @@ onMounted(async () => {
 .snake-nodes {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .snake-node {
   position: relative;
   border-radius: 50%;
-  padding: 2px;
+  padding: 1.5px;
   border: 1px solid transparent;
   opacity: 0.62;
   transition:
@@ -790,56 +939,71 @@ onMounted(async () => {
 
 .snake-node.active {
   opacity: 1;
-  transform: scale(1.18);
+  transform: scale(1.16);
   border-color: #fb7185;
-  box-shadow: 0 0 12px rgba(225, 29, 72, 0.6);
+  box-shadow: 0 0 10px rgba(225, 29, 72, 0.6);
 }
 
 .node-done-dot {
   position: absolute;
   right: -2px;
   bottom: -2px;
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   border-radius: 50%;
   background: #10b981;
   color: #052e16;
-  font-size: 8px;
+  font-size: 7.5px;
   font-weight: 900;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-/* ЖЁЛТАЯ ЗОНА: ПОЛНОШИРИННАЯ АРЕНА */
+/* ЦЕНТРАЛЬНАЯ АРЕНА (ЗАНИМАЕТ ТОЧНО ОСТАВШУЮСЯ ВЫСОТУ ЭКРАНА) */
 .arena-shell {
   position: relative;
   z-index: 1;
+  flex: 1;
+  min-height: 0;
   width: 95%;
   max-width: 1840px;
   margin: 0 auto;
-}
-
-.arena-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 390px;
-  gap: 24px;
-  align-items: start;
-}
-
-.teams-column {
+  padding: 6px 0;
   display: flex;
   flex-direction: column;
 }
 
+.arena-workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 390px;
+  gap: 22px;
+}
+
+.teams-column {
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  padding-right: 4px;
+}
+
+.teams-column.four-teams {
+  justify-content: space-between;
+}
+
 .error-banner {
+  flex-shrink: 0;
   background: rgba(239, 68, 68, 0.16);
   border: 1px solid rgba(239, 68, 68, 0.45);
   color: #fecaca;
-  padding: 10px 14px;
+  padding: 8px 12px;
   border-radius: 8px;
-  margin-bottom: 14px;
-  font-size: 13px;
+  margin-bottom: 8px;
+  font-size: 12.5px;
 }
 
 .loading-box {
@@ -848,9 +1012,270 @@ onMounted(async () => {
   color: var(--muted);
 }
 
+/* НИЖНЯЯ ПОЛОСА АКТИВНОСТИ */
+.studio-footer-ticker {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 38px;
+  z-index: 25;
+  background: rgba(10, 9, 16, 0.92);
+  backdrop-filter: blur(12px);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  align-items: center;
+}
+
+.ticker-inner {
+  width: 95%;
+  max-width: 1840px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-size: 11.5px;
+}
+
+.ticker-left {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.ticker-log-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: transparent;
+  border: 0;
+  color: var(--pearl);
+  padding: 4px 6px;
+  border-radius: 5px;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.ticker-log-trigger:hover {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.ticker-pulse {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--champagne);
+  box-shadow: 0 0 8px rgba(216, 195, 165, 0.7);
+  flex-shrink: 0;
+}
+
+.ticker-tag {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: var(--champagne);
+}
+
+.ticker-team {
+  color: #fff;
+}
+
+.ticker-arrow {
+  color: #fb7185;
+}
+
+.ticker-player {
+  color: #fda4af;
+}
+
+.ticker-meta {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ticker-standby {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--muted);
+}
+
+.ticker-history-pill {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--champagne);
+  margin-left: 4px;
+}
+
+.ticker-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.tele-sep {
+  opacity: 0.35;
+}
+
+.tele-item.tier-hi {
+  color: #93c5fd;
+}
+
+.tele-item.tier-em {
+  color: #6ee7b7;
+}
+
+.tele-item.afford {
+  color: #fde68a;
+  font-weight: 600;
+}
+
+/* Всплывающий журнал пиков */
+.history-popover {
+  position: fixed;
+  left: 2.5%;
+  bottom: 44px;
+  width: min(520px, 94vw);
+  max-height: 360px;
+  background: rgba(13, 11, 21, 0.97);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(216, 195, 165, 0.28);
+  border-radius: 10px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  z-index: 30;
+}
+
+.popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 14px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--champagne);
+}
+
+.close-pop {
+  background: transparent;
+  border: 0;
+  color: var(--muted);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.seeding-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.025);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 11px;
+}
+
+.seed-lbl {
+  color: var(--muted);
+  margin-right: 4px;
+}
+
+.seed-badge {
+  background: rgba(139, 92, 246, 0.16);
+  color: #ddd6fe;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 10.5px;
+}
+
+.history-list {
+  overflow-y: auto;
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.history-empty {
+  color: var(--muted);
+  font-size: 12px;
+  padding: 12px 0;
+  text-align: center;
+}
+
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.h-num {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--champagne);
+  min-width: 62px;
+}
+
+.h-team {
+  color: var(--muted);
+}
+
+.h-arrow {
+  color: #fb7185;
+}
+
+.h-player {
+  color: #f4f1f8;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.h-rank {
+  font-size: 11px;
+  color: #93c5fd;
+}
+
+.h-cost {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fda4af;
+}
+
+.popover-fade-enter-active,
+.popover-fade-leave-active {
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.popover-fade-enter-from,
+.popover-fade-leave-to {
+  opacity: 0;
+  transform: translateY(6px);
+}
+
 /* Setup Panel */
 .setup-panel {
   max-width: 920px;
+  width: 100%;
   margin: 24px auto;
   background: rgba(14, 12, 22, 0.85);
   border: 1px solid rgba(255, 255, 255, 0.09);
@@ -984,8 +1409,20 @@ onMounted(async () => {
 }
 
 @media (max-width: 1024px) {
+  .draft-page {
+    height: auto;
+    min-height: 100vh;
+    overflow-y: auto;
+  }
   .arena-workspace {
     grid-template-columns: 1fr;
+  }
+  .teams-column {
+    height: auto;
+    overflow: visible;
+  }
+  .ticker-right {
+    display: none;
   }
 }
 </style>

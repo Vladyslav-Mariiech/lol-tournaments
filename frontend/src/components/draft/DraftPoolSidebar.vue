@@ -167,16 +167,19 @@ function handleSelect(player: PoolPlayer) {
 <style scoped>
 .pool-panel {
   border-left: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 4px 0 12px 20px;
-  position: sticky;
-  top: 84px;
+  padding: 2px 0 4px 18px;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .pool-head {
+  flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  margin-bottom: 12px;
+  gap: 8px;
+  margin-bottom: 8px;
 }
 
 .title-row {
@@ -187,7 +190,7 @@ function handleSelect(player: PoolPlayer) {
 
 .pool-head h2 {
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 500;
   letter-spacing: 0.03em;
   margin: 0;
@@ -206,8 +209,8 @@ function handleSelect(player: PoolPlayer) {
   border: 0;
   border-bottom: 1px solid rgba(255, 255, 255, 0.16);
   color: #f4f1f8;
-  padding: 7px 2px;
-  font-size: 13px;
+  padding: 5px 2px;
+  font-size: 12.5px;
   outline: none;
   transition: border-color 0.2s ease;
 }
@@ -218,7 +221,7 @@ function handleSelect(player: PoolPlayer) {
 
 .tabs {
   display: flex;
-  gap: 6px;
+  gap: 5px;
 }
 
 .tab-btn {
@@ -226,9 +229,9 @@ function handleSelect(player: PoolPlayer) {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.09);
   color: #9892a6;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  padding: 5px 6px;
+  padding: 4px 5px;
   border-radius: 5px;
   cursor: pointer;
   transition: all 0.15s ease;
@@ -246,7 +249,8 @@ function handleSelect(player: PoolPlayer) {
 }
 
 .pool-list {
-  max-height: calc(100vh - 280px);
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -257,7 +261,7 @@ function handleSelect(player: PoolPlayer) {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 9px 8px;
+  padding: 7px 6px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.055);
   border-radius: 6px;
   transition:
@@ -294,7 +298,7 @@ function handleSelect(player: PoolPlayer) {
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 13px;
+  font-size: 12.5px;
   color: #f4f1f8;
 }
 
@@ -307,14 +311,14 @@ function handleSelect(player: PoolPlayer) {
 
 .tag {
   font-weight: 400;
-  font-size: 11px;
+  font-size: 10.5px;
   color: #8b849b;
 }
 
 .alt-pill {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 600;
-  padding: 1px 6px;
+  padding: 1px 5px;
   border-radius: 999px;
   background: rgba(216, 195, 165, 0.12);
   color: #d8c3a5;
@@ -328,19 +332,19 @@ function handleSelect(player: PoolPlayer) {
   justify-content: space-between;
   gap: 8px;
   margin-top: 2px;
-  font-size: 11px;
+  font-size: 10.5px;
   color: #9892a6;
 }
 
 .scout-links {
   display: inline-flex;
-  gap: 7px;
+  gap: 6px;
 }
 
 .scout-links a {
   color: rgba(216, 195, 165, 0.72);
   text-decoration: none;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
 }
@@ -353,24 +357,24 @@ function handleSelect(player: PoolPlayer) {
 .item-right {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
 .cost-badge {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
-  padding: 2px 7px;
+  padding: 2px 6px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.06);
   color: #d8c3a5;
 }
 
 .take-lbl {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 800;
   letter-spacing: 0.1em;
-  padding: 4px 8px;
+  padding: 3px 7px;
   border-radius: 4px;
   background: rgba(225, 29, 72, 0.24);
   border: 1px solid rgba(251, 113, 133, 0.55);
@@ -379,10 +383,10 @@ function handleSelect(player: PoolPlayer) {
 
 @media (max-width: 1024px) {
   .pool-panel {
+    height: auto;
     border-left: 0;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
     padding: 18px 0 0;
-    position: static;
   }
 }
 </style>
