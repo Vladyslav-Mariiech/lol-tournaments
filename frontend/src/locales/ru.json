@@ -7,6 +7,7 @@
     "createTournament": "+ Создать турнир",
     "moderateRegistrations": "Заявки: {name}",
     "adminSection": "АДМИНИСТРИРОВАНИЕ",
+    "adminPanel": "Админ-панель",
     "quickActions": "БЫСТРЫЕ ДЕЙСТВИЯ",
     "commandPalette": "Быстрый переход",
     "searchPlaceholder": "Перейти к разделу, турниру или действию...",
@@ -168,6 +169,117 @@
       "noPicksYet": "Пиков пока не было",
       "poolSummary": "В пуле: {total}",
       "affordableHint": "По бюджету: {affordable}/{total}"
+    }
+  },
+  "adminPanel": {
+    "eyebrow": "ПАНЕЛЬ УПРАВЛЕНИЯ",
+    "title": "Админ-панель",
+    "loading": "Загрузка данных...",
+    "kpi": {
+      "tournaments": "Турниры",
+      "active": "активных",
+      "users": "Игроки",
+      "totalWithBots": "всего с ботами",
+      "admins": "Администраторы",
+      "registrations": "Всего заявок"
+    },
+    "tabs": {
+      "tournaments": "Турниры",
+      "users": "Пользователи",
+      "audit": "Журнал действий"
+    },
+    "tournaments": {
+      "createBtn": "+ Создать турнир",
+      "createTitle": "Создание турнира",
+      "editTitle": "Редактирование турнира",
+      "empty": "Турниров пока нет",
+      "colName": "Название",
+      "colFormat": "Формат",
+      "colStatus": "Статус",
+      "colSlots": "Заявки",
+      "colStart": "Старт",
+      "colActions": "Действия",
+      "draftMode": "Режим драфта",
+      "teamBudget": "Бюджет команды",
+      "created": "Турнир создан",
+      "updated": "Турнир обновлён",
+      "deleted": "Турнир удалён",
+      "deleteConfirmTitle": "Удалить турнир?",
+      "deleteConfirmDesc": "Турнир «{name}», все его заявки и результаты драфта будут удалены безвозвратно."
+    },
+    "statuses": {
+      "registration": "Регистрация",
+      "closed": "Закрыта",
+      "drafting": "Драфт",
+      "completed": "Завершён",
+      "cancelled": "Отменён"
+    },
+    "users": {
+      "searchPlaceholder": "Поиск по Discord нику, ID или Riot ID...",
+      "hideBots": "Скрыть тестовых ботов",
+      "empty": "Пользователи не найдены",
+      "colUser": "Пользователь",
+      "colAccounts": "Riot-аккаунты",
+      "colRegs": "Заявок",
+      "colRole": "Роль",
+      "grantAdmin": "Выдать Admin",
+      "revokeAdmin": "Снять Admin",
+      "roleUpdated": "Роль пользователя обновлена",
+      "unlinkTitle": "Отвязать Riot-аккаунт",
+      "confirmUnlink": "Отвязать Riot-аккаунт {riotId} у пользователя {user}?",
+      "accountUnlinked": "Аккаунт отвязан"
+    },
+    "audit": {
+      "empty": "Записей в журнале пока нет",
+      "colTime": "Время",
+      "colActor": "Инициатор",
+      "colAction": "Действие",
+      "colDetails": "Детали",
+      "filters": {
+        "all": "Все",
+        "tournaments": "Турниры",
+        "roles": "Роли",
+        "accounts": "Аккаунты"
+      },
+      "actions": {
+        "TOURNAMENT_CREATE": "Создан турнир",
+        "TOURNAMENT_UPDATE": "Обновлён турнир",
+        "TOURNAMENT_DELETE": "Удалён турнир",
+        "USER_ROLE_CHANGE": "Смена роли",
+        "ADMIN_UNLINK_ACCOUNT": "Отвязка Riot ID (Admin)",
+        "LINK": "Привязан Riot ID",
+        "UNLINK": "Отвязан Riot ID",
+        "SET_PRIMARY": "Выбран основной",
+        "RANK_UPDATE": "Обновлён ранг"
+      },
+      "details": {
+        "tournamentCreate": "Турнир «{name}» • {format} • до {maxTeams} слотов",
+        "tournamentUpdate": "Турнир «{name}» (#{id}) • статус: {status}",
+        "tournamentDelete": "Турнир «{name}» (#{id})",
+        "roleGranted": "{user} → выданы права Admin",
+        "roleRevoked": "{user} → сняты права Admin",
+        "adminUnlink": "{riotId} отвязан у {user}"
+      }
+    },
+    "actions": {
+      "edit": "Изменить",
+      "roster": "Заявки",
+      "draft": "Драфт",
+      "delete": "Удалить",
+      "save": "Сохранить"
+    },
+    "errors": {
+      "loadFailed": "Не удалось загрузить данные",
+      "networkError": "Ошибка сети",
+      "nameRequired": "Введите название турнира",
+      "saveFailed": "Не удалось сохранить изменения",
+      "deleteFailed": "Не удалось удалить"
+    },
+    "datePicker": {
+      "today": "Сегодня",
+      "tomorrow": "Завтра",
+      "saturday": "Суббота 18:00",
+      "clear": "Очистить"
     }
   }
 }

@@ -7,6 +7,7 @@
     "createTournament": "+ Create Tournament",
     "moderateRegistrations": "Roster: {name}",
     "adminSection": "ADMINISTRATION",
+    "adminPanel": "Admin Panel",
     "quickActions": "QUICK ACTIONS",
     "commandPalette": "Quick Jump",
     "searchPlaceholder": "Jump to page, tournament, or action...",
@@ -168,6 +169,117 @@
       "noPicksYet": "No picks locked yet",
       "poolSummary": "In pool: {total}",
       "affordableHint": "Affordable: {affordable}/{total}"
+    }
+  },
+  "adminPanel": {
+    "eyebrow": "CONTROL CENTER",
+    "title": "Admin Panel",
+    "loading": "Loading data...",
+    "kpi": {
+      "tournaments": "Tournaments",
+      "active": "active",
+      "users": "Players",
+      "totalWithBots": "total incl. bots",
+      "admins": "Admins",
+      "registrations": "Total Registrations"
+    },
+    "tabs": {
+      "tournaments": "Tournaments",
+      "users": "Users",
+      "audit": "Audit Log"
+    },
+    "tournaments": {
+      "createBtn": "+ Create Tournament",
+      "createTitle": "Create Tournament",
+      "editTitle": "Edit Tournament",
+      "empty": "No tournaments yet",
+      "colName": "Name",
+      "colFormat": "Format",
+      "colStatus": "Status",
+      "colSlots": "Registrations",
+      "colStart": "Start",
+      "colActions": "Actions",
+      "draftMode": "Draft Mode",
+      "teamBudget": "Team Budget",
+      "created": "Tournament created",
+      "updated": "Tournament updated",
+      "deleted": "Tournament deleted",
+      "deleteConfirmTitle": "Delete tournament?",
+      "deleteConfirmDesc": "Tournament \"{name}\", all its registrations, and draft data will be permanently deleted."
+    },
+    "statuses": {
+      "registration": "Registration",
+      "closed": "Closed",
+      "drafting": "Drafting",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    },
+    "users": {
+      "searchPlaceholder": "Search by Discord name, ID, or Riot ID...",
+      "hideBots": "Hide test bots",
+      "empty": "No users found",
+      "colUser": "User",
+      "colAccounts": "Riot Accounts",
+      "colRegs": "Entries",
+      "colRole": "Role",
+      "grantAdmin": "Grant Admin",
+      "revokeAdmin": "Revoke Admin",
+      "roleUpdated": "User role updated",
+      "unlinkTitle": "Unlink Riot account",
+      "confirmUnlink": "Unlink Riot account {riotId} from {user}?",
+      "accountUnlinked": "Account unlinked"
+    },
+    "audit": {
+      "empty": "No audit log entries yet",
+      "colTime": "Time",
+      "colActor": "Actor",
+      "colAction": "Action",
+      "colDetails": "Details",
+      "filters": {
+        "all": "All",
+        "tournaments": "Tournaments",
+        "roles": "Roles",
+        "accounts": "Accounts"
+      },
+      "actions": {
+        "TOURNAMENT_CREATE": "Tournament Created",
+        "TOURNAMENT_UPDATE": "Tournament Updated",
+        "TOURNAMENT_DELETE": "Tournament Deleted",
+        "USER_ROLE_CHANGE": "Role Changed",
+        "ADMIN_UNLINK_ACCOUNT": "Riot ID Unlinked (Admin)",
+        "LINK": "Riot ID Linked",
+        "UNLINK": "Riot ID Unlinked",
+        "SET_PRIMARY": "Primary Account Set",
+        "RANK_UPDATE": "Rank Updated"
+      },
+      "details": {
+        "tournamentCreate": "Tournament \"{name}\" • {format} • max {maxTeams} slots",
+        "tournamentUpdate": "Tournament \"{name}\" (#{id}) • status: {status}",
+        "tournamentDelete": "Tournament \"{name}\" (#{id})",
+        "roleGranted": "{user} → granted Admin role",
+        "roleRevoked": "{user} → revoked Admin role",
+        "adminUnlink": "{riotId} unlinked from {user}"
+      }
+    },
+    "actions": {
+      "edit": "Edit",
+      "roster": "Roster",
+      "draft": "Draft",
+      "delete": "Delete",
+      "save": "Save"
+    },
+    "errors": {
+      "loadFailed": "Failed to load data",
+      "networkError": "Network error",
+      "nameRequired": "Tournament name is required",
+      "saveFailed": "Failed to save changes",
+      "deleteFailed": "Failed to delete"
+    },
+    "datePicker": {
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "saturday": "Saturday 18:00",
+      "clear": "Clear"
     }
   }
 }

@@ -3,6 +3,7 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import type { AppLocale } from '@/i18n'
 
 interface LolAccount {
@@ -76,6 +77,14 @@ const allCommands = computed<PaletteCommand[]>(() => {
   ]
 
   if (authStore.isAdmin) {
+    list.push({
+      id: 'admin-panel',
+      label: t('header.adminPanel'),
+      meta: '/admin',
+      accent: true,
+      action: () => router.push('/admin'),
+    })
+
     list.push({
       id: 'admin-create',
       label: t('header.createTournament'),
@@ -255,10 +264,15 @@ function handleGlobalKeydown(e: KeyboardEvent) {
   }
 }
 
+const { connect: connectTournamentsLive } = useTopicRealtime('/tournaments/events', () => {
+  void fetchHeaderTournaments()
+})
+
 onMounted(async () => {
   document.documentElement.lang = locale.value
   document.addEventListener('click', handleDocumentClick)
   document.addEventListener('keydown', handleGlobalKeydown)
+  connectTournamentsLive()
 
   if (!authStore.user && !authStore.isLoading) {
     await authStore.fetchUser()
@@ -311,6 +325,10 @@ onUnmounted(() => {
               <div class="dropdown-divider"></div>
               <div class="dropdown-section-label">{{ $t('header.adminSection') }}</div>
 
+              <router-link to="/admin" @click="closeAllMenus">
+                {{ $t('header.adminPanel') }}
+              </router-link>
+
               <button type="button" class="dropdown-action accent" @click="handleCreateClick">
                 {{ $t('header.createTournament') }}
               </button>
@@ -351,6 +369,9 @@ onUnmounted(() => {
 
           <template v-if="authStore.isAdmin">
             <div class="dropdown-divider"></div>
+            <router-link to="/admin" @click="closeAllMenus">
+              {{ $t('header.adminPanel') }}
+            </router-link>
             <button type="button" class="dropdown-action accent" @click="handleCreateClick">
               {{ $t('header.createTournament') }}
             </button>
@@ -424,6 +445,15 @@ onUnmounted(() => {
             <span>{{ $t('header.linkedAccounts') }}</span>
             <strong>{{ userAccounts.length }}</strong>
           </div>
+
+          <router-link
+            v-if="authStore.isAdmin"
+            to="/admin"
+            class="dropdown-action"
+            @click="closeAllMenus"
+          >
+            {{ $t('header.adminPanel') }}
+          </router-link>
 
           <button type="button" class="dropdown-action" @click="toggleDevAdmin">
             {{ authStore.isAdmin ? $t('header.revokeAdmin') : $t('header.grantAdmin') }}
