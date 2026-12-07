@@ -49,6 +49,32 @@ const formattedDate = computed(() => {
   }).format(parsed)
 })
 
+const teamsSummary = computed(() => {
+  const count = props.tournament.maxTeams
+  if (locale.value === 'en') {
+    if (props.tournament.format === '1v1') {
+      return `${count} ${count === 1 ? 'slot' : 'slots'}`
+    }
+    return `${count} ${count === 1 ? 'team' : 'teams'}`
+  }
+
+  const mod10 = count % 10
+  const mod100 = count % 100
+  if (props.tournament.format === '1v1') {
+    if (mod10 === 1 && mod100 !== 11) return `${count} слот`
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} слота`
+    return `${count} слотов`
+  }
+
+  if (mod10 === 1 && mod100 !== 11) return `${count} команда`
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count} команды`
+  return `${count} команд`
+})
+
+const poolSummary = computed(() =>
+  t('tournaments.inPoolCount', { count: props.tournament.registeredTeams ?? 0 }),
+)
+
 function openHub() {
   void router.push(`/tournaments/${props.tournament.id}`)
 }
@@ -96,7 +122,9 @@ function openHub() {
       <div class="meta-inline">
         <span>{{ formattedDate }}</span>
         <span class="sep">·</span>
-        <span>{{ tournament.registeredTeams ?? 0 }} / {{ tournament.maxTeams }}</span>
+        <span>{{ teamsSummary }}</span>
+        <span class="sep">·</span>
+        <span>{{ poolSummary }}</span>
       </div>
 
       <div class="action-slot" @click.stop>
@@ -304,7 +332,7 @@ function openHub() {
 .meta-inline {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   font-size: 13px;
   color: #8b849b;
 }

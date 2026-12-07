@@ -47,6 +47,8 @@ class TournamentController extends AbstractController
                 'registeredTeams' => $registeredCount,
                 'isRegistered' => $myRegsCount > 0,
                 'myRegistrationsCount' => $myRegsCount,
+                'ratingAdjustmentDate' => $t->getRatingAdjustmentDate()?->format('Y-m-d H:i'),
+                'draftDate' => $t->getDraftDate()?->format('Y-m-d H:i'),
                 'startDate' => $t->getStartDate()?->format('Y-m-d H:i'),
                 'bannerUrl' => $t->getBannerUrl(),
             ];
@@ -142,6 +144,8 @@ class TournamentController extends AbstractController
             'status' => $tournament->getStatus(),
             'maxTeams' => $tournament->getMaxTeams(),
             'registeredTeams' => $totalRegistered,
+            'ratingAdjustmentDate' => $tournament->getRatingAdjustmentDate()?->format('Y-m-d H:i'),
+            'draftDate' => $tournament->getDraftDate()?->format('Y-m-d H:i'),
             'startDate' => $tournament->getStartDate()?->format('Y-m-d H:i'),
             'bannerUrl' => $tournament->getBannerUrl(),
             'draftMode' => $tournament->getDraftMode(),
@@ -241,6 +245,14 @@ class TournamentController extends AbstractController
         $tournament->setName($payload['name']);
         $tournament->setFormat($payload['format'] ?? '5v5');
         $tournament->setMaxTeams((int) ($payload['maxTeams'] ?? 16));
+
+        if (!empty($payload['ratingAdjustmentDate'])) {
+            $tournament->setRatingAdjustmentDate(new \DateTime($payload['ratingAdjustmentDate']));
+        }
+
+        if (!empty($payload['draftDate'])) {
+            $tournament->setDraftDate(new \DateTime($payload['draftDate']));
+        }
 
         if (!empty($payload['startDate'])) {
             $tournament->setStartDate(new \DateTime($payload['startDate']));

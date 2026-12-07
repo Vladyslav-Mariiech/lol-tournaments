@@ -27,6 +27,12 @@ class Tournament
     private ?int $maxTeams = 16;
 
     #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
+    private ?\DateTimeInterface $ratingAdjustmentDate = null;
+
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
+    private ?\DateTimeInterface $draftDate = null;
+
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
     private ?\DateTimeInterface $startDate = null;
 
     #[ORM\Column(length: 512, nullable: true)]
@@ -95,6 +101,28 @@ class Tournament
     public function setMaxTeams(int $maxTeams): static
     {
         $this->maxTeams = $maxTeams;
+        return $this;
+    }
+
+    public function getRatingAdjustmentDate(): ?\DateTimeInterface
+    {
+        return $this->ratingAdjustmentDate;
+    }
+
+    public function setRatingAdjustmentDate(?\DateTimeInterface $ratingAdjustmentDate): static
+    {
+        $this->ratingAdjustmentDate = $ratingAdjustmentDate;
+        return $this;
+    }
+
+    public function getDraftDate(): ?\DateTimeInterface
+    {
+        return $this->draftDate;
+    }
+
+    public function setDraftDate(?\DateTimeInterface $draftDate): static
+    {
+        $this->draftDate = $draftDate;
         return $this;
     }
 

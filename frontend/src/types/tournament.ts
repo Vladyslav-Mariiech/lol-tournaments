@@ -7,6 +7,8 @@ export interface Tournament {
   registeredTeams?: number
   isRegistered?: boolean
   myRegistrationsCount?: number
+  ratingAdjustmentDate?: string | null
+  draftDate?: string | null
   startDate: string | null
   bannerUrl?: string | null
 }

@@ -64,7 +64,8 @@
       "active": "Матчи идут",
       "completed": "Завершён",
       "cancelled": "Отменён"
-    }
+    },
+    "inPoolCount": "{count} в пуле"
   },
   "modal": {
     "organizerEyebrow": "ПАНЕЛЬ ОРГАНИЗАТОРА",
@@ -74,8 +75,8 @@
     "format": "Формат",
     "format5v5": "5v5 Summoner's Rift (Solo Draft)",
     "format1v1": "1v1 ARAM",
-    "maxTeams": "Максимум участников",
-    "startTime": "Дата и время начала",
+    "maxTeams": "Количество команд",
+    "startTime": "Старт матчей турнира",
     "cancel": "Отмена",
     "create": "Создать",
     "applyEyebrow": "ЗАЯВКА НА УЧАСТИЕ",
@@ -98,7 +99,21 @@
     "bannerPickFile": "Выбрать изображение (PNG, JPG, WebP до 8 МБ)",
     "bannerUrlPlaceholder": "https://example.com/poster.webp",
     "bannerClear": "Убрать",
-    "bannerUploadFailed": "Не удалось загрузить изображение"
+    "bannerUploadFailed": "Не удалось загрузить изображение",
+    "customCount": "Своё",
+    "dateOther": "Календарь",
+    "dateToday": "Сегодня",
+    "dateTomorrow": "Завтра",
+    "dateSaturday": "Суббота",
+    "dateClear": "Сбросить",
+    "dateNotSelected": "Выбрать дату и время",
+    "maxParticipants1v1": "Количество участников",
+    "teamsHint5v5": "{teams} команд · {players} игроков в основе (регистрация в общий пул без лимита)",
+    "teamsHint1v1": "{players} участников в сетке (остальные — в резерв на замену)",
+    "scheduleSection": "Расписание этапов",
+    "autoScheduleBtn": "Авто от старта",
+    "ratingAdjustmentDate": "Корректировка оценки",
+    "draftDate": "Проведение драфта"
   },
   "draft": {
     "loading": "Загрузка студии драфта...",

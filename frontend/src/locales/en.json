@@ -65,7 +65,8 @@
       "active": "In Progress",
       "completed": "Completed",
       "cancelled": "Cancelled"
-    }
+    },
+    "inPoolCount": "{count} in pool"
   },
   "modal": {
     "organizerEyebrow": "ORGANIZER PANEL",
@@ -75,8 +76,8 @@
     "format": "Format",
     "format5v5": "5v5 Summoner's Rift (Solo Draft)",
     "format1v1": "1v1 ARAM",
-    "maxTeams": "Max Participants",
-    "startTime": "Start Date & Time",
+    "maxTeams": "Number of Teams",
+    "startTime": "Tournament Start",
     "cancel": "Cancel",
     "create": "Create",
     "applyEyebrow": "TOURNAMENT ENTRY",
@@ -99,7 +100,21 @@
     "bannerPickFile": "Choose image (PNG, JPG, WebP up to 8 MB)",
     "bannerUrlPlaceholder": "https://example.com/poster.webp",
     "bannerClear": "Remove",
-    "bannerUploadFailed": "Failed to upload image"
+    "bannerUploadFailed": "Failed to upload image",
+    "customCount": "Custom",
+    "dateOther": "Calendar",
+    "dateToday": "Today",
+    "dateTomorrow": "Tomorrow",
+    "dateSaturday": "Saturday",
+    "dateClear": "Clear",
+    "dateNotSelected": "Select date & time",
+    "maxParticipants1v1": "Number of Participants",
+    "teamsHint5v5": "{teams} teams · {players} main roster slots (unlimited player pool registration)",
+    "teamsHint1v1": "{players} bracket slots (extra sign-ups stay as substitutes)",
+    "scheduleSection": "Tournament Schedule",
+    "autoScheduleBtn": "Auto from start",
+    "ratingAdjustmentDate": "Rating Adjustment",
+    "draftDate": "Draft Session"
   },
   "draft": {
     "loading": "Loading draft studio...",

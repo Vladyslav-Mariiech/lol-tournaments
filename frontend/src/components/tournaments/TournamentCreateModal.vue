@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import TournamentDateTimePicker from './TournamentDateTimePicker.vue'
 
 const props = defineProps<{
   show: boolean
@@ -13,7 +14,10 @@ const emit = defineEmits<{
 
 const { t } = useI18n({ useScope: 'global' })
 
+const TEAM_PRESETS = [4, 8, 12, 16] as const
+
 const isSubmitting = ref(false)
+const isCustomCount = ref(false)
 const bannerMode = ref<'file' | 'url'>('file')
 const selectedFile = ref<File | null>(null)
 const objectPreviewUrl = ref<string | null>(null)
@@ -21,7 +25,9 @@ const objectPreviewUrl = ref<string | null>(null)
 const form = ref({
   name: '',
   format: '5v5',
-  maxTeams: 16,
+  maxTeams: 8,
+  ratingAdjustmentDate: '',
+  draftDate: '',
   startDate: '',
   bannerUrl: '',
 })
@@ -30,6 +36,36 @@ const previewUrl = computed(() => {
   if (bannerMode.value === 'file') return objectPreviewUrl.value
   return form.value.bannerUrl.trim() || null
 })
+
+const teamsHint = computed(() => {
+  const count = Math.max(2, Number(form.value.maxTeams) || 8)
+  if (form.value.format === '1v1') {
+    return t('modal.teamsHint1v1', { players: count })
+  }
+  return t('modal.teamsHint5v5', { teams: count, players: count * 5 })
+})
+
+function selectPresetCount(count: number) {
+  isCustomCount.value = false
+  form.value.maxTeams = count
+}
+
+function enableCustomCount() {
+  isCustomCount.value = true
+}
+
+function autoFillStagesFromStart() {
+  if (!form.value.startDate) return
+  const [datePart] = form.value.startDate.replace(' ', 'T').split('T')
+  const [y, m, d] = (datePart || '').split('-').map(Number)
+  if (!y || !m || !d) return
+
+  const prevDay = new Date(y, m - 1, d - 1)
+  const prevYmd = `${prevDay.getFullYear()}-${String(prevDay.getMonth() + 1).padStart(2, '0')}-${String(prevDay.getDate()).padStart(2, '0')}`
+
+  form.value.ratingAdjustmentDate = `${prevYmd}T17:00`
+  form.value.draftDate = `${prevYmd}T19:00`
+}
 
 function revokeObjectPreview() {
   if (objectPreviewUrl.value) {
@@ -56,8 +92,17 @@ function clearBanner() {
 
 function resetState() {
   clearBanner()
+  isCustomCount.value = false
   bannerMode.value = 'file'
-  form.value = { name: '', format: '5v5', maxTeams: 16, startDate: '', bannerUrl: '' }
+  form.value = {
+    name: '',
+    format: '5v5',
+    maxTeams: 8,
+    ratingAdjustmentDate: '',
+    draftDate: '',
+    startDate: '',
+    bannerUrl: '',
+  }
 }
 
 async function compressImageToWebp(file: File): Promise<Blob> {
@@ -132,7 +177,9 @@ async function submit() {
       body: JSON.stringify({
         name: form.value.name,
         format: form.value.format,
-        maxTeams: form.value.maxTeams,
+        maxTeams: Math.max(2, Math.min(100, Number(form.value.maxTeams) || 8)),
+        ratingAdjustmentDate: form.value.ratingAdjustmentDate,
+        draftDate: form.value.draftDate,
         startDate: form.value.startDate,
         bannerUrl: resolvedBannerUrl,
       }),
@@ -179,30 +226,87 @@ onBeforeUnmount(revokeObjectPreview)
           />
         </div>
 
-        <div class="form-row">
-          <div class="form-group">
-            <label>{{ t('modal.format') }}</label>
-            <select v-model="form.format" class="form-select">
-              <option value="5v5">{{ t('modal.format5v5') }}</option>
-              <option value="1v1">{{ t('modal.format1v1') }}</option>
-            </select>
-          </div>
+        <div class="form-group">
+          <label>{{ t('modal.format') }}</label>
+          <select v-model="form.format" class="form-select">
+            <option value="5v5">{{ t('modal.format5v5') }}</option>
+            <option value="1v1">{{ t('modal.format1v1') }}</option>
+          </select>
+        </div>
 
-          <div class="form-group">
-            <label>{{ t('modal.maxTeams') }}</label>
+        <div class="form-group">
+          <label>
+            {{ form.format === '1v1' ? t('modal.maxParticipants1v1') : t('modal.maxTeams') }}
+          </label>
+          <div class="count-row">
+            <div class="count-presets">
+              <button
+                v-for="count in TEAM_PRESETS"
+                :key="count"
+                type="button"
+                class="count-btn"
+                :class="{ active: !isCustomCount && form.maxTeams === count }"
+                @click="selectPresetCount(count)"
+              >
+                {{ count }}
+              </button>
+              <button
+                type="button"
+                class="count-btn"
+                :class="{ active: isCustomCount }"
+                @click="enableCustomCount"
+              >
+                {{ t('modal.customCount') }}
+              </button>
+            </div>
+
             <input
+              v-if="isCustomCount"
               v-model.number="form.maxTeams"
               type="number"
               min="2"
               max="100"
-              class="form-input"
+              class="form-input count-custom-input"
             />
           </div>
+          <span class="field-hint">{{ teamsHint }}</span>
         </div>
 
-        <div class="form-group">
-          <label>{{ t('modal.startTime') }}</label>
-          <input v-model="form.startDate" type="datetime-local" class="form-input" />
+        <div class="schedule-box">
+          <div class="schedule-head">
+            <span class="schedule-title">{{ t('modal.scheduleSection') }}</span>
+            <button
+              v-if="form.startDate"
+              type="button"
+              class="auto-stage-btn"
+              @click="autoFillStagesFromStart"
+            >
+              {{ t('modal.autoScheduleBtn') }}
+            </button>
+          </div>
+
+          <div class="schedule-grid">
+            <TournamentDateTimePicker
+              v-model="form.ratingAdjustmentDate"
+              :label="t('modal.ratingAdjustmentDate')"
+              default-time="17:00"
+              align="left"
+            />
+
+            <TournamentDateTimePicker
+              v-model="form.draftDate"
+              :label="t('modal.draftDate')"
+              default-time="19:00"
+              align="right"
+            />
+          </div>
+
+          <TournamentDateTimePicker
+            v-model="form.startDate"
+            :label="t('modal.startTime')"
+            default-time="18:00"
+            align="left"
+          />
         </div>
 
         <div class="form-group">
@@ -289,8 +393,10 @@ onBeforeUnmount(revokeObjectPreview)
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   width: 100%;
-  max-width: 500px;
-  padding: 28px;
+  max-width: 550px;
+  max-height: 92vh;
+  overflow-y: auto;
+  padding: 26px 28px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
 }
 
@@ -298,7 +404,7 @@ onBeforeUnmount(revokeObjectPreview)
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 22px;
+  margin-bottom: 18px;
 }
 
 .eyebrow {
@@ -327,13 +433,7 @@ onBeforeUnmount(revokeObjectPreview)
 .modal-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
-}
-
-.form-row {
-  display: grid;
-  grid-template-columns: 1.4fr 1fr;
-  gap: 12px;
+  gap: 15px;
 }
 
 .form-group {
@@ -352,10 +452,12 @@ onBeforeUnmount(revokeObjectPreview)
   background: #07060b;
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 6px;
-  padding: 11px 12px;
+  padding: 10px 12px;
   color: #f4f1f8;
   font-size: 14px;
   outline: none;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .form-input:focus,
@@ -363,8 +465,106 @@ onBeforeUnmount(revokeObjectPreview)
   border-color: #e11d48;
 }
 
+.count-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.count-presets {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  flex: 1;
+  min-width: 220px;
+}
+
+.count-btn {
+  background: #07060b;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  padding: 9px 6px;
+  color: #9892a6;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.count-btn:hover {
+  color: #f4f1f8;
+  border-color: rgba(216, 195, 165, 0.4);
+}
+
+.count-btn.active {
+  background: rgba(216, 195, 165, 0.15);
+  border-color: rgba(216, 195, 165, 0.55);
+  color: #f5e6cf;
+}
+
+.count-custom-input {
+  width: 78px;
+  text-align: center;
+  padding: 8px 6px;
+  -moz-appearance: textfield;
+}
+
+.count-custom-input::-webkit-inner-spin-button,
+.count-custom-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.field-hint {
+  font-size: 11.5px;
+  color: #7d778c;
+}
+
+.schedule-box {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.schedule-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.schedule-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #d8c3a5;
+}
+
+.auto-stage-btn {
+  background: rgba(216, 195, 165, 0.1);
+  border: 1px solid rgba(216, 195, 165, 0.32);
+  color: #f5e6cf;
+  font-size: 11px;
+  padding: 3px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.schedule-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
 .banner-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -398,18 +598,14 @@ onBeforeUnmount(revokeObjectPreview)
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 14px 12px;
+  padding: 12px;
   background: #07060b;
   border: 1px dashed rgba(216, 195, 165, 0.35);
   border-radius: 6px;
   color: #d8c3a5;
   font-size: 12.5px;
+  text-align: center;
   cursor: pointer;
-  transition: border-color 0.15s ease;
-}
-
-.file-drop:hover {
-  border-color: #d8c3a5;
 }
 
 .hidden-file-input {
@@ -419,7 +615,7 @@ onBeforeUnmount(revokeObjectPreview)
 .banner-preview {
   position: relative;
   overflow: hidden;
-  height: 76px;
+  height: 72px;
   border-radius: 8px;
   background: rgba(255, 255, 255, 0.03);
   display: flex;
@@ -436,8 +632,8 @@ onBeforeUnmount(revokeObjectPreview)
   background-position: right 22%;
   opacity: 0.32;
   filter: saturate(0.75);
-  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 65%);
-  mask-image: linear-gradient(90deg, transparent 0%, #000 65%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 18%, #000 65%);
+  mask-image: linear-gradient(90deg, transparent 18%, #000 65%);
   pointer-events: none;
 }
 
@@ -465,7 +661,7 @@ onBeforeUnmount(revokeObjectPreview)
   display: flex;
   justify-content: flex-end;
   gap: 12px;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 
 .ghost-btn {
@@ -491,5 +687,28 @@ onBeforeUnmount(revokeObjectPreview)
   letter-spacing: 0.16em;
   text-transform: uppercase;
   cursor: pointer;
+}
+
+@media (max-width: 540px) {
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .glass-modal {
+    padding: 20px 16px;
+    max-height: 94vh;
+  }
+
+  .schedule-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .count-presets {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .count-custom-input {
+    width: 100%;
+  }
 }
 </style>
