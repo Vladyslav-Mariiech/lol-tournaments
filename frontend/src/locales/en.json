@@ -56,8 +56,16 @@
     "watchDraftLive": "🔴 WATCH DRAFT LIVE",
     "viewRosters": "TEAM ROSTERS →",
     "inPoolOpenHub": "✓ IN POOL • OPEN HUB",
-    "openTournament": "Open Tournament →",
-    "adminRoster": "PARTICIPANTS LIST (ADMIN) →"
+    "manageRoster": "⚙ Roster",
+    "statuses": {
+      "registration": "Registration",
+      "closed": "Closed",
+      "draft": "Draft Live",
+      "drafting": "Draft Live",
+      "active": "In Progress",
+      "completed": "Completed",
+      "cancelled": "Cancelled"
+    }
   },
   "modal": {
     "organizerEyebrow": "ORGANIZER PANEL",

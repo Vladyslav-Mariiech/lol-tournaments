@@ -30,7 +30,6 @@
     "guestTitle": "ИГРАЙ НА ПРЕДЕЛЕ",
     "authSubtitle": "Закрытые 5v5 и 1v1 кубки сообщества. Заявляй основу и смурфов в один клик и врывайся в сетку.",
     "guestSubtitle": "Любительские турниры League of Legends с балансировкой по рангам Riot ID и капитанским драфтом.",
-    "openTournaments": "ОТКРЫТЫЕ ТУРНИРЫ ({count})",
     "nearestStart": "БЛИЖАЙШИЙ СТАРТ:",
     "slots": "{registered} / {max} слотов",
     "goToApply": "ПЕРЕЙТИ К ЗАЯВКЕ →",
@@ -56,8 +55,16 @@
     "watchDraftLive": "🔴 СМОТРЕТЬ ДРАФТ LIVE",
     "viewRosters": "СОСТАВЫ КОМАНД →",
     "inPoolOpenHub": "✓ ВЫ В ПУЛЕ • ОТКРЫТЬ ХАБ",
-    "openTournament": "Открыть турнир →",
-    "adminRoster": "СПИСОК УЧАСТНИКОВ (ADMIN) →"
+    "manageRoster": "⚙ Заявки",
+    "statuses": {
+      "registration": "Регистрация",
+      "closed": "Набор закрыт",
+      "draft": "Идёт драфт",
+      "drafting": "Идёт драфт",
+      "active": "Матчи идут",
+      "completed": "Завершён",
+      "cancelled": "Отменён"
+    }
   },
   "modal": {
     "organizerEyebrow": "ПАНЕЛЬ ОРГАНИЗАТОРА",
