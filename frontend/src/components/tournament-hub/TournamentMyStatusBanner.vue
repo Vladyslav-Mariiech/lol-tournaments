@@ -24,10 +24,10 @@ function handleWithdraw(reg: MyRegistration) {
 </script>
 
 <template>
-  <section class="personal-banner" :class="props.hub.status">
+  <div class="status-card" :class="props.hub.status">
     <!-- Гость -->
     <template v-if="!props.isAuthenticated">
-      <div>
+      <div class="action-copy">
         <strong>{{ t('tournamentHub.banner.guestTitle') }}</strong>
         <p>{{ t('tournamentHub.banner.guestDesc') }}</p>
       </div>
@@ -38,7 +38,7 @@ function handleWithdraw(reg: MyRegistration) {
 
     <!-- Активный драфт -->
     <template v-else-if="props.hub.status === 'draft' || props.hub.status === 'drafting'">
-      <div>
+      <div class="action-copy">
         <div class="live-indicator">
           <span class="live-dot"></span>
           <span>{{ t('tournamentHub.banner.draftLiveBadge') }}</span>
@@ -78,7 +78,7 @@ function handleWithdraw(reg: MyRegistration) {
 
     <!-- Драфт завершён / турнир идёт -->
     <template v-else-if="props.hub.status === 'active' || props.hub.status === 'completed'">
-      <div>
+      <div class="action-copy">
         <strong v-if="props.hub.myTeam">
           {{
             props.hub.myTeam.role === 'captain'
@@ -143,7 +143,7 @@ function handleWithdraw(reg: MyRegistration) {
       </div>
 
       <div v-else class="join-prompt">
-        <div>
+        <div class="action-copy">
           <strong>{{ t('tournamentHub.banner.openRegTitle') }}</strong>
           <p>{{ t('tournamentHub.banner.openRegDesc') }}</p>
         </div>
@@ -152,33 +152,37 @@ function handleWithdraw(reg: MyRegistration) {
         </button>
       </div>
     </template>
-  </section>
+  </div>
 </template>
 
 <style scoped>
-.personal-banner {
-  background: rgba(14, 12, 22, 0.88);
-  border: 1px solid rgba(216, 195, 165, 0.3);
+.status-card {
+  background: rgba(14, 12, 22, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
-  padding: 20px 24px;
-  margin-bottom: 24px;
+  padding: 20px;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 16px;
 }
 
-.personal-banner.draft,
-.personal-banner.drafting {
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.16), rgba(147, 51, 234, 0.14));
-  border-color: rgba(225, 29, 72, 0.55);
+.status-card.draft,
+.status-card.drafting {
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.16) 0%, rgba(147, 51, 234, 0.12) 100%);
+  border-color: rgba(225, 29, 72, 0.42);
 }
 
-.personal-banner p {
-  margin: 6px 0 0;
+.action-copy strong {
+  font-size: 14.5px;
+  color: #f4f1f8;
+}
+
+.action-copy p {
+  margin: 5px 0 0;
   font-size: 13px;
-  color: rgba(244, 241, 248, 0.82);
+  line-height: 1.45;
+  color: #9892a6;
 }
 
 .live-indicator {
@@ -192,8 +196,8 @@ function handleWithdraw(reg: MyRegistration) {
 }
 
 .live-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: #e11d48;
   box-shadow: 0 0 10px #e11d48;
@@ -225,14 +229,14 @@ function handleWithdraw(reg: MyRegistration) {
   text-transform: uppercase;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(52, 211, 153, 0.16);
+  background: rgba(52, 211, 153, 0.14);
   color: #34d399;
-  border: 1px solid rgba(52, 211, 153, 0.4);
+  border: 1px solid rgba(52, 211, 153, 0.35);
 }
 
 .my-regs-list {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 10px;
 }
 
@@ -241,11 +245,11 @@ function handleWithdraw(reg: MyRegistration) {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  background: rgba(7, 6, 11, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  gap: 12px;
+  background: rgba(7, 6, 11, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.09);
   padding: 10px 14px;
-  border-radius: 10px;
+  border-radius: 9px;
 }
 
 .reg-identity {
@@ -267,15 +271,16 @@ function handleWithdraw(reg: MyRegistration) {
 
 .reg-controls {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 
 .cap-switch-btn {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: #9892a6;
-  padding: 6px 11px;
+  padding: 5px 11px;
   border-radius: 6px;
   font-size: 12px;
   cursor: pointer;
@@ -283,31 +288,30 @@ function handleWithdraw(reg: MyRegistration) {
 }
 
 .cap-switch-btn.active {
-  background: rgba(245, 158, 11, 0.16);
-  border-color: rgba(245, 158, 11, 0.45);
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.42);
   color: #fbbf24;
 }
 
 .withdraw-btn {
   background: transparent;
-  border: 1px solid rgba(239, 68, 68, 0.35);
+  border: 1px solid rgba(239, 68, 68, 0.3);
   color: #fca5a5;
-  padding: 6px 11px;
+  padding: 5px 11px;
   border-radius: 6px;
   font-size: 12px;
   cursor: pointer;
 }
 
 .withdraw-btn:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.14);
+  background: rgba(239, 68, 68, 0.12);
 }
 
 .join-prompt {
   width: 100%;
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 14px;
 }
 
@@ -317,8 +321,8 @@ function handleWithdraw(reg: MyRegistration) {
   align-items: center;
   justify-content: center;
   text-decoration: none;
-  padding: 11px 20px;
-  border-radius: 6px;
+  padding: 11px 18px;
+  border-radius: 7px;
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -330,7 +334,7 @@ function handleWithdraw(reg: MyRegistration) {
   background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
   color: #fff;
   border: 0;
-  box-shadow: 0 6px 20px rgba(225, 29, 72, 0.32);
+  box-shadow: 0 6px 20px rgba(225, 29, 72, 0.3);
 }
 
 .outline-btn {

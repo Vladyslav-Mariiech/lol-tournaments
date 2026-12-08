@@ -70,20 +70,21 @@ function shortRank(rank: string | null | undefined): string {
 <style scoped>
 .teams-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
   gap: 16px;
+  padding: 22px 24px;
 }
 
 .team-box {
-  background: rgba(14, 12, 22, 0.88);
+  background: rgba(7, 6, 11, 0.65);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 12px;
   padding: 18px;
 }
 
 .team-box.my-team-box {
-  border-color: #fbbf24;
-  box-shadow: 0 0 24px rgba(245, 158, 11, 0.18);
+  border-color: rgba(251, 191, 36, 0.65);
+  box-shadow: 0 0 24px rgba(245, 158, 11, 0.14);
 }
 
 .team-box-head {

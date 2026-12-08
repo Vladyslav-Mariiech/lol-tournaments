@@ -1,22 +1,21 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LobbyParticipant } from '@/types/tournament'
 
 const props = defineProps<{
   participants: LobbyParticipant[]
   currentUserId?: number | null
+  searchQuery: string
+  onlyCaptains: boolean
 }>()
 
 const { t } = useI18n({ useScope: 'global' })
 
-const searchFilter = ref('')
-const onlyCaptains = ref(false)
-
 const filteredParticipants = computed(() => {
-  const q = searchFilter.value.trim().toLowerCase()
+  const q = props.searchQuery.trim().toLowerCase()
   return props.participants.filter((p) => {
-    if (onlyCaptains.value && !p.isCaptainWilling) return false
+    if (props.onlyCaptains && !p.isCaptainWilling) return false
     if (!q) return true
     return (
       p.user.username.toLowerCase().includes(q) || (p.lolRank ?? '').toLowerCase().includes(q)
@@ -26,42 +25,24 @@ const filteredParticipants = computed(() => {
 </script>
 
 <template>
-  <div class="lobby-section">
-    <div class="lobby-toolbar">
-      <input
-        v-model="searchFilter"
-        type="text"
-        class="search-box"
-        :placeholder="t('tournamentHub.lobby.searchPlaceholder')"
-      />
-
-      <button
-        type="button"
-        class="filter-toggle"
-        :class="{ active: onlyCaptains }"
-        @click="onlyCaptains = !onlyCaptains"
-      >
-        ★ {{ t('tournamentHub.lobby.onlyCaptains') }}
-      </button>
+  <div class="lobby-wrap">
+    <div v-if="props.participants.length === 0" class="empty-lobby">
+      {{ t('tournamentHub.lobby.empty') }}
     </div>
 
-    <div class="lobby-table-wrap">
-      <div v-if="props.participants.length === 0" class="empty-lobby">
-        {{ t('tournamentHub.lobby.empty') }}
-      </div>
+    <div v-else-if="filteredParticipants.length === 0" class="empty-lobby">
+      {{ t('tournamentHub.lobby.emptyFiltered') }}
+    </div>
 
-      <div v-else-if="filteredParticipants.length === 0" class="empty-lobby">
-        {{ t('tournamentHub.lobby.emptyFiltered') }}
-      </div>
-
-      <table v-else class="lobby-table">
+    <div v-else class="table-scroll">
+      <table class="lobby-table">
         <thead>
           <tr>
-            <th>{{ t('tournamentHub.lobby.colIndex') }}</th>
+            <th class="idx-col">{{ t('tournamentHub.lobby.colIndex') }}</th>
             <th>{{ t('tournamentHub.lobby.colPlayer') }}</th>
             <th>{{ t('tournamentHub.lobby.colRank') }}</th>
             <th>{{ t('tournamentHub.lobby.colRole') }}</th>
-            <th>{{ t('tournamentHub.lobby.colStats') }}</th>
+            <th class="stats-col">{{ t('tournamentHub.lobby.colStats') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -125,49 +106,7 @@ const filteredParticipants = computed(() => {
 </template>
 
 <style scoped>
-.lobby-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  margin-bottom: 12px;
-}
-
-.search-box {
-  background: rgba(10, 9, 18, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  color: #f4f1f8;
-  padding: 9px 14px;
-  border-radius: 8px;
-  font-size: 13px;
-  min-width: 260px;
-  flex: 1;
-  max-width: 380px;
-}
-
-.filter-toggle {
-  background: rgba(14, 12, 22, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #9892a6;
-  padding: 8px 14px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.filter-toggle.active {
-  background: rgba(245, 158, 11, 0.15);
-  border-color: rgba(245, 158, 11, 0.45);
-  color: #fbbf24;
-}
-
-.lobby-table-wrap {
-  background: rgba(14, 12, 22, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
+.table-scroll {
   overflow-x: auto;
 }
 
@@ -179,26 +118,39 @@ const filteredParticipants = computed(() => {
 
 .lobby-table th,
 .lobby-table td {
-  padding: 13px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 13px 22px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   font-size: 13px;
 }
 
 .lobby-table th {
   font-size: 10px;
+  font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: #9892a6;
-  background: rgba(7, 6, 11, 0.6);
+  color: #8b849b;
+  background: rgba(7, 6, 11, 0.45);
+}
+
+.lobby-table tbody tr {
+  transition: background-color 0.15s ease;
+}
+
+.lobby-table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.lobby-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .lobby-table tr.is-me {
-  background: rgba(216, 195, 165, 0.08);
+  background: rgba(216, 195, 165, 0.07);
 }
 
 .idx-col {
-  color: #9892a6;
-  width: 44px;
+  color: #8b849b;
+  width: 52px;
 }
 
 .me-badge {
@@ -207,7 +159,7 @@ const filteredParticipants = computed(() => {
   font-weight: 800;
   padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(216, 195, 165, 0.2);
+  background: rgba(216, 195, 165, 0.18);
   color: #d8c3a5;
 }
 
@@ -223,11 +175,16 @@ const filteredParticipants = computed(() => {
 }
 
 .muted-text {
-  color: #9892a6;
+  color: #8b849b;
+}
+
+.stats-col {
+  text-align: right;
 }
 
 .links-col {
   display: flex;
+  justify-content: flex-end;
   gap: 6px;
 }
 
@@ -237,24 +194,38 @@ const filteredParticipants = computed(() => {
   text-decoration: none;
   font-size: 10px;
   font-weight: 700;
-  color: #fff;
+  letter-spacing: 0.06em;
+  color: #9892a6;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease,
+    background-color 0.15s ease;
 }
 
-.ext-link.opgg {
-  background: rgba(83, 131, 232, 0.78);
+.ext-link.opgg:hover {
+  color: #93c5fd;
+  border-color: rgba(96, 165, 250, 0.45);
+  background: rgba(59, 130, 246, 0.14);
 }
 
-.ext-link.log {
-  background: rgba(225, 29, 72, 0.78);
+.ext-link.log:hover {
+  color: #fda4af;
+  border-color: rgba(225, 29, 72, 0.45);
+  background: rgba(225, 29, 72, 0.14);
 }
 
-.ext-link.dpm {
-  background: rgba(147, 51, 234, 0.78);
+.ext-link.dpm:hover {
+  color: #d8b4fe;
+  border-color: rgba(168, 85, 247, 0.45);
+  background: rgba(168, 85, 247, 0.14);
 }
 
 .empty-lobby {
-  padding: 40px 20px;
+  padding: 48px 24px;
   text-align: center;
   color: #9892a6;
+  font-size: 13.5px;
 }
 </style>

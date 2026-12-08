@@ -9,6 +9,7 @@ import AppHeader from '@/components/AppHeader.vue'
 import TournamentRegisterModal from '@/components/tournaments/TournamentRegisterModal.vue'
 import TournamentHubHero from '@/components/tournament-hub/TournamentHubHero.vue'
 import TournamentMyStatusBanner from '@/components/tournament-hub/TournamentMyStatusBanner.vue'
+import TournamentStageTimeline from '@/components/tournament-hub/TournamentStageTimeline.vue'
 import TournamentLobbyTab from '@/components/tournament-hub/TournamentLobbyTab.vue'
 import TournamentTeamsTab from '@/components/tournament-hub/TournamentTeamsTab.vue'
 import type {
@@ -33,6 +34,8 @@ const draftTeams = ref<DraftTeamSummary[]>([])
 const userAccounts = ref<LolAccount[]>([])
 
 const activeTab = ref<HubTabKey>('lobby')
+const searchQuery = ref('')
+const onlyCaptains = ref(false)
 const hasAutoSelectedTeamsTab = ref(false)
 const isLoading = ref(true)
 const isMutating = ref(false)
@@ -127,25 +130,20 @@ async function loadAll(silent = false) {
   }
 }
 
-const { isConnected: isGlobalLive, connect: connectGlobalEvents } = useTopicRealtime(
-  '/tournaments/events',
-  () => loadAll(true),
+const { connect: connectGlobalEvents } = useTopicRealtime('/tournaments/events', () =>
+  loadAll(true),
 )
 
-const { isConnected: isHubLive, connect: connectHubEvents } = useTopicRealtime(
+const { connect: connectHubEvents } = useTopicRealtime(
   `/tournaments/${tournamentId}`,
   () => loadAll(true),
   0,
 )
 
-const { isConnected: isDraftLive, connect: connectDraftEvents } = useTopicRealtime(
+const { connect: connectDraftEvents } = useTopicRealtime(
   `/tournaments/${tournamentId}/draft`,
   () => loadAll(true),
   0,
-)
-
-const isLiveConnected = computed(
-  () => isGlobalLive.value || isHubLive.value || isDraftLive.value,
 )
 
 async function handleOpenRegister() {
@@ -211,75 +209,117 @@ onMounted(async () => {
   <div class="hub-page">
     <AppHeader />
 
-    <main class="hub-container">
-      <div class="top-nav-row">
-        <router-link to="/tournaments" class="back-link">
-          {{ t('tournamentHub.backToAll') }}
-        </router-link>
+    <div v-if="isLoading" class="hub-fallback-wrap">
+      <div class="state-card">{{ t('tournamentHub.loading') }}</div>
+    </div>
 
-        <div v-if="authStore.isAdmin" class="admin-links">
-          <router-link to="/admin" class="admin-chip">
-            {{ t('tournamentHub.adminPanel') }}
-          </router-link>
-          <router-link :to="`/admin/tournaments/${tournamentId}/registrations`" class="admin-chip">
-            {{ t('tournamentHub.moderateRoster') }}
-          </router-link>
-          <router-link :to="`/tournaments/${tournamentId}/draft`" class="admin-chip accent">
-            {{ t('tournamentHub.manageDraft') }}
-          </router-link>
-        </div>
-      </div>
+    <div v-else-if="errorMsg" class="hub-fallback-wrap">
+      <div class="state-card error">{{ errorMsg }}</div>
+    </div>
 
-      <div v-if="isLoading" class="state-card">{{ t('tournamentHub.loading') }}</div>
-      <div v-else-if="errorMsg" class="state-card error">{{ errorMsg }}</div>
+    <template v-else-if="hub">
+      <TournamentHubHero :hub="hub" :captains-count="captainsCount">
+        <template #nav>
+          <div class="top-nav-row">
+            <router-link to="/tournaments" class="back-link">
+              {{ t('tournamentHub.backToAll') }}
+            </router-link>
 
-      <template v-else-if="hub">
-        <TournamentHubHero
-          :hub="hub"
-          :captains-count="captainsCount"
-          :is-live-connected="isLiveConnected"
-        />
+            <div v-if="authStore.isAdmin" class="admin-links">
+              <router-link to="/admin" class="admin-chip">
+                {{ t('tournamentHub.adminPanel') }}
+              </router-link>
+              <router-link
+                :to="`/admin/tournaments/${tournamentId}/registrations`"
+                class="admin-chip"
+              >
+                {{ t('tournamentHub.moderateRoster') }}
+              </router-link>
+              <router-link :to="`/tournaments/${tournamentId}/draft`" class="admin-chip accent">
+                {{ t('tournamentHub.manageDraft') }}
+              </router-link>
+            </div>
+          </div>
+        </template>
+      </TournamentHubHero>
 
-        <TournamentMyStatusBanner
-          :hub="hub"
-          :is-authenticated="authStore.isAuthenticated"
-          :is-mutating="isMutating"
-          @login="authStore.login"
-          @open-register="handleOpenRegister"
-          @toggle-captain="toggleMyCaptain"
-          @withdraw="withdrawRegistration"
-        />
+      <main class="hub-workspace">
+        <section class="hub-board">
+          <div class="board-header">
+            <div v-if="availableTabs.length > 1" class="board-tabs">
+              <button
+                v-for="tab in availableTabs"
+                :key="tab.key"
+                type="button"
+                class="board-tab"
+                :class="{ active: activeTab === tab.key }"
+                @click="activeTab = tab.key"
+              >
+                <span>{{ tab.label }}</span>
+                <span class="tab-count">{{ tab.count }}</span>
+              </button>
+            </div>
 
-        <div class="tabs-bar">
-          <button
-            v-for="tab in availableTabs"
-            :key="tab.key"
-            type="button"
-            class="tab-btn"
-            :class="{ active: activeTab === tab.key }"
-            @click="activeTab = tab.key"
-          >
-            <span>{{ tab.label }}</span>
-            <span class="tab-count">{{ tab.count }}</span>
-          </button>
-        </div>
+            <div v-else class="board-title">
+              <h2>{{ t('tournamentHub.tabs.lobby') }}</h2>
+              <span class="tab-count">{{ participants.length }}</span>
+            </div>
 
-        <TournamentLobbyTab
-          v-if="activeTab === 'lobby'"
-          :participants="participants"
-          :current-user-id="authStore.user?.id"
-        />
+            <div v-if="activeTab === 'lobby'" class="board-controls">
+              <input
+                v-model="searchQuery"
+                type="text"
+                class="search-box"
+                :placeholder="t('tournamentHub.lobby.searchPlaceholder')"
+              />
 
-        <TournamentTeamsTab
-          v-else-if="activeTab === 'teams'"
-          :teams="draftTeams"
-          :draft-mode="hub.draftMode"
-          :team-budget="hub.teamBudget"
-          :my-team-id="hub.myTeam?.teamId"
-          :current-user-id="authStore.user?.id"
-        />
-      </template>
-    </main>
+              <button
+                type="button"
+                class="filter-toggle"
+                :class="{ active: onlyCaptains }"
+                @click="onlyCaptains = !onlyCaptains"
+              >
+                ★ {{ t('tournamentHub.lobby.onlyCaptains') }}
+              </button>
+            </div>
+          </div>
+
+          <TournamentLobbyTab
+            v-if="activeTab === 'lobby'"
+            :participants="participants"
+            :current-user-id="authStore.user?.id"
+            :search-query="searchQuery"
+            :only-captains="onlyCaptains"
+          />
+
+          <TournamentTeamsTab
+            v-else-if="activeTab === 'teams'"
+            :teams="draftTeams"
+            :draft-mode="hub.draftMode"
+            :team-budget="hub.teamBudget"
+            :my-team-id="hub.myTeam?.teamId"
+            :current-user-id="authStore.user?.id"
+          />
+        </section>
+
+        <aside class="hub-sidebar">
+          <TournamentMyStatusBanner
+            :hub="hub"
+            :is-authenticated="authStore.isAuthenticated"
+            :is-mutating="isMutating"
+            @login="authStore.login"
+            @open-register="handleOpenRegister"
+            @toggle-captain="toggleMyCaptain"
+            @withdraw="withdrawRegistration"
+          />
+
+          <div class="sidebar-card">
+            <div class="sidebar-card-title">{{ t('tournamentHub.timeline.title') }}</div>
+            <TournamentStageTimeline :hub="hub" orientation="vertical" />
+          </div>
+        </aside>
+      </main>
+    </template>
 
     <TournamentRegisterModal
       :tournament="registerTarget"
@@ -293,16 +333,14 @@ onMounted(async () => {
 <style scoped>
 .hub-page {
   min-height: 100vh;
-  background:
-    radial-gradient(ellipse 75% 45% at 50% 0%, rgba(225, 29, 72, 0.1) 0%, transparent 65%),
-    #07060b;
+  background: #07060b;
   color: #f4f1f8;
-  padding: 108px 5% 80px;
+  padding-bottom: 80px;
 }
 
-.hub-container {
-  max-width: 1220px;
-  margin: 0 auto;
+.hub-fallback-wrap {
+  width: 100%;
+  padding: 120px 5% 0;
 }
 
 .top-nav-row {
@@ -311,7 +349,6 @@ onMounted(async () => {
   justify-content: space-between;
   align-items: center;
   gap: 12px;
-  margin-bottom: 18px;
 }
 
 .back-link {
@@ -336,56 +373,177 @@ onMounted(async () => {
   font-weight: 600;
   text-decoration: none;
   color: #f4f1f8;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  padding: 7px 12px;
+  background: rgba(7, 6, 11, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 6px 12px;
   border-radius: 6px;
+  transition: border-color 0.15s ease;
+}
+
+.admin-chip:hover {
+  border-color: rgba(255, 255, 255, 0.24);
 }
 
 .admin-chip.accent {
-  border-color: rgba(225, 29, 72, 0.45);
+  border-color: rgba(225, 29, 72, 0.42);
   color: #fda4af;
 }
 
-.tabs-bar {
+.hub-workspace {
+  width: 100%;
+  padding: 24px 5% 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 22px;
+  align-items: start;
+}
+
+.hub-sidebar {
+  position: sticky;
+  top: 96px;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.sidebar-card {
+  background: rgba(14, 12, 22, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 14px;
+  padding: 20px;
+}
+
+.sidebar-card-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #d8c3a5;
   margin-bottom: 14px;
 }
 
-.tab-btn {
+.hub-board {
+  background: rgba(14, 12, 22, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.board-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 24px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.board-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.board-title h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: #f4f1f8;
+}
+
+.board-tabs {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.board-tab {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(14, 12, 22, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
   color: #9892a6;
-  padding: 9px 16px;
-  border-radius: 8px;
-  font-size: 13px;
+  padding: 6px 2px;
+  font-size: 14px;
   font-weight: 600;
   cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
 }
 
-.tab-btn.active {
-  background: rgba(225, 29, 72, 0.18);
-  border-color: rgba(225, 29, 72, 0.45);
-  color: #fff;
+.board-tab:hover {
+  color: #f4f1f8;
+}
+
+.board-tab.active {
+  color: #f4f1f8;
+  border-bottom-color: #e11d48;
 }
 
 .tab-count {
   font-size: 11px;
-  padding: 1px 7px;
+  font-weight: 700;
+  padding: 1px 8px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.07);
   color: #d8c3a5;
 }
 
+.board-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.search-box {
+  background: rgba(7, 6, 11, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #f4f1f8;
+  padding: 7px 12px;
+  border-radius: 7px;
+  font-size: 13px;
+  min-width: 230px;
+  outline: none;
+  transition: border-color 0.15s ease;
+}
+
+.search-box:focus {
+  border-color: rgba(216, 195, 165, 0.45);
+}
+
+.filter-toggle {
+  background: rgba(7, 6, 11, 0.7);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #9892a6;
+  padding: 7px 12px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.filter-toggle:hover {
+  color: #f4f1f8;
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.filter-toggle.active {
+  background: rgba(245, 158, 11, 0.14);
+  border-color: rgba(245, 158, 11, 0.42);
+  color: #fbbf24;
+}
+
 .state-card {
-  background: rgba(14, 12, 22, 0.88);
+  background: rgba(14, 12, 22, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 40px 20px;
   text-align: center;
   color: #9892a6;
@@ -394,5 +552,27 @@ onMounted(async () => {
 .state-card.error {
   border-color: rgba(225, 29, 72, 0.4);
   color: #fda4af;
+}
+
+@media (max-width: 1120px) {
+  .hub-workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .hub-sidebar {
+    position: static;
+    order: -1;
+  }
+}
+
+@media (max-width: 860px) {
+  .board-header {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .search-box {
+    min-width: 180px;
+  }
 }
 </style>
