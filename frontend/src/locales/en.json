@@ -421,7 +421,18 @@
       "colStats": "Stats",
       "meBadge": "YOU",
       "captainCandidate": "★ Captain Candidate",
-      "regularPlayer": "Player"
+      "regularPlayer": "Player",
+      "sortByRank": "Sort by rank",
+      "colRolesPool": "Roles & Pool",
+      "gamesShort": "games",
+      "masteryPoints": "{points} mastery pts",
+      "roles": {
+        "TOP": "Top",
+        "JUNGLE": "Jungle",
+        "MIDDLE": "Mid",
+        "BOTTOM": "Bot",
+        "UTILITY": "Support"
+      }
     },
     "teams": {
       "seed": "SEED #{seed}",

@@ -106,6 +106,7 @@ class TournamentController extends AbstractController
                         'leagueOfGraphs' => $reg->getLeagueofgraphsUrl(),
                         'dpm' => $reg->getDpmUrl(),
                     ],
+                    'stats' => self::resolveRegistrationStats($reg, $user, $primaryAcc),
                     'registeredAt' => $reg->getRegisteredAt()?->format(\DateTimeInterface::ATOM),
                 ];
             }
@@ -506,6 +507,7 @@ class TournamentController extends AbstractController
                     'leagueOfGraphs' => $reg->getLeagueofgraphsUrl(),
                     'dpm' => $reg->getDpmUrl(),
                 ],
+                'stats' => self::resolveRegistrationStats($reg, $user, $primaryAcc),
                 'registeredAt' => $reg->getRegisteredAt()?->format(\DateTimeInterface::ATOM),
             ];
         }, $registrations);
@@ -536,5 +538,34 @@ class TournamentController extends AbstractController
         } catch (\Throwable) {
             throw new BadRequestHttpException(sprintf('Invalid date format for field "%s"', $field));
         }
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private static function resolveRegistrationStats(
+        \App\Entity\TournamentRegistration $reg,
+        ?\App\Entity\User $user,
+        ?\App\Entity\UserRiotLeagueAccount $primaryAcc,
+    ): ?array {
+        $targetAcc = $primaryAcc;
+        $regRiotId = $reg->getRiotId();
+
+        if ($regRiotId !== null && $user !== null) {
+            foreach ($user->getRiotLeagueAccounts() as $acc) {
+                if (!$acc->isUnlinked() && strcasecmp($acc->getRiotId(), $regRiotId) === 0) {
+                    $targetAcc = $acc;
+                    break;
+                }
+            }
+        }
+
+        $rawStats = $targetAcc?->getStatsJson();
+        if (is_string($rawStats)) {
+            $decoded = json_decode($rawStats, true);
+            return is_array($decoded) ? $decoded : null;
+        }
+
+        return is_array($rawStats) ? $rawStats : null;
     }
 }

@@ -420,7 +420,18 @@
       "colStats": "Профили",
       "meBadge": "ВЫ",
       "captainCandidate": "★ Кандидат в капитаны",
-      "regularPlayer": "Игрок"
+      "regularPlayer": "Игрок",
+      "sortByRank": "Сортировать по рангу",
+      "colRolesPool": "Роли и пул",
+      "gamesShort": "игр",
+      "masteryPoints": "{points} очков мастерства",
+      "roles": {
+        "TOP": "Топ",
+        "JUNGLE": "Лес",
+        "MIDDLE": "Мид",
+        "BOTTOM": "Стрелок",
+        "UTILITY": "Саппорт"
+      }
     },
     "teams": {
       "seed": "ПОСЕВ #{seed}",

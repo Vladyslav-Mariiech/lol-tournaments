@@ -64,7 +64,37 @@ export interface TournamentHub extends Tournament {
   myTeam: MyTeamSummary | null
 }
 
+export interface PlayerChampionMastery {
+  championId: number
+  masteryLevel: number
+  masteryPoints: number
+}
+
+export interface PlayerQueueStats {
+  tier: string
+  division: string
+  lp: number
+  wins: number
+  losses: number
+  games: number
+  winrate: number
+  hotStreak: boolean
+}
+
+export interface PlayerRiotStats {
+  profileIconId?: number
+  summonerLevel?: number
+  solo?: PlayerQueueStats | null
+  flex?: PlayerQueueStats | null
+  hotStreak?: boolean
+  mainRoles?: string[]
+  topChampions?: PlayerChampionMastery[]
+  recentKda?: number | null
+  sampleGames?: number
+}
+
 export interface LobbyParticipant {
+  stats?: PlayerRiotStats | null
   id: number
   user: {
     id: number
