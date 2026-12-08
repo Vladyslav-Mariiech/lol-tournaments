@@ -343,6 +343,15 @@
     "ACCOUNT_LINK_FAILED": "Account #{index}: {reason}",
     "TOURNAMENT_LOAD_FAILED": "Failed to load tournament details",
     "REGISTRATIONS_LOAD_FAILED": "Failed to load participant list",
-    "ACTION_FAILED": "Failed to perform action"
+    "ACTION_FAILED": "Failed to perform action",
+    "INVALID_TOURNAMENT_FORMAT": "Invalid tournament format",
+    "INVALID_TOURNAMENT_STATUS": "Invalid tournament status",
+    "INVALID_MAX_TEAMS": "Team count must be between 2 and 256",
+    "INVALID_DRAFT_MODE": "Invalid draft mode",
+    "TOURNAMENT_UPDATE_FAILED": "Failed to update tournament",
+    "TOURNAMENT_DELETE_FAILED": "Failed to delete tournament",
+    "USER_NOT_FOUND": "User not found",
+    "SELF_ADMIN_REVOKE_FORBIDDEN": "Cannot revoke admin privileges from yourself",
+    "RIOT_ACCOUNT_NOT_FOUND": "Riot account not found"
   }
 }

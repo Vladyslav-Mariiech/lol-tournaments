@@ -342,6 +342,15 @@
     "ACCOUNT_LINK_FAILED": "Аккаунт #{index}: {reason}",
     "TOURNAMENT_LOAD_FAILED": "Не удалось загрузить данные турнира",
     "REGISTRATIONS_LOAD_FAILED": "Не удалось загрузить список участников",
-    "ACTION_FAILED": "Не удалось выполнить действие"
+    "ACTION_FAILED": "Не удалось выполнить действие",
+    "INVALID_TOURNAMENT_FORMAT": "Недопустимый формат турнира",
+    "INVALID_TOURNAMENT_STATUS": "Недопустимый статус турнира",
+    "INVALID_MAX_TEAMS": "Количество команд должно быть от 2 до 256",
+    "INVALID_DRAFT_MODE": "Недопустимый режим драфта",
+    "TOURNAMENT_UPDATE_FAILED": "Не удалось обновить турнир",
+    "TOURNAMENT_DELETE_FAILED": "Не удалось удалить турнир",
+    "USER_NOT_FOUND": "Пользователь не найден",
+    "SELF_ADMIN_REVOKE_FORBIDDEN": "Нельзя снять права администратора с самого себя",
+    "RIOT_ACCOUNT_NOT_FOUND": "Riot-аккаунт не найден"
   }
 }

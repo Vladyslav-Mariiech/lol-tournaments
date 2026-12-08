@@ -9,11 +9,13 @@ use App\Entity\Tournament;
 use App\Entity\TournamentRegistration;
 use App\Entity\User;
 use App\Entity\UserRiotLeagueAccount;
+use App\Exception\ApiException;
 use App\Repository\AccountAuditLogRepository;
 use App\Repository\TournamentRegistrationRepository;
 use App\Repository\TournamentRepository;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -80,22 +82,11 @@ class AdminController extends AbstractController
         $tournaments = $tournamentRepository->findBy([], ['createdAt' => 'DESC']);
         $draftTeamRepo = $em->getRepository(DraftTeam::class);
 
-        $data = array_map(static function (Tournament $t) use ($registrationRepository, $draftTeamRepo): array {
-            return [
-                'id' => $t->getId(),
-                'name' => $t->getName(),
-                'format' => $t->getFormat(),
-                'status' => $t->getStatus(),
-                'maxTeams' => $t->getMaxTeams(),
-                'registeredTeams' => $registrationRepository->count(['tournament' => $t]),
-                'draftTeamsCount' => $draftTeamRepo->count(['tournament' => $t]),
-                'startDate' => $t->getStartDate()?->format('Y-m-d\TH:i'),
-                'startDateDisplay' => $t->getStartDate()?->format('Y-m-d H:i'),
-                'draftMode' => $t->getDraftMode(),
-                'teamBudget' => $t->getTeamBudget(),
-                'createdAt' => $t->getCreatedAt()?->format(\DateTimeInterface::ATOM),
-            ];
-        }, $tournaments);
+        $data = array_map(fn (Tournament $t): array => $this->serializeTournament(
+            $t,
+            $registrationRepository->count(['tournament' => $t]),
+            $draftTeamRepo->count(['tournament' => $t]),
+        ), $tournaments);
 
         return $this->json($data);
     }
@@ -105,47 +96,62 @@ class AdminController extends AbstractController
         Request $request,
         EntityManagerInterface $em,
         HubInterface $hub,
+        LoggerInterface $logger,
         #[CurrentUser] ?User $currentUser,
     ): JsonResponse {
-        $payload = json_decode($request->getContent(), true) ?? [];
+        $payload = json_decode($request->getContent(), true);
+        if (!is_array($payload)) {
+            return $this->json([
+                'code' => 'INVALID_JSON_PAYLOAD',
+                'error' => 'Invalid JSON request body',
+            ], Response::HTTP_BAD_REQUEST);
+        }
 
         $name = trim((string) ($payload['name'] ?? ''));
         if ($name === '') {
-            return $this->json(['error' => 'Название турнира обязательно'], Response::HTTP_BAD_REQUEST);
+            return $this->json([
+                'code' => 'TOURNAMENT_NAME_REQUIRED',
+                'error' => 'Tournament name is required',
+            ], Response::HTTP_BAD_REQUEST);
         }
 
-        $tournament = new Tournament();
-        $tournament->setName($name);
+        try {
+            $tournament = new Tournament();
+            $tournament->setName($name);
+            $this->applyTournamentFields($tournament, $payload);
 
-        $applyError = $this->applyTournamentFields($tournament, $payload);
-        if ($applyError !== null) {
-            return $this->json(['error' => $applyError], Response::HTTP_BAD_REQUEST);
+            $em->persist($tournament);
+            $this->logAdminAction($em, $currentUser, 'TOURNAMENT_CREATE', [
+                'tournamentId' => $tournament->getId(),
+                'name' => $tournament->getName(),
+                'format' => $tournament->getFormat(),
+                'maxTeams' => $tournament->getMaxTeams(),
+            ]);
+            $em->flush();
+
+            $this->publishEvent($hub, ['/admin/events', '/tournaments/events'], [
+                'type' => 'tournament_created',
+                'tournamentId' => $tournament->getId(),
+            ]);
+
+            return $this->json($this->serializeTournament($tournament), Response::HTTP_CREATED);
+        } catch (ApiException $e) {
+            return $this->json([
+                'code' => $e->getErrorCode(),
+                'error' => $e->getMessage(),
+            ], $e->getStatusCode());
+        } catch (\Throwable $e) {
+            $logger->error('Admin failed to create tournament', [
+                'adminUserId' => $currentUser?->getId(),
+                'name' => $name,
+                'exception' => $e,
+            ]);
+
+            return $this->json([
+                'code' => 'TOURNAMENT_CREATE_FAILED',
+                'error' => 'Failed to create tournament',
+            ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
-
-        $em->persist($tournament);
-        $this->logAdminAction($em, $currentUser, 'TOURNAMENT_CREATE', [
-            'tournamentId' => $tournament->getId(),
-            'name' => $tournament->getName(),
-            'format' => $tournament->getFormat(),
-            'maxTeams' => $tournament->getMaxTeams(),
-        ]);
-        $em->flush();
-
-        $this->publishEvent($hub, ['/admin/events', '/tournaments/events'], [
-            'type' => 'tournament_created',
-            'tournamentId' => $tournament->getId(),
-        ]);
-
-        return $this->json([
-            'id' => $tournament->getId(),
-            'name' => $tournament->getName(),
-            'format' => $tournament->getFormat(),
-            'status' => $tournament->getStatus(),
-            'maxTeams' => $tournament->getMaxTeams(),
-            'startDate' => $tournament->getStartDate()?->format('Y-m-d\TH:i'),
-            'draftMode' => $tournament->getDraftMode(),
-            'teamBudget' => $tournament->getTeamBudget(),
-        ], Response::HTTP_CREATED);
     }
 
     #[Route('/tournaments/{id}', name: 'api_admin_tournaments_update', methods: ['PATCH'], requirements: ['id' => '\d+'])]
@@ -155,50 +161,69 @@ class AdminController extends AbstractController
         TournamentRepository $tournamentRepository,
         EntityManagerInterface $em,
         HubInterface $hub,
+        LoggerInterface $logger,
         #[CurrentUser] ?User $currentUser,
     ): JsonResponse {
         $tournament = $tournamentRepository->find($id);
         if (!$tournament) {
-            return $this->json(['error' => 'Турнир не найден'], Response::HTTP_NOT_FOUND);
+            return $this->json([
+                'code' => 'TOURNAMENT_NOT_FOUND',
+                'error' => 'Tournament not found',
+            ], Response::HTTP_NOT_FOUND);
         }
 
-        $payload = json_decode($request->getContent(), true) ?? [];
+        $payload = json_decode($request->getContent(), true);
+        if (!is_array($payload)) {
+            return $this->json([
+                'code' => 'INVALID_JSON_PAYLOAD',
+                'error' => 'Invalid JSON request body',
+            ], Response::HTTP_BAD_REQUEST);
+        }
 
-        if (array_key_exists('name', $payload)) {
-            $name = trim((string) $payload['name']);
-            if ($name === '') {
-                return $this->json(['error' => 'Название турнира не может быть пустым'], Response::HTTP_BAD_REQUEST);
+        try {
+            if (array_key_exists('name', $payload)) {
+                $name = trim((string) $payload['name']);
+                if ($name === '') {
+                    return $this->json([
+                        'code' => 'TOURNAMENT_NAME_REQUIRED',
+                        'error' => 'Tournament name cannot be empty',
+                    ], Response::HTTP_BAD_REQUEST);
+                }
+                $tournament->setName($name);
             }
-            $tournament->setName($name);
+
+            $this->applyTournamentFields($tournament, $payload);
+
+            $this->logAdminAction($em, $currentUser, 'TOURNAMENT_UPDATE', [
+                'tournamentId' => $tournament->getId(),
+                'name' => $tournament->getName(),
+                'status' => $tournament->getStatus(),
+            ]);
+            $em->flush();
+
+            $this->publishEvent($hub, ['/admin/events', '/tournaments/events'], [
+                'type' => 'tournament_updated',
+                'tournamentId' => $tournament->getId(),
+            ]);
+
+            return $this->json($this->serializeTournament($tournament));
+        } catch (ApiException $e) {
+            return $this->json([
+                'code' => $e->getErrorCode(),
+                'error' => $e->getMessage(),
+            ], $e->getStatusCode());
+        } catch (\Throwable $e) {
+            $logger->error('Admin failed to update tournament', [
+                'adminUserId' => $currentUser?->getId(),
+                'tournamentId' => $id,
+                'exception' => $e,
+            ]);
+
+            return $this->json([
+                'code' => 'TOURNAMENT_UPDATE_FAILED',
+                'error' => 'Failed to update tournament',
+            ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
-
-        $applyError = $this->applyTournamentFields($tournament, $payload);
-        if ($applyError !== null) {
-            return $this->json(['error' => $applyError], Response::HTTP_BAD_REQUEST);
-        }
-
-        $this->logAdminAction($em, $currentUser, 'TOURNAMENT_UPDATE', [
-            'tournamentId' => $tournament->getId(),
-            'name' => $tournament->getName(),
-            'status' => $tournament->getStatus(),
-        ]);
-        $em->flush();
-
-        $this->publishEvent($hub, ['/admin/events', '/tournaments/events'], [
-            'type' => 'tournament_updated',
-            'tournamentId' => $tournament->getId(),
-        ]);
-
-        return $this->json([
-            'id' => $tournament->getId(),
-            'name' => $tournament->getName(),
-            'format' => $tournament->getFormat(),
-            'status' => $tournament->getStatus(),
-            'maxTeams' => $tournament->getMaxTeams(),
-            'startDate' => $tournament->getStartDate()?->format('Y-m-d\TH:i'),
-            'draftMode' => $tournament->getDraftMode(),
-            'teamBudget' => $tournament->getTeamBudget(),
-        ]);
     }
 
     #[Route('/tournaments/{id}', name: 'api_admin_tournaments_delete', methods: ['DELETE'], requirements: ['id' => '\d+'])]
@@ -207,38 +232,55 @@ class AdminController extends AbstractController
         TournamentRepository $tournamentRepository,
         EntityManagerInterface $em,
         HubInterface $hub,
+        LoggerInterface $logger,
         #[CurrentUser] ?User $currentUser,
     ): JsonResponse {
         $tournament = $tournamentRepository->find($id);
         if (!$tournament) {
-            return $this->json(['error' => 'Турнир не найден'], Response::HTTP_NOT_FOUND);
+            return $this->json([
+                'code' => 'TOURNAMENT_NOT_FOUND',
+                'error' => 'Tournament not found',
+            ], Response::HTTP_NOT_FOUND);
         }
 
         $tournamentName = $tournament->getName();
 
-        foreach ($em->getRepository(DraftPick::class)->findBy(['tournament' => $tournament]) as $pick) {
-            $em->remove($pick);
-        }
-        foreach ($em->getRepository(DraftTeam::class)->findBy(['tournament' => $tournament]) as $team) {
-            $em->remove($team);
-        }
-        foreach ($em->getRepository(TournamentRegistration::class)->findBy(['tournament' => $tournament]) as $reg) {
-            $em->remove($reg);
-        }
+        try {
+            foreach ($em->getRepository(DraftPick::class)->findBy(['tournament' => $tournament]) as $pick) {
+                $em->remove($pick);
+            }
+            foreach ($em->getRepository(DraftTeam::class)->findBy(['tournament' => $tournament]) as $team) {
+                $em->remove($team);
+            }
+            foreach ($em->getRepository(TournamentRegistration::class)->findBy(['tournament' => $tournament]) as $reg) {
+                $em->remove($reg);
+            }
 
-        $em->remove($tournament);
-        $this->logAdminAction($em, $currentUser, 'TOURNAMENT_DELETE', [
-            'tournamentId' => $id,
-            'name' => $tournamentName,
-        ]);
-        $em->flush();
+            $em->remove($tournament);
+            $this->logAdminAction($em, $currentUser, 'TOURNAMENT_DELETE', [
+                'tournamentId' => $id,
+                'name' => $tournamentName,
+            ]);
+            $em->flush();
 
-        $this->publishEvent($hub, ['/admin/events', '/tournaments/events'], [
-            'type' => 'tournament_deleted',
-            'tournamentId' => $id,
-        ]);
+            $this->publishEvent($hub, ['/admin/events', '/tournaments/events'], [
+                'type' => 'tournament_deleted',
+                'tournamentId' => $id,
+            ]);
 
-        return $this->json(['deleted' => true]);
+            return $this->json(['deleted' => true]);
+        } catch (\Throwable $e) {
+            $logger->error('Admin failed to delete tournament', [
+                'adminUserId' => $currentUser?->getId(),
+                'tournamentId' => $id,
+                'exception' => $e,
+            ]);
+
+            return $this->json([
+                'code' => 'TOURNAMENT_DELETE_FAILED',
+                'error' => 'Failed to delete tournament',
+            ], Response::HTTP_INTERNAL_SERVER_ERROR);
+        }
     }
 
     #[Route('/users', name: 'api_admin_users_list', methods: ['GET'])]
@@ -318,14 +360,20 @@ class AdminController extends AbstractController
     ): JsonResponse {
         $targetUser = $userRepository->find($id);
         if (!$targetUser) {
-            return $this->json(['error' => 'Пользователь не найден'], Response::HTTP_NOT_FOUND);
+            return $this->json([
+                'code' => 'USER_NOT_FOUND',
+                'error' => 'User not found',
+            ], Response::HTTP_NOT_FOUND);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
         $makeAdmin = (bool) ($payload['isAdmin'] ?? false);
 
         if (!$makeAdmin && $currentUser && $currentUser->getId() === $targetUser->getId()) {
-            return $this->json(['error' => 'Нельзя снять права администратора с самого себя'], Response::HTTP_BAD_REQUEST);
+            return $this->json([
+                'code' => 'SELF_ADMIN_REVOKE_FORBIDDEN',
+                'error' => 'Cannot revoke admin privileges from yourself',
+            ], Response::HTTP_BAD_REQUEST);
         }
 
         $roles = array_values(array_filter(
@@ -369,12 +417,18 @@ class AdminController extends AbstractController
     ): JsonResponse {
         $targetUser = $userRepository->find($userId);
         if (!$targetUser) {
-            return $this->json(['error' => 'Пользователь не найден'], Response::HTTP_NOT_FOUND);
+            return $this->json([
+                'code' => 'USER_NOT_FOUND',
+                'error' => 'User not found',
+            ], Response::HTTP_NOT_FOUND);
         }
 
         $account = $em->getRepository(UserRiotLeagueAccount::class)->find($accountId);
         if (!$account || $account->getUser()?->getId() !== $targetUser->getId()) {
-            return $this->json(['error' => 'Riot-аккаунт не найден'], Response::HTTP_NOT_FOUND);
+            return $this->json([
+                'code' => 'RIOT_ACCOUNT_NOT_FOUND',
+                'error' => 'Riot account not found',
+            ], Response::HTTP_NOT_FOUND);
         }
 
         $wasPrimary = $account->isPrimary();
@@ -426,12 +480,12 @@ class AdminController extends AbstractController
         return $this->json($data);
     }
 
-    private function applyTournamentFields(Tournament $tournament, array $payload): ?string
+    private function applyTournamentFields(Tournament $tournament, array $payload): void
     {
         if (array_key_exists('format', $payload)) {
             $format = (string) $payload['format'];
             if (!in_array($format, self::ALLOWED_FORMATS, true)) {
-                return 'Недопустимый формат турнира';
+                throw new ApiException('INVALID_TOURNAMENT_FORMAT', 'Invalid tournament format');
             }
             $tournament->setFormat($format);
         }
@@ -439,7 +493,7 @@ class AdminController extends AbstractController
         if (array_key_exists('status', $payload)) {
             $status = (string) $payload['status'];
             if (!in_array($status, self::ALLOWED_STATUSES, true)) {
-                return 'Недопустимый статус турнира';
+                throw new ApiException('INVALID_TOURNAMENT_STATUS', 'Invalid tournament status');
             }
             $tournament->setStatus($status);
         }
@@ -447,28 +501,27 @@ class AdminController extends AbstractController
         if (array_key_exists('maxTeams', $payload)) {
             $maxTeams = (int) $payload['maxTeams'];
             if ($maxTeams < 2 || $maxTeams > 256) {
-                return 'Лимит участников должен быть от 2 до 256';
+                throw new ApiException('INVALID_MAX_TEAMS', 'Team count must be between 2 and 256');
             }
             $tournament->setMaxTeams($maxTeams);
         }
 
+        if (array_key_exists('ratingAdjustmentDate', $payload)) {
+            $tournament->setRatingAdjustmentDate($this->parseDateField($payload['ratingAdjustmentDate'], 'ratingAdjustmentDate'));
+        }
+
+        if (array_key_exists('draftDate', $payload)) {
+            $tournament->setDraftDate($this->parseDateField($payload['draftDate'], 'draftDate'));
+        }
+
         if (array_key_exists('startDate', $payload)) {
-            $rawDate = $payload['startDate'];
-            if ($rawDate === null || $rawDate === '') {
-                $tournament->setStartDate(null);
-            } else {
-                try {
-                    $tournament->setStartDate(new \DateTime((string) $rawDate));
-                } catch (\Exception) {
-                    return 'Некорректный формат даты начала';
-                }
-            }
+            $tournament->setStartDate($this->parseDateField($payload['startDate'], 'startDate'));
         }
 
         if (array_key_exists('draftMode', $payload)) {
             $draftMode = (string) $payload['draftMode'];
             if (!in_array($draftMode, self::ALLOWED_DRAFT_MODES, true)) {
-                return 'Недопустимый режим драфта';
+                throw new ApiException('INVALID_DRAFT_MODE', 'Invalid draft mode');
             }
             $tournament->setDraftMode($draftMode);
         }
@@ -478,7 +531,55 @@ class AdminController extends AbstractController
             $tournament->setTeamBudget($budget !== null && $budget !== '' ? max(1, (int) $budget) : null);
         }
 
-        return null;
+        if (array_key_exists('bannerUrl', $payload)) {
+            $rawBanner = $payload['bannerUrl'];
+            if ($rawBanner === null || trim((string) $rawBanner) === '') {
+                $tournament->setBannerUrl(null);
+            } else {
+                $tournament->setBannerUrl(mb_substr(trim((string) $rawBanner), 0, 512));
+            }
+        }
+    }
+
+    private function parseDateField(mixed $rawValue, string $field): ?\DateTime
+    {
+        if ($rawValue === null || $rawValue === '') {
+            return null;
+        }
+
+        if (!is_string($rawValue)) {
+            throw new ApiException('INVALID_DATE_FORMAT', sprintf('Invalid date format for "%s"', $field));
+        }
+
+        try {
+            return new \DateTime($rawValue);
+        } catch (\Throwable) {
+            throw new ApiException('INVALID_DATE_FORMAT', sprintf('Invalid date format for "%s"', $field));
+        }
+    }
+
+    private function serializeTournament(
+        Tournament $t,
+        int $registeredTeams = 0,
+        int $draftTeamsCount = 0,
+    ): array {
+        return [
+            'id' => $t->getId(),
+            'name' => $t->getName(),
+            'format' => $t->getFormat(),
+            'status' => $t->getStatus(),
+            'maxTeams' => $t->getMaxTeams(),
+            'registeredTeams' => $registeredTeams,
+            'draftTeamsCount' => $draftTeamsCount,
+            'ratingAdjustmentDate' => $t->getRatingAdjustmentDate()?->format('Y-m-d\TH:i'),
+            'draftDate' => $t->getDraftDate()?->format('Y-m-d\TH:i'),
+            'startDate' => $t->getStartDate()?->format('Y-m-d\TH:i'),
+            'startDateDisplay' => $t->getStartDate()?->format('Y-m-d H:i'),
+            'draftMode' => $t->getDraftMode(),
+            'teamBudget' => $t->getTeamBudget(),
+            'bannerUrl' => $t->getBannerUrl(),
+            'createdAt' => $t->getCreatedAt()?->format(\DateTimeInterface::ATOM),
+        ];
     }
 
     private function logAdminAction(
@@ -509,7 +610,7 @@ class AdminController extends AbstractController
                 json_encode($payload, JSON_THROW_ON_ERROR),
             ));
         } catch (\Throwable) {
-            // Live-уведомление не должно ломать основной запрос
+            // Live notification failure must not break the primary request
         }
     }
 }

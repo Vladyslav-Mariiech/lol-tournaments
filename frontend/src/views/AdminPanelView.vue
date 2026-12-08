@@ -4,7 +4,9 @@ import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
+import { resolveApiError } from '@/utils/apiError'
 import AppHeader from '@/components/AppHeader.vue'
+import AdminTournamentModal, { type AdminTournamentItem } from '@/components/admin/AdminTournamentModal.vue'
 
 type AdminTab = 'tournaments' | 'users' | 'audit'
 type AuditCategory = 'all' | 'tournaments' | 'roles' | 'accounts'
@@ -18,20 +20,7 @@ interface OverviewStats {
   registrationsTotal: number
 }
 
-interface AdminTournament {
-  id: number
-  name: string
-  format: string
-  status: string
-  maxTeams: number
-  registeredTeams: number
-  draftTeamsCount: number
-  startDate: string | null
-  startDateDisplay: string | null
-  draftMode: string
-  teamBudget: number | null
-  createdAt: string | null
-}
+type AdminTournament = AdminTournamentItem
 
 interface UserRiotAccount {
   id: number
@@ -67,7 +56,7 @@ interface AuditLogEntry {
 
 const router = useRouter()
 const authStore = useAuthStore()
-const { t } = useI18n({ useScope: 'global' })
+const { t, te } = useI18n({ useScope: 'global' })
 
 const activeTab = ref<AdminTab>('tournaments')
 const auditCategory = ref<AuditCategory>('all')
@@ -86,100 +75,7 @@ let searchTimer: number | null = null
 
 // Tournament modal (create / edit)
 const showTournamentModal = ref(false)
-const editingTournamentId = ref<number | null>(null)
-const isSavingTournament = ref(false)
-const tournamentForm = ref({
-  name: '',
-  format: '5v5',
-  status: 'registration',
-  maxTeams: 16,
-  startDate: '',
-  draftMode: 'budget',
-  teamBudget: 30,
-})
-
-// Custom Date & Time Picker helpers
-const QUICK_TIMES = ['17:00', '18:00', '19:00', '20:00', '21:00']
-const HOUR_OPTIONS = Array.from({ length: 24 }, (_, i) => String(i).padStart(2, '0'))
-const MINUTE_OPTIONS = ['00', '15', '30', '45']
-
-function toDateStr(d: Date): string {
-  const y = d.getFullYear()
-  const m = String(d.getMonth() + 1).padStart(2, '0')
-  const day = String(d.getDate()).padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
-const upcomingDays = computed(() => {
-  const days: { value: string; label: string; sub: string }[] = []
-  const now = new Date()
-  for (let i = 0; i < 8; i++) {
-    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + i)
-    const value = toDateStr(d)
-    const label =
-      i === 0
-        ? t('adminPanel.datePicker.today')
-        : i === 1
-          ? t('adminPanel.datePicker.tomorrow')
-          : d.toLocaleDateString(undefined, { weekday: 'short' })
-    const sub = d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
-    days.push({ value, label, sub })
-  }
-  return days
-})
-
-const selectedDatePart = computed({
-  get: () => (tournamentForm.value.startDate ? tournamentForm.value.startDate.slice(0, 10) : ''),
-  set: (val: string) => {
-    if (!val) {
-      tournamentForm.value.startDate = ''
-      return
-    }
-    const time = selectedTimePart.value || '19:00'
-    tournamentForm.value.startDate = `${val}T${time}`
-  },
-})
-
-const selectedTimePart = computed(() =>
-  tournamentForm.value.startDate && tournamentForm.value.startDate.includes('T')
-    ? tournamentForm.value.startDate.slice(11, 16)
-    : '19:00',
-)
-
-const selectedHour = computed({
-  get: () => selectedTimePart.value.slice(0, 2) || '19',
-  set: (hh: string) => {
-    const date = selectedDatePart.value || toDateStr(new Date())
-    const mm = selectedMinute.value || '00'
-    tournamentForm.value.startDate = `${date}T${hh}:${mm}`
-  },
-})
-
-const selectedMinute = computed({
-  get: () => selectedTimePart.value.slice(3, 5) || '00',
-  set: (mm: string) => {
-    const date = selectedDatePart.value || toDateStr(new Date())
-    const hh = selectedHour.value || '19'
-    tournamentForm.value.startDate = `${date}T${hh}:${mm}`
-  },
-})
-
-function setQuickTime(time: string) {
-  const date = selectedDatePart.value || toDateStr(new Date())
-  tournamentForm.value.startDate = `${date}T${time}`
-}
-
-function setSaturdayPreset() {
-  const now = new Date()
-  const day = now.getDay()
-  const diff = (6 - day + 7) % 7 || 7
-  const sat = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diff)
-  tournamentForm.value.startDate = `${toDateStr(sat)}T18:00`
-}
-
-function clearStartDate() {
-  tournamentForm.value.startDate = ''
-}
+const editingTournament = ref<AdminTournament | null>(null)
 
 // Delete confirmation modal
 const deleteTarget = ref<AdminTournament | null>(null)
@@ -289,80 +185,21 @@ watch(userSearch, () => {
 })
 
 function openCreateModal() {
-  editingTournamentId.value = null
-  tournamentForm.value = {
-    name: '',
-    format: '5v5',
-    status: 'registration',
-    maxTeams: 16,
-    startDate: '',
-    draftMode: 'budget',
-    teamBudget: 30,
-  }
+  editingTournament.value = null
   showTournamentModal.value = true
 }
 
 function openEditModal(item: AdminTournament) {
-  editingTournamentId.value = item.id
-  tournamentForm.value = {
-    name: item.name,
-    format: item.format,
-    status: item.status,
-    maxTeams: item.maxTeams,
-    startDate: item.startDate ?? '',
-    draftMode: item.draftMode || 'budget',
-    teamBudget: item.teamBudget ?? 30,
-  }
+  editingTournament.value = item
   showTournamentModal.value = true
 }
 
-async function saveTournament() {
-  if (!tournamentForm.value.name.trim()) {
-    showToast('error', t('adminPanel.errors.nameRequired'))
-    return
-  }
-
-  isSavingTournament.value = true
-  try {
-    const isEdit = editingTournamentId.value !== null
-    const url = isEdit
-      ? `/api/admin/tournaments/${editingTournamentId.value}`
-      : '/api/admin/tournaments'
-    const method = isEdit ? 'PATCH' : 'POST'
-
-    const payload = {
-      ...tournamentForm.value,
-      startDate: tournamentForm.value.startDate || null,
-      teamBudget:
-        tournamentForm.value.draftMode === 'budget'
-          ? Number(tournamentForm.value.teamBudget) || 30
-          : null,
-    }
-
-    const res = await fetch(url, {
-      method,
-      headers: { 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: JSON.stringify(payload),
-    })
-
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok) {
-      showToast('error', data.error || t('adminPanel.errors.saveFailed'))
-      return
-    }
-
-    showTournamentModal.value = false
-    showToast(
-      'success',
-      isEdit ? t('adminPanel.tournaments.updated') : t('adminPanel.tournaments.created'),
-    )
-    await Promise.all([fetchTournaments(), fetchOverview()])
-  } catch {
-    showToast('error', t('adminPanel.errors.networkError'))
-  } finally {
-    isSavingTournament.value = false
-  }
+async function handleTournamentSaved(isEdit: boolean) {
+  showToast(
+    'success',
+    isEdit ? t('adminPanel.tournaments.updated') : t('adminPanel.tournaments.created'),
+  )
+  await Promise.all([fetchTournaments(), fetchOverview()])
 }
 
 async function confirmDeleteTournament() {
@@ -374,8 +211,8 @@ async function confirmDeleteTournament() {
       credentials: 'include',
     })
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      showToast('error', data.error || t('adminPanel.errors.deleteFailed'))
+      const data = await res.json().catch(() => null)
+      showToast('error', resolveApiError(data, t, te, t('adminPanel.errors.deleteFailed')))
       return
     }
     deleteTarget.value = null
@@ -398,9 +235,9 @@ async function toggleUserAdmin(target: AdminUser) {
       credentials: 'include',
       body: JSON.stringify({ isAdmin: !target.isAdmin }),
     })
-    const data = await res.json().catch(() => ({}))
+    const data = await res.json().catch(() => null)
     if (!res.ok) {
-      showToast('error', data.error || t('adminPanel.errors.saveFailed'))
+      showToast('error', resolveApiError(data, t, te, t('adminPanel.errors.saveFailed')))
       return
     }
     target.isAdmin = data.isAdmin
@@ -424,8 +261,8 @@ async function unlinkAccount(targetUser: AdminUser, account: UserRiotAccount) {
       credentials: 'include',
     })
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}))
-      showToast('error', data.error || t('adminPanel.errors.deleteFailed'))
+      const data = await res.json().catch(() => null)
+      showToast('error', resolveApiError(data, t, te, t('adminPanel.errors.deleteFailed')))
       return
     }
     showToast('success', t('adminPanel.users.accountUnlinked'))
@@ -677,13 +514,23 @@ onMounted(async () => {
                 <tr v-for="item in tournaments" :key="item.id">
                   <td class="mono muted">#{{ item.id }}</td>
                   <td>
-                    <div class="cell-title">{{ item.name }}</div>
-                    <div class="cell-sub">
-                      {{
-                        item.draftMode === 'budget'
-                          ? `Budget (${item.teamBudget ?? 30})`
-                          : 'Free Draft'
-                      }}
+                    <div class="tournament-name-cell">
+                      <img
+                        v-if="item.bannerUrl"
+                        :src="item.bannerUrl"
+                        alt=""
+                        class="table-banner-thumb"
+                      />
+                      <div>
+                        <div class="cell-title">{{ item.name }}</div>
+                        <div class="cell-sub">
+                          {{
+                            item.draftMode === 'budget'
+                              ? `Budget (${item.teamBudget ?? 30})`
+                              : 'Free Draft'
+                          }}
+                        </div>
+                      </div>
                     </div>
                   </td>
                   <td>
@@ -872,152 +719,13 @@ onMounted(async () => {
     </div>
 
     <!-- Create / Edit Tournament Modal -->
-    <Teleport to="body">
-      <div
-        v-if="showTournamentModal"
-        class="modal-backdrop"
-        @click.self="showTournamentModal = false"
-      >
-        <div class="modal-box" role="dialog" aria-modal="true">
-          <div class="modal-head">
-            <span class="eyebrow">{{ $t('adminPanel.eyebrow') }}</span>
-            <h2>
-              {{
-                editingTournamentId
-                  ? $t('adminPanel.tournaments.editTitle')
-                  : $t('adminPanel.tournaments.createTitle')
-              }}
-            </h2>
-          </div>
-
-          <form class="modal-form" @submit.prevent="saveTournament">
-            <label class="field">
-              <span>{{ $t('modal.tournamentName') }}</span>
-              <input
-                v-model="tournamentForm.name"
-                type="text"
-                required
-                :placeholder="$t('modal.tournamentNamePlaceholder')"
-              />
-            </label>
-
-            <div class="field-row">
-              <label class="field">
-                <span>{{ $t('modal.format') }}</span>
-                <select v-model="tournamentForm.format">
-                  <option value="5v5">5v5</option>
-                  <option value="1v1">1v1</option>
-                </select>
-              </label>
-
-              <label class="field">
-                <span>{{ $t('adminPanel.tournaments.colStatus') }}</span>
-                <select v-model="tournamentForm.status">
-                  <option value="registration">{{ $t('adminPanel.statuses.registration') }}</option>
-                  <option value="closed">{{ $t('adminPanel.statuses.closed') }}</option>
-                  <option value="drafting">{{ $t('adminPanel.statuses.drafting') }}</option>
-                  <option value="completed">{{ $t('adminPanel.statuses.completed') }}</option>
-                  <option value="cancelled">{{ $t('adminPanel.statuses.cancelled') }}</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="field-row">
-              <label class="field">
-                <span>{{ $t('modal.maxTeams') }}</span>
-                <input v-model.number="tournamentForm.maxTeams" type="number" min="2" max="256" />
-              </label>
-
-              <label class="field">
-                <span>{{ $t('adminPanel.tournaments.draftMode') }}</span>
-                <select v-model="tournamentForm.draftMode">
-                  <option value="budget">Budget</option>
-                  <option value="free">Free</option>
-                </select>
-              </label>
-            </div>
-
-            <label v-if="tournamentForm.draftMode === 'budget'" class="field">
-              <span>{{ $t('adminPanel.tournaments.teamBudget') }}</span>
-              <input v-model.number="tournamentForm.teamBudget" type="number" min="1" max="500" />
-            </label>
-
-            <!-- Custom Date & Time Picker -->
-            <div class="field">
-              <div class="picker-header">
-                <span>{{ $t('modal.startTime') }}</span>
-                <div class="picker-presets">
-                  <button type="button" class="preset-btn" @click="setSaturdayPreset">
-                    {{ $t('adminPanel.datePicker.saturday') }}
-                  </button>
-                  <button
-                    v-if="tournamentForm.startDate"
-                    type="button"
-                    class="preset-btn clear"
-                    @click="clearStartDate"
-                  >
-                    {{ $t('adminPanel.datePicker.clear') }}
-                  </button>
-                </div>
-              </div>
-
-              <div class="day-grid">
-                <button
-                  v-for="day in upcomingDays"
-                  :key="day.value"
-                  type="button"
-                  class="day-chip"
-                  :class="{ active: selectedDatePart === day.value }"
-                  @click="selectedDatePart = day.value"
-                >
-                  <span class="day-label">{{ day.label }}</span>
-                  <span class="day-sub">{{ day.sub }}</span>
-                </button>
-              </div>
-
-              <div class="time-bar">
-                <div class="quick-times">
-                  <button
-                    v-for="qt in QUICK_TIMES"
-                    :key="qt"
-                    type="button"
-                    class="time-chip"
-                    :class="{ active: selectedDatePart && selectedTimePart === qt }"
-                    @click="setQuickTime(qt)"
-                  >
-                    {{ qt }}
-                  </button>
-                </div>
-
-                <div class="custom-inputs">
-                  <input v-model="selectedDatePart" type="date" class="compact-date" />
-                  <select v-model="selectedHour" class="compact-time">
-                    <option v-for="h in HOUR_OPTIONS" :key="h" :value="h">{{ h }}</option>
-                  </select>
-                  <span class="time-colon">:</span>
-                  <select v-model="selectedMinute" class="compact-time">
-                    <option v-for="m in MINUTE_OPTIONS" :key="m" :value="m">{{ m }}</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-
-            <div class="modal-actions">
-              <button type="button" class="btn-ghost" @click="showTournamentModal = false">
-                {{ $t('modal.cancel') }}
-              </button>
-              <button type="submit" class="btn-primary" :disabled="isSavingTournament">
-                {{
-                  editingTournamentId
-                    ? $t('adminPanel.actions.save')
-                    : $t('modal.create')
-                }}
-              </button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </Teleport>
+    <AdminTournamentModal
+      :show="showTournamentModal"
+      :tournament="editingTournament"
+      @close="showTournamentModal = false"
+      @saved="handleTournamentSaved"
+      @error="(msg) => showToast('error', msg)"
+    />
 
     <!-- Delete Confirmation Modal -->
     <Teleport to="body">
@@ -1458,6 +1166,21 @@ onMounted(async () => {
   padding: 14px 16px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   vertical-align: middle;
+}
+
+.tournament-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.table-banner-thumb {
+  width: 48px;
+  height: 28px;
+  border-radius: 5px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
 }
 
 .cell-title {
