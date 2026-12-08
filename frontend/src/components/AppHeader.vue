@@ -1,9 +1,12 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
+import HeaderCommandPalette, {
+  type HeaderTournament,
+} from '@/components/header/HeaderCommandPalette.vue'
 import type { AppLocale } from '@/i18n'
 
 interface LolAccount {
@@ -15,33 +18,15 @@ interface LolAccount {
   isUnlinked: boolean
 }
 
-interface HeaderTournament {
-  id: number
-  name: string
-  format: string
-  startDate: string | null
-}
-
-interface PaletteCommand {
-  id: string
-  label: string
-  meta?: string
-  accent?: boolean
-  action: () => void
-}
-
 const authStore = useAuthStore()
 const router = useRouter()
 const route = useRoute()
-const { t, locale } = useI18n({ useScope: 'global' })
+const { locale } = useI18n({ useScope: 'global' })
 
 const showMoreMenu = ref(false)
 const showMobileMenu = ref(false)
 const showProfileMenu = ref(false)
-const showPalette = ref(false)
-const searchQuery = ref('')
-const selectedIndex = ref(0)
-const paletteInputRef = ref<HTMLInputElement | null>(null)
+const paletteRef = ref<InstanceType<typeof HeaderCommandPalette> | null>(null)
 
 const userAccounts = ref<LolAccount[]>([])
 const tournaments = ref<HeaderTournament[]>([])
@@ -60,76 +45,14 @@ const latestTournament = computed<HeaderTournament | null>(() => {
   return sorted[0] ?? null
 })
 
-const allCommands = computed<PaletteCommand[]>(() => {
-  const list: PaletteCommand[] = [
-    {
-      id: 'nav-home',
-      label: t('header.home'),
-      meta: '/',
-      action: () => router.push('/'),
-    },
-    {
-      id: 'nav-tournaments',
-      label: t('header.tournaments'),
-      meta: tournaments.value.length > 0 ? `${tournaments.value.length}` : '/tournaments',
-      action: () => router.push('/tournaments'),
-    },
-  ]
-
-  if (authStore.isAdmin) {
-    list.push({
-      id: 'admin-panel',
-      label: t('header.adminPanel'),
-      meta: '/admin',
-      accent: true,
-      action: () => router.push('/admin'),
-    })
-
-    list.push({
-      id: 'admin-create',
-      label: t('header.createTournament'),
-      meta: 'ADMIN',
-      accent: true,
-      action: () => router.push({ path: '/tournaments', query: { create: '1' } }),
-    })
-
-    for (const item of tournaments.value) {
-      list.push({
-        id: `admin-roster-${item.id}`,
-        label: t('header.moderateRegistrations', { name: item.name }),
-        meta: item.format,
-        action: () => router.push(`/admin/tournaments/${item.id}/registrations`),
-      })
-    }
-  }
-
-  list.push({
-    id: 'toggle-lang',
-    label: t('header.switchLanguage'),
-    meta: locale.value === 'ru' ? 'RU → EN' : 'EN → RU',
-    action: () => setLocale(locale.value === 'ru' ? 'en' : 'ru'),
-  })
-
-  return list
-})
-
-const filteredCommands = computed<PaletteCommand[]>(() => {
-  const q = searchQuery.value.trim().toLowerCase()
-  if (!q) return allCommands.value
-  return allCommands.value.filter(
-    (cmd) =>
-      cmd.label.toLowerCase().includes(q) || (cmd.meta && cmd.meta.toLowerCase().includes(q)),
-  )
-})
-
-watch(searchQuery, () => {
-  selectedIndex.value = 0
-})
-
 function setLocale(lang: AppLocale) {
   locale.value = lang
   localStorage.setItem('locale', lang)
   document.documentElement.lang = lang
+}
+
+function toggleLanguage() {
+  setLocale(locale.value === 'ru' ? 'en' : 'ru')
 }
 
 async function fetchUserAccounts() {
@@ -199,23 +122,9 @@ function toggleProfileMenu() {
   showProfileMenu.value = next
 }
 
-async function openPalette() {
+function openPalette() {
   closeAllMenus()
-  searchQuery.value = ''
-  selectedIndex.value = 0
-  showPalette.value = true
-  await nextTick()
-  paletteInputRef.value?.focus()
-}
-
-function closePalette() {
-  showPalette.value = false
-}
-
-function runCommand(cmd: PaletteCommand | undefined) {
-  if (!cmd) return
-  closePalette()
-  cmd.action()
+  void paletteRef.value?.open()
 }
 
 function handleCreateClick() {
@@ -230,40 +139,6 @@ function handleDocumentClick(e: MouseEvent) {
   }
 }
 
-function handleGlobalKeydown(e: KeyboardEvent) {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-    e.preventDefault()
-    if (showPalette.value) {
-      closePalette()
-    } else {
-      openPalette()
-    }
-    return
-  }
-
-  if (!showPalette.value) return
-
-  if (e.key === 'Escape') {
-    e.preventDefault()
-    closePalette()
-  } else if (e.key === 'ArrowDown') {
-    e.preventDefault()
-    const total = filteredCommands.value.length
-    if (total > 0) {
-      selectedIndex.value = (selectedIndex.value + 1) % total
-    }
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault()
-    const total = filteredCommands.value.length
-    if (total > 0) {
-      selectedIndex.value = (selectedIndex.value - 1 + total) % total
-    }
-  } else if (e.key === 'Enter') {
-    e.preventDefault()
-    runCommand(filteredCommands.value[selectedIndex.value])
-  }
-}
-
 const { connect: connectTournamentsLive } = useTopicRealtime('/tournaments/events', () => {
   void fetchHeaderTournaments()
 })
@@ -271,7 +146,6 @@ const { connect: connectTournamentsLive } = useTopicRealtime('/tournaments/event
 onMounted(async () => {
   document.documentElement.lang = locale.value
   document.addEventListener('click', handleDocumentClick)
-  document.addEventListener('keydown', handleGlobalKeydown)
   connectTournamentsLive()
 
   if (!authStore.user && !authStore.isLoading) {
@@ -282,7 +156,6 @@ onMounted(async () => {
 
 onUnmounted(() => {
   document.removeEventListener('click', handleDocumentClick)
-  document.removeEventListener('keydown', handleGlobalKeydown)
 })
 </script>
 
@@ -297,9 +170,6 @@ onUnmounted(() => {
 
         <router-link to="/tournaments" class="nav-item" active-class="is-active">
           <span>{{ $t('header.tournaments') }}</span>
-          <span v-if="tournaments.length > 0" class="nav-badge">
-            {{ tournaments.length }}
-          </span>
         </router-link>
 
         <router-link
@@ -476,43 +346,11 @@ onUnmounted(() => {
     </div>
   </header>
 
-  <!-- Модальная палитра быстрого перехода (Ctrl + K) -->
-  <Teleport to="body">
-    <div v-if="showPalette" class="palette-backdrop" @click.self="closePalette">
-      <div class="palette-box" role="dialog" aria-modal="true">
-        <div class="palette-input-row">
-          <span class="palette-prompt">⌘</span>
-          <input
-            ref="paletteInputRef"
-            v-model="searchQuery"
-            type="text"
-            class="palette-input"
-            :placeholder="$t('header.searchPlaceholder')"
-          />
-          <kbd class="kbd-hint">ESC</kbd>
-        </div>
-
-        <div class="palette-list">
-          <div v-if="filteredCommands.length === 0" class="palette-empty">
-            {{ $t('header.noResults') }}
-          </div>
-
-          <button
-            v-for="(cmd, idx) in filteredCommands"
-            :key="cmd.id"
-            type="button"
-            class="palette-item"
-            :class="{ selected: idx === selectedIndex, accent: cmd.accent }"
-            @mouseenter="selectedIndex = idx"
-            @click="runCommand(cmd)"
-          >
-            <span>{{ cmd.label }}</span>
-            <span v-if="cmd.meta" class="palette-meta">{{ cmd.meta }}</span>
-          </button>
-        </div>
-      </div>
-    </div>
-  </Teleport>
+  <HeaderCommandPalette
+    ref="paletteRef"
+    :tournaments="tournaments"
+    @switch-language="toggleLanguage"
+  />
 </template>
 
 <style scoped>
@@ -616,17 +454,6 @@ onUnmounted(() => {
   bottom: 0;
   height: 1px;
   background: linear-gradient(90deg, #e11d48, #d8c3a5);
-}
-
-.nav-badge {
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(225, 29, 72, 0.2);
-  color: #fda4af;
-  border: 1px solid rgba(225, 29, 72, 0.42);
 }
 
 .mobile-nav {
@@ -936,107 +763,6 @@ onUnmounted(() => {
   justify-content: space-between;
   font-size: 12px;
   color: #9892a6;
-}
-
-/* ============================================================================
-   МОДАЛЬНАЯ ПАЛИТРА CTRL + K
-   ============================================================================ */
-.palette-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 100;
-  background: rgba(4, 3, 8, 0.72);
-  backdrop-filter: blur(8px);
-  display: flex;
-  align-items: flex-start;
-  justify-content: center;
-  padding-top: 14vh;
-}
-
-.palette-box {
-  width: min(520px, 92vw);
-  background: rgba(13, 11, 22, 0.98);
-  border: 1px solid rgba(216, 195, 165, 0.28);
-  border-radius: 12px;
-  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.8);
-  overflow: hidden;
-}
-
-.palette-input-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.palette-prompt {
-  color: #e11d48;
-  font-weight: 700;
-  font-size: 15px;
-}
-
-.palette-input {
-  flex: 1;
-  background: transparent;
-  border: 0;
-  outline: none;
-  color: #f4f1f8;
-  font-size: 14px;
-}
-
-.palette-input::placeholder {
-  color: #9892a6;
-}
-
-.palette-list {
-  max-height: 300px;
-  overflow-y: auto;
-  padding: 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.palette-empty {
-  padding: 20px;
-  text-align: center;
-  font-size: 13px;
-  color: #9892a6;
-}
-
-.palette-item {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  width: 100%;
-  background: transparent;
-  border: 1px solid transparent;
-  color: #f4f1f8;
-  padding: 10px 12px;
-  border-radius: 8px;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-  transition: all 0.14s ease;
-}
-
-.palette-item.selected {
-  background: rgba(225, 29, 72, 0.14);
-  border-color: rgba(225, 29, 72, 0.35);
-  color: #fff;
-}
-
-.palette-item.accent {
-  color: #fb7185;
-  font-weight: 600;
-}
-
-.palette-meta {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 11px;
-  color: #d8c3a5;
 }
 
 @media (max-width: 960px) {
