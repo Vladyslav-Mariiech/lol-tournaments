@@ -353,5 +353,80 @@
     "USER_NOT_FOUND": "User not found",
     "SELF_ADMIN_REVOKE_FORBIDDEN": "Cannot revoke admin privileges from yourself",
     "RIOT_ACCOUNT_NOT_FOUND": "Riot account not found"
+  },
+  "tournamentHub": {
+    "backToAll": "← All Tournaments",
+    "adminPanel": "Admin Panel",
+    "moderateRoster": "Moderate Roster",
+    "manageDraft": "Draft Room",
+    "loading": "Loading tournament details...",
+    "liveSync": "LIVE",
+    "pollingSync": "SYNC",
+    "draftModeBudget": "Salary Cap · {budget} pts",
+    "draftModeFree": "Free Draft",
+    "meta": {
+      "startTime": "Match Start",
+      "poolSlots": "Players in Pool",
+      "readyCaptains": "Captain Candidates",
+      "fillProgress": "Bracket Fill"
+    },
+    "timeline": {
+      "title": "Schedule Stages",
+      "ratingAdjustment": "Rating Lock",
+      "ratingAdjustmentDesc": "Rank verification and player pricing",
+      "draft": "Seeding & Draft",
+      "draftDesc": "Captain rolls and roster draft",
+      "start": "Tournament Start",
+      "startDesc": "Opening bracket matches"
+    },
+    "banner": {
+      "guestTitle": "Viewing tournament as a guest",
+      "guestDesc": "Sign in with Discord to register and track your draft status.",
+      "loginDiscord": "Sign in with Discord",
+      "draftLiveBadge": "DRAFT IS LIVE NOW",
+      "draftCaptainText": "You are captain of {team} (Seed #{seed}). Enter the draft room!",
+      "draftPickedText": "You were drafted into {team} (Round {round}).",
+      "draftPoolText": "You are in the player pool — follow the picks live.",
+      "draftSpectatorText": "Watch teams form in real time.",
+      "enterDraft": "Enter Draft Room",
+      "watchDraftLive": "Watch Draft LIVE",
+      "completedCaptainTitle": "You are captain of {team}",
+      "completedPlayerTitle": "Your roster: {team}",
+      "completedGeneralTitle": "Team rosters finalized",
+      "completedDesc": "The draft has concluded. View final rosters below or inspect pick history.",
+      "draftHistory": "Draft History →",
+      "registeredBadge": "Registered in Pool",
+      "registeredHint": "You can toggle captain availability until the draft begins.",
+      "captainWillingOn": "★ Willing to Captain",
+      "captainWillingOff": "☆ Regular Player",
+      "withdraw": "Withdraw",
+      "withdrawConfirm": "Withdraw your registration from this tournament?",
+      "openRegTitle": "Registration is Open",
+      "openRegDesc": "Select your primary Riot account and join the tournament pool.",
+      "registerNow": "Register Now →"
+    },
+    "tabs": {
+      "lobby": "Player Pool",
+      "teams": "Formed Teams"
+    },
+    "lobby": {
+      "searchPlaceholder": "Search by player or rank...",
+      "onlyCaptains": "Captains only",
+      "empty": "No players have registered for this tournament yet.",
+      "emptyFiltered": "No participants match your current filters.",
+      "colIndex": "#",
+      "colPlayer": "Player",
+      "colRank": "Rank",
+      "colRole": "Pool Role",
+      "colStats": "Stats",
+      "meBadge": "YOU",
+      "captainCandidate": "★ Captain Candidate",
+      "regularPlayer": "Player"
+    },
+    "teams": {
+      "seed": "SEED #{seed}",
+      "budgetSpent": "{spent} / {budget} pts",
+      "captainTag": "Captain"
+    }
   }
 }

@@ -28,3 +28,70 @@ export interface RegistrationEntry {
   region: string
   isCaptainWilling: boolean
 }
+
+export interface SocialStatLinks {
+  opgg: string | null
+  leagueOfGraphs: string | null
+  dpm: string | null
+}
+
+export interface MyRegistration {
+  id: number
+  riotId?: string
+  region?: string
+  lolRank: string
+  tierSlug?: string
+  secondaryAccounts?: { riotId: string; region?: string; lolRank?: string | null }[]
+  isCaptainWilling: boolean
+  links: SocialStatLinks
+  registeredAt: string
+}
+
+export interface MyTeamSummary {
+  teamId: number
+  teamName: string
+  seedOrder: number
+  role: 'captain' | 'player'
+  roundNumber?: number
+}
+
+export interface TournamentHub extends Tournament {
+  registeredTeams: number
+  draftMode: 'budget' | 'free'
+  teamBudget: number | null
+  isRegistered: boolean
+  myRegistrations: MyRegistration[]
+  myTeam: MyTeamSummary | null
+}
+
+export interface LobbyParticipant {
+  id: number
+  user: {
+    id: number
+    username: string
+    avatar: string | null
+    discordId: string
+  }
+  lolRank: string | null
+  isCaptainWilling: boolean
+  links: SocialStatLinks
+}
+
+export interface DraftTeamMember {
+  userId: number | null
+  username: string
+  lolRank: string
+  cost: number
+  roundNumber?: number
+}
+
+export interface DraftTeamSummary {
+  id: number
+  name: string
+  seedOrder: number
+  rollValue: number | null
+  captainCost: number
+  totalSpent: number
+  captain: DraftTeamMember
+  roster: DraftTeamMember[]
+}

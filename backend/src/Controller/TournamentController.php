@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Repository\TournamentRegistrationRepository;
 use App\Repository\TournamentRepository;
 use App\Service\League\RankTierResolver;
+use App\Service\TournamentEventPublisher;
 use App\Service\TournamentRegistrationService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -275,6 +276,7 @@ class TournamentController extends AbstractController
     public function create(
         Request $request,
         EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
         LoggerInterface $logger,
     ): JsonResponse {
         $payload = json_decode($request->getContent(), true);
@@ -319,6 +321,8 @@ class TournamentController extends AbstractController
             $em->persist($tournament);
             $em->flush();
 
+            $eventPublisher->publishTournamentChanged((int) $tournament->getId(), 'tournament_created');
+
             return $this->json([
                 'message' => 'Tournament created successfully',
                 'id' => $tournament->getId(),
@@ -346,6 +350,7 @@ class TournamentController extends AbstractController
         int $id,
         Request $request,
         TournamentRegistrationService $registrationService,
+        TournamentEventPublisher $eventPublisher,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user) {
@@ -359,6 +364,7 @@ class TournamentController extends AbstractController
 
         try {
             $registrations = $registrationService->registerUser($user, $id, $payload);
+            $eventPublisher->publishTournamentChanged($id, 'registration_created');
 
             return $this->json([
                 'message' => 'Successfully registered for the tournament',
@@ -382,6 +388,7 @@ class TournamentController extends AbstractController
         int $id,
         int $regId,
         EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user) {
@@ -408,6 +415,7 @@ class TournamentController extends AbstractController
 
         $reg->setIsCaptainWilling(!$reg->isCaptainWilling());
         $em->flush();
+        $eventPublisher->publishTournamentChanged($id, 'registration_updated');
 
         return $this->json([
             'id' => $reg->getId(),
@@ -420,6 +428,7 @@ class TournamentController extends AbstractController
         int $id,
         int $regId,
         EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user) {
@@ -446,6 +455,7 @@ class TournamentController extends AbstractController
 
         $em->remove($reg);
         $em->flush();
+        $eventPublisher->publishTournamentChanged($id, 'registration_deleted');
 
         return $this->json(['deleted' => true]);
     }
