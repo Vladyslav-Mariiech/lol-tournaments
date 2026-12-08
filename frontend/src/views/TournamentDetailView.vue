@@ -2,7 +2,9 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useI18n } from 'vue-i18n'
 import AppHeader from '@/components/AppHeader.vue'
+import { resolveApiError } from '@/utils/apiError'
 
 interface MyRegistration {
   id: number
@@ -77,6 +79,7 @@ interface DraftTeamSummary {
 }
 
 const route = useRoute()
+const { t, te } = useI18n({ useScope: 'global' })
 const authStore = useAuthStore()
 const tournamentId = Number(route.params.id || 1)
 
@@ -130,7 +133,8 @@ async function loadAll() {
     ])
 
     if (!hubRes.ok) {
-      throw new Error('Турнир не найден')
+      const errData = await hubRes.json().catch(() => null)
+      throw new Error(resolveApiError(errData, t, te, t('errors.TOURNAMENT_NOT_FOUND')))
     }
 
     hub.value = await hubRes.json()
@@ -149,7 +153,7 @@ async function loadAll() {
       activeTab.value = 'teams'
     }
   } catch (e: unknown) {
-    errorMsg.value = e instanceof Error ? e.message : 'Ошибка загрузки турнира'
+    errorMsg.value = e instanceof Error ? e.message : t('errors.TOURNAMENT_LOAD_FAILED')
   } finally {
     isLoading.value = false
   }
@@ -160,10 +164,14 @@ async function toggleMyCaptain(reg: MyRegistration) {
     isMutating.value = true
     const res = await fetch(`/api/tournaments/${tournamentId}/my-registrations/${reg.id}/captain`, {
       method: 'PATCH',
+      headers: { Accept: 'application/json' },
       credentials: 'include',
     })
     if (res.ok) {
       await loadAll()
+    } else {
+      const errData = await res.json().catch(() => null)
+      alert(resolveApiError(errData, t, te, t('errors.ACTION_FAILED')))
     }
   } finally {
     isMutating.value = false
@@ -175,10 +183,14 @@ async function withdrawRegistration(reg: MyRegistration) {
     isMutating.value = true
     const res = await fetch(`/api/tournaments/${tournamentId}/my-registrations/${reg.id}`, {
       method: 'DELETE',
+      headers: { Accept: 'application/json' },
       credentials: 'include',
     })
     if (res.ok) {
       await loadAll()
+    } else {
+      const errData = await res.json().catch(() => null)
+      alert(resolveApiError(errData, t, te, t('errors.ACTION_FAILED')))
     }
   } finally {
     isMutating.value = false

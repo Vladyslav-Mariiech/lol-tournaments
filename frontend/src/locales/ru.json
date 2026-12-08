@@ -320,5 +320,28 @@
       "saturday": "Суббота 18:00",
       "clear": "Очистить"
     }
+  },
+  "errors": {
+    "AUTH_REQUIRED": "Необходимо авторизоваться",
+    "INVALID_JSON_PAYLOAD": "Некорректный формат запроса",
+    "INVALID_DATE_FORMAT": "Указан некорректный формат даты или времени",
+    "TOURNAMENT_NOT_FOUND": "Турнир не найден",
+    "TOURNAMENT_NAME_REQUIRED": "Название турнира обязательно",
+    "TOURNAMENT_CREATE_FAILED": "Не удалось создать турнир. Попробуйте позже",
+    "BANNER_FILE_MISSING": "Файл изображения не передан (возможно, превышен лимит размера запроса)",
+    "BANNER_UPLOAD_INVALID": "Переданный файл повреждён или не прошёл проверку",
+    "BANNER_TOO_LARGE": "Максимальный размер изображения — 8 МБ",
+    "BANNER_UNSUPPORTED_FORMAT": "Поддерживаются только форматы PNG, JPG и WebP",
+    "BANNER_STORAGE_ERROR": "Ошибка хранилища изображений на сервере",
+    "BANNER_UPLOAD_FAILED": "Не удалось обработать загруженный баннер",
+    "REGISTRATION_NOT_FOUND": "Заявка не найдена",
+    "REGISTRATION_CLOSED": "Регистрация на этот турнир уже закрыта",
+    "WITHDRAW_AFTER_DRAFT_FORBIDDEN": "Нельзя отозвать заявку после старта драфта",
+    "ALREADY_REGISTERED": "Вы уже зарегистрированы на этот турнир",
+    "PRIMARY_ACCOUNT_REQUIRED": "Укажите основной Riot ID в профиле или в форме регистрации",
+    "ACCOUNT_LINK_FAILED": "Аккаунт #{index}: {reason}",
+    "TOURNAMENT_LOAD_FAILED": "Не удалось загрузить данные турнира",
+    "REGISTRATIONS_LOAD_FAILED": "Не удалось загрузить список участников",
+    "ACTION_FAILED": "Не удалось выполнить действие"
   }
 }

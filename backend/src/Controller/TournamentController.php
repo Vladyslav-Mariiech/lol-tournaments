@@ -12,6 +12,7 @@ use App\Repository\TournamentRepository;
 use App\Service\League\RankTierResolver;
 use App\Service\TournamentRegistrationService;
 use Doctrine\ORM\EntityManagerInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -68,7 +69,10 @@ class TournamentController extends AbstractController
     ): JsonResponse {
         $tournament = $tournamentRepository->find($id);
         if (!$tournament) {
-            return $this->json(['error' => 'Турнир не найден'], Response::HTTP_NOT_FOUND);
+            return $this->json([
+                'code' => 'TOURNAMENT_NOT_FOUND',
+                'error' => 'Tournament not found',
+            ], Response::HTTP_NOT_FOUND);
         }
 
         $totalRegistered = $registrationRepository->count(['tournament' => $tournament]);
@@ -158,19 +162,36 @@ class TournamentController extends AbstractController
 
     #[Route('/upload-banner', name: 'api_tournaments_upload_banner', methods: ['POST'])]
     #[IsGranted('ROLE_ADMIN')]
-    public function uploadBanner(Request $request): JsonResponse
+    public function uploadBanner(Request $request, LoggerInterface $logger): JsonResponse
     {
         try {
             $file = $request->files->get('file');
             if (!$file instanceof UploadedFile) {
-                return $this->json(['error' => 'Файл изображения не передан (возможно, превышен post_max_size)'], Response::HTTP_BAD_REQUEST);
+                $logger->warning('Tournament banner upload rejected: missing file or post_max_size exceeded');
+
+                return $this->json([
+                    'code' => 'BANNER_FILE_MISSING',
+                    'error' => 'Image file was not received (post_max_size may be exceeded)',
+                ], Response::HTTP_BAD_REQUEST);
             }
+
             if (!$file->isValid()) {
-                return $this->json(['error' => 'Ошибка загрузки: ' . $file->getErrorMessage()], Response::HTTP_BAD_REQUEST);
+                $logger->warning('Tournament banner upload rejected: invalid uploaded file', [
+                    'uploadErrorCode' => $file->getError(),
+                    'reason' => $file->getErrorMessage(),
+                ]);
+
+                return $this->json([
+                    'code' => 'BANNER_UPLOAD_INVALID',
+                    'error' => 'Uploaded file is invalid: ' . $file->getErrorMessage(),
+                ], Response::HTTP_BAD_REQUEST);
             }
 
             if ($file->getSize() > 8 * 1024 * 1024) {
-                return $this->json(['error' => 'Максимальный размер изображения — 8 МБ'], Response::HTTP_BAD_REQUEST);
+                return $this->json([
+                    'code' => 'BANNER_TOO_LARGE',
+                    'error' => 'Maximum image size is 8 MB',
+                ], Response::HTTP_BAD_REQUEST);
             }
 
             $imageInfo = @getimagesize($file->getPathname());
@@ -181,13 +202,23 @@ class TournamentController extends AbstractController
             ];
 
             if ($imageInfo === false || !isset($typeMap[$imageInfo[2]])) {
-                return $this->json(['error' => 'Поддерживаются только PNG, JPG и WebP'], Response::HTTP_BAD_REQUEST);
+                return $this->json([
+                    'code' => 'BANNER_UNSUPPORTED_FORMAT',
+                    'error' => 'Only PNG, JPG, and WebP formats are supported',
+                ], Response::HTTP_BAD_REQUEST);
             }
 
             $projectDir = (string) $this->getParameter('kernel.project_dir');
             $uploadDir = $projectDir . '/public/uploads/tournaments';
             if (!is_dir($uploadDir) && !@mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
-                return $this->json(['error' => 'Нет прав на создание директории public/uploads/tournaments'], Response::HTTP_INTERNAL_SERVER_ERROR);
+                $logger->error('Failed to create tournament banner upload directory', [
+                    'uploadDir' => $uploadDir,
+                ]);
+
+                return $this->json([
+                    'code' => 'BANNER_STORAGE_ERROR',
+                    'error' => 'Failed to initialize upload directory',
+                ], Response::HTTP_INTERNAL_SERVER_ERROR);
             }
 
             $baseName = bin2hex(random_bytes(12));
@@ -216,6 +247,7 @@ class TournamentController extends AbstractController
                     $filename = $baseName . '.webp';
                     if (@imagewebp($src, $uploadDir . '/' . $filename, 84)) {
                         imagedestroy($src);
+
                         return $this->json(['url' => '/uploads/tournaments/' . $filename], Response::HTTP_CREATED);
                     }
                     imagedestroy($src);
@@ -227,49 +259,86 @@ class TournamentController extends AbstractController
 
             return $this->json(['url' => '/uploads/tournaments/' . $filename], Response::HTTP_CREATED);
         } catch (\Throwable $e) {
-            return $this->json(['error' => $e->getMessage()], Response::HTTP_INTERNAL_SERVER_ERROR);
+            $logger->error('Unexpected error while uploading tournament banner', [
+                'exception' => $e,
+            ]);
+
+            return $this->json([
+                'code' => 'BANNER_UPLOAD_FAILED',
+                'error' => 'Failed to process uploaded banner',
+            ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
     }
 
     #[Route('', name: 'api_tournaments_create', methods: ['POST'])]
     #[IsGranted('ROLE_ADMIN')]
-    public function create(Request $request, EntityManagerInterface $em): JsonResponse
-    {
+    public function create(
+        Request $request,
+        EntityManagerInterface $em,
+        LoggerInterface $logger,
+    ): JsonResponse {
         $payload = json_decode($request->getContent(), true);
-
-        if (empty($payload['name'])) {
-            return $this->json(['error' => 'Название турнира обязательно'], Response::HTTP_BAD_REQUEST);
+        if (!is_array($payload)) {
+            return $this->json([
+                'code' => 'INVALID_JSON_PAYLOAD',
+                'error' => 'Invalid JSON request body',
+            ], Response::HTTP_BAD_REQUEST);
         }
 
-        $tournament = new Tournament();
-        $tournament->setName($payload['name']);
-        $tournament->setFormat($payload['format'] ?? '5v5');
-        $tournament->setMaxTeams((int) ($payload['maxTeams'] ?? 16));
-
-        if (!empty($payload['ratingAdjustmentDate'])) {
-            $tournament->setRatingAdjustmentDate(new \DateTime($payload['ratingAdjustmentDate']));
+        $name = trim((string) ($payload['name'] ?? ''));
+        if ($name === '') {
+            return $this->json([
+                'code' => 'TOURNAMENT_NAME_REQUIRED',
+                'error' => 'Tournament name is required',
+            ], Response::HTTP_BAD_REQUEST);
         }
 
-        if (!empty($payload['draftDate'])) {
-            $tournament->setDraftDate(new \DateTime($payload['draftDate']));
+        try {
+            $tournament = new Tournament();
+            $tournament->setName($name);
+            $tournament->setFormat((string) ($payload['format'] ?? '5v5'));
+            $tournament->setMaxTeams((int) ($payload['maxTeams'] ?? 16));
+
+            if (($ratingAdjustmentDate = $this->parseDateTime($payload['ratingAdjustmentDate'] ?? null, 'ratingAdjustmentDate')) !== null) {
+                $tournament->setRatingAdjustmentDate($ratingAdjustmentDate);
+            }
+
+            if (($draftDate = $this->parseDateTime($payload['draftDate'] ?? null, 'draftDate')) !== null) {
+                $tournament->setDraftDate($draftDate);
+            }
+
+            if (($startDate = $this->parseDateTime($payload['startDate'] ?? null, 'startDate')) !== null) {
+                $tournament->setStartDate($startDate);
+            }
+
+            $bannerUrl = isset($payload['bannerUrl']) ? trim((string) $payload['bannerUrl']) : '';
+            if ($bannerUrl !== '') {
+                $tournament->setBannerUrl(mb_substr($bannerUrl, 0, 512));
+            }
+
+            $em->persist($tournament);
+            $em->flush();
+
+            return $this->json([
+                'message' => 'Tournament created successfully',
+                'id' => $tournament->getId(),
+            ], Response::HTTP_CREATED);
+        } catch (BadRequestHttpException $e) {
+            return $this->json([
+                'code' => 'INVALID_DATE_FORMAT',
+                'error' => $e->getMessage(),
+            ], Response::HTTP_BAD_REQUEST);
+        } catch (\Throwable $e) {
+            $logger->error('Failed to create tournament', [
+                'name' => $name,
+                'exception' => $e,
+            ]);
+
+            return $this->json([
+                'code' => 'TOURNAMENT_CREATE_FAILED',
+                'error' => 'Failed to create tournament',
+            ], Response::HTTP_INTERNAL_SERVER_ERROR);
         }
-
-        if (!empty($payload['startDate'])) {
-            $tournament->setStartDate(new \DateTime($payload['startDate']));
-        }
-
-        $bannerUrl = isset($payload['bannerUrl']) ? trim((string) $payload['bannerUrl']) : '';
-        if ($bannerUrl !== '') {
-            $tournament->setBannerUrl(mb_substr($bannerUrl, 0, 512));
-        }
-
-        $em->persist($tournament);
-        $em->flush();
-
-        return $this->json([
-            'message' => 'Турнир успешно создан',
-            'id' => $tournament->getId(),
-        ], Response::HTTP_CREATED);
     }
 
     #[Route('/{id}/register', name: 'api_tournaments_register', methods: ['POST'])]
@@ -280,7 +349,10 @@ class TournamentController extends AbstractController
         #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user) {
-            return $this->json(['error' => 'Необходимо авторизоваться'], Response::HTTP_UNAUTHORIZED);
+            return $this->json([
+                'code' => 'AUTH_REQUIRED',
+                'error' => 'Authentication required',
+            ], Response::HTTP_UNAUTHORIZED);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
@@ -289,13 +361,19 @@ class TournamentController extends AbstractController
             $registrations = $registrationService->registerUser($user, $id, $payload);
 
             return $this->json([
-                'message' => 'Вы успешно зарегистрированы на турнир!',
+                'message' => 'Successfully registered for the tournament',
                 'totalRegistered' => count($registrations),
             ], Response::HTTP_CREATED);
         } catch (NotFoundHttpException $e) {
-            return $this->json(['error' => $e->getMessage()], Response::HTTP_NOT_FOUND);
+            return $this->json([
+                'code' => 'TOURNAMENT_NOT_FOUND',
+                'error' => $e->getMessage(),
+            ], Response::HTTP_NOT_FOUND);
         } catch (BadRequestHttpException $e) {
-            return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
+            return $this->json([
+                'code' => 'REGISTRATION_FAILED',
+                'error' => $e->getMessage(),
+            ], Response::HTTP_BAD_REQUEST);
         }
     }
 
@@ -307,16 +385,25 @@ class TournamentController extends AbstractController
         #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user) {
-            return $this->json(['error' => 'Необходимо авторизоваться'], Response::HTTP_UNAUTHORIZED);
+            return $this->json([
+                'code' => 'AUTH_REQUIRED',
+                'error' => 'Authentication required',
+            ], Response::HTTP_UNAUTHORIZED);
         }
 
         $reg = $em->getRepository(TournamentRegistration::class)->find($regId);
         if (!$reg || $reg->getTournament()?->getId() !== $id || $reg->getUser()?->getId() !== $user->getId()) {
-            return $this->json(['error' => 'Заявка не найдена'], Response::HTTP_NOT_FOUND);
+            return $this->json([
+                'code' => 'REGISTRATION_NOT_FOUND',
+                'error' => 'Registration not found',
+            ], Response::HTTP_NOT_FOUND);
         }
 
         if ($reg->getTournament()->getStatus() !== 'registration') {
-            return $this->json(['error' => 'Регистрация уже закрыта'], Response::HTTP_BAD_REQUEST);
+            return $this->json([
+                'code' => 'REGISTRATION_CLOSED',
+                'error' => 'Registration is already closed',
+            ], Response::HTTP_BAD_REQUEST);
         }
 
         $reg->setIsCaptainWilling(!$reg->isCaptainWilling());
@@ -336,16 +423,25 @@ class TournamentController extends AbstractController
         #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user) {
-            return $this->json(['error' => 'Необходимо авторизоваться'], Response::HTTP_UNAUTHORIZED);
+            return $this->json([
+                'code' => 'AUTH_REQUIRED',
+                'error' => 'Authentication required',
+            ], Response::HTTP_UNAUTHORIZED);
         }
 
         $reg = $em->getRepository(TournamentRegistration::class)->find($regId);
         if (!$reg || $reg->getTournament()?->getId() !== $id || $reg->getUser()?->getId() !== $user->getId()) {
-            return $this->json(['error' => 'Заявка не найдена'], Response::HTTP_NOT_FOUND);
+            return $this->json([
+                'code' => 'REGISTRATION_NOT_FOUND',
+                'error' => 'Registration not found',
+            ], Response::HTTP_NOT_FOUND);
         }
 
         if ($reg->getTournament()->getStatus() !== 'registration') {
-            return $this->json(['error' => 'Нельзя отозвать заявку после старта драфта'], Response::HTTP_BAD_REQUEST);
+            return $this->json([
+                'code' => 'WITHDRAW_AFTER_DRAFT_FORBIDDEN',
+                'error' => 'Cannot withdraw registration after draft has started',
+            ], Response::HTTP_BAD_REQUEST);
         }
 
         $em->remove($reg);
@@ -364,7 +460,10 @@ class TournamentController extends AbstractController
         $tournament = $tournamentRepository->find($id);
 
         if (!$tournament) {
-            return $this->json(['error' => 'Турнир не найден'], Response::HTTP_NOT_FOUND);
+            return $this->json([
+                'code' => 'TOURNAMENT_NOT_FOUND',
+                'error' => 'Tournament not found',
+            ], Response::HTTP_NOT_FOUND);
         }
 
         $registrations = $registrationRepository->findBy(
@@ -410,5 +509,22 @@ class TournamentController extends AbstractController
             'totalRegistrations' => count($data),
             'registrations' => $data,
         ]);
+    }
+
+    private function parseDateTime(mixed $value, string $field): ?\DateTime
+    {
+        if ($value === null || $value === '') {
+            return null;
+        }
+
+        if (!is_string($value)) {
+            throw new BadRequestHttpException(sprintf('Invalid date format for field "%s"', $field));
+        }
+
+        try {
+            return new \DateTime($value);
+        } catch (\Throwable) {
+            throw new BadRequestHttpException(sprintf('Invalid date format for field "%s"', $field));
+        }
     }
 }

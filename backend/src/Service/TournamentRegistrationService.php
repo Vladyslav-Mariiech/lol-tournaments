@@ -4,11 +4,12 @@ namespace App\Service;
 
 use App\Entity\TournamentRegistration;
 use App\Entity\User;
+use App\Exception\ApiException;
 use App\Repository\TournamentRegistrationRepository;
 use App\Repository\TournamentRepository;
 use Doctrine\ORM\EntityManagerInterface;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Psr\Log\LoggerInterface;
+use Symfony\Component\HttpFoundation\Response;
 
 class TournamentRegistrationService
 {
@@ -18,6 +19,7 @@ class TournamentRegistrationService
         private readonly UserAccountService $accountService,
         private readonly RiotApiService $riotApiService,
         private readonly EntityManagerInterface $em,
+        private readonly LoggerInterface $logger,
     ) {}
 
     /**
@@ -27,11 +29,19 @@ class TournamentRegistrationService
     {
         $tournament = $this->tournamentRepository->find($tournamentId);
         if (!$tournament) {
-            throw new NotFoundHttpException('Турнир не найден');
+            throw new ApiException(
+                'TOURNAMENT_NOT_FOUND',
+                'Tournament not found',
+                Response::HTTP_NOT_FOUND,
+            );
         }
 
         if ($tournament->getStatus() !== 'registration') {
-            throw new BadRequestHttpException('Регистрация на этот турнир закрыта');
+            throw new ApiException(
+                'REGISTRATION_CLOSED',
+                'Registration for this tournament is closed',
+                Response::HTTP_BAD_REQUEST,
+            );
         }
 
         $alreadyRegistered = $this->registrationRepository->findOneBy([
@@ -40,10 +50,13 @@ class TournamentRegistrationService
         ]);
 
         if ($alreadyRegistered) {
-            throw new BadRequestHttpException('Вы уже зарегистрированы на этот турнир');
+            throw new ApiException(
+                'ALREADY_REGISTERED',
+                'You are already registered for this tournament',
+                Response::HTTP_BAD_REQUEST,
+            );
         }
 
-        // 1. Привязываем новые аккаунты, если они переданы в форме регистрации
         $accountsData = is_array($payload['accounts'] ?? null) ? $payload['accounts'] : [];
         $captainWilling = (bool) ($payload['isCaptainWilling'] ?? false);
         $chosenPrimaryId = isset($payload['primaryAccountId']) ? (int) $payload['primaryAccountId'] : null;
@@ -68,13 +81,29 @@ class TournamentRegistrationService
                     if ($makePrimary) {
                         $chosenPrimaryId = $linked->getId();
                     }
-                } catch (\Exception $e) {
-                    throw new BadRequestHttpException(sprintf('Аккаунт #%d: %s', $index + 1, $e->getMessage()));
+                } catch (\Throwable $e) {
+                    $this->logger->warning('Failed to link Riot account during tournament registration', [
+                        'userId' => $user->getId(),
+                        'tournamentId' => $tournamentId,
+                        'riotId' => $riotId,
+                        'region' => $region,
+                        'reason' => $e->getMessage(),
+                    ]);
+
+                    throw new ApiException(
+                        'ACCOUNT_LINK_FAILED',
+                        sprintf('Account #%d: %s', $index + 1, $e->getMessage()),
+                        Response::HTTP_BAD_REQUEST,
+                        [
+                            'index' => $index + 1,
+                            'reason' => $e->getMessage(),
+                        ],
+                        $e,
+                    );
                 }
             }
         }
 
-        // 2. Если игрок выбрал конкретный аккаунт как основной при подаче заявки — фиксируем это в профиле
         if ($chosenPrimaryId !== null) {
             $currentPrimary = $user->getPrimaryRiotLeagueAccount();
             if (!$currentPrimary || $currentPrimary->getId() !== $chosenPrimaryId) {
@@ -82,15 +111,18 @@ class TournamentRegistrationService
             }
         }
 
-        // 3. Создаём единую заявку по основному аккаунту + прикрепляем список твинков
         $primaryAccount = $user->getPrimaryRiotLeagueAccount();
         if (!$primaryAccount) {
-            throw new BadRequestHttpException('Укажите основной Riot ID в профиле или в форме регистрации');
+            throw new ApiException(
+                'PRIMARY_ACCOUNT_REQUIRED',
+                'Specify a primary Riot ID in your profile or in the registration form',
+                Response::HTTP_BAD_REQUEST,
+            );
         }
 
         $links = $this->riotApiService->buildExternalLinks(
             $primaryAccount->getRiotId(),
-            $primaryAccount->getRegion() ?? 'euw1'
+            $primaryAccount->getRegion() ?? 'euw1',
         );
 
         $registration = new TournamentRegistration();

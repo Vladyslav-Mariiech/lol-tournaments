@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LolAccount, RegistrationEntry, Tournament } from '@/types/tournament'
+import { resolveApiError } from '@/utils/apiError'
 
 const props = defineProps<{
   tournament: Tournament | null
@@ -13,7 +14,7 @@ const emit = defineEmits<{
   registered: []
 }>()
 
-const { t } = useI18n({ useScope: 'global' })
+const { t, te } = useI18n({ useScope: 'global' })
 
 const entries = ref<RegistrationEntry[]>([])
 const errorMsg = ref<string | null>(null)
@@ -87,15 +88,19 @@ async function submit() {
     const data = await res.json().catch(() => null)
 
     if (res.ok) {
-      alert(data?.message || t('modal.successFallback'))
+      alert(t('modal.successFallback'))
       emit('registered')
       emit('close')
     } else {
-      errorMsg.value =
-        data?.error || data?.detail || t('modal.serverError', { status: res.status })
+      errorMsg.value = resolveApiError(
+        data,
+        t,
+        te,
+        t('modal.serverError', { status: res.status }),
+      )
     }
   } catch (e) {
-    console.error('Ошибка регистрации:', e)
+    console.error('Tournament registration failed:', e)
     errorMsg.value = t('modal.networkError')
   } finally {
     isSubmitting.value = false

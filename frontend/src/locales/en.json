@@ -321,5 +321,28 @@
       "saturday": "Saturday 18:00",
       "clear": "Clear"
     }
+  },
+  "errors": {
+    "AUTH_REQUIRED": "Authentication required",
+    "INVALID_JSON_PAYLOAD": "Invalid request payload",
+    "INVALID_DATE_FORMAT": "Invalid date or time format",
+    "TOURNAMENT_NOT_FOUND": "Tournament not found",
+    "TOURNAMENT_NAME_REQUIRED": "Tournament name is required",
+    "TOURNAMENT_CREATE_FAILED": "Failed to create tournament. Please try again later",
+    "BANNER_FILE_MISSING": "Image file was not received (request size limit may be exceeded)",
+    "BANNER_UPLOAD_INVALID": "Uploaded file is corrupted or invalid",
+    "BANNER_TOO_LARGE": "Maximum image size is 8 MB",
+    "BANNER_UNSUPPORTED_FORMAT": "Only PNG, JPG, and WebP formats are supported",
+    "BANNER_STORAGE_ERROR": "Server image storage error",
+    "BANNER_UPLOAD_FAILED": "Failed to process uploaded banner",
+    "REGISTRATION_NOT_FOUND": "Registration not found",
+    "REGISTRATION_CLOSED": "Registration for this tournament is already closed",
+    "WITHDRAW_AFTER_DRAFT_FORBIDDEN": "Cannot withdraw registration after draft has started",
+    "ALREADY_REGISTERED": "You are already registered for this tournament",
+    "PRIMARY_ACCOUNT_REQUIRED": "Specify a primary Riot ID in your profile or in the registration form",
+    "ACCOUNT_LINK_FAILED": "Account #{index}: {reason}",
+    "TOURNAMENT_LOAD_FAILED": "Failed to load tournament details",
+    "REGISTRATIONS_LOAD_FAILED": "Failed to load participant list",
+    "ACTION_FAILED": "Failed to perform action"
   }
 }

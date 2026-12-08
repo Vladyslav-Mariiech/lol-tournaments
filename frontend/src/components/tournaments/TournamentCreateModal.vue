@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { resolveApiError } from '@/utils/apiError'
 import TournamentDateTimePicker from './TournamentDateTimePicker.vue'
 
 const props = defineProps<{
@@ -12,7 +13,7 @@ const emit = defineEmits<{
   created: []
 }>()
 
-const { t } = useI18n({ useScope: 'global' })
+const { t, te } = useI18n({ useScope: 'global' })
 
 const TEAM_PRESETS = [4, 8, 12, 16] as const
 
@@ -149,7 +150,7 @@ async function uploadSelectedFile(file: File): Promise<string> {
   const data = await res.json().catch(() => null)
   if (!res.ok || !data?.url) {
     throw new Error(
-      data?.error || data?.detail || `${t('modal.bannerUploadFailed')} (HTTP ${res.status})`,
+      resolveApiError(data, t, te, `${t('modal.bannerUploadFailed')} (HTTP ${res.status})`),
     )
   }
   return String(data.url)
@@ -191,7 +192,7 @@ async function submit() {
       emit('close')
     } else {
       const err = await res.json().catch(() => null)
-      alert(err?.error || err?.detail || t('modal.serverError', { status: res.status }))
+      alert(resolveApiError(err, t, te, t('modal.serverError', { status: res.status })))
     }
   } catch (e) {
     alert(e instanceof Error ? e.message : t('modal.networkError'))
@@ -640,8 +641,10 @@ onBeforeUnmount(revokeObjectPreview)
 .preview-title {
   position: relative;
   z-index: 1;
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 20px;
+  font-family: 'Manrope', sans-serif;
+  font-size: 17px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
   color: #f4f1f8;
 }
 

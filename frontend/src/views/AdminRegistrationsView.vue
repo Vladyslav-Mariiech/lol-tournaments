@@ -2,7 +2,9 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useI18n } from 'vue-i18n'
 import AppHeader from '@/components/AppHeader.vue'
+import { resolveApiError } from '@/utils/apiError'
 
 interface User {
   id: number
@@ -88,6 +90,7 @@ const SCORE_TO_TIER = [
 ]
 
 const route = useRoute()
+const { t, te } = useI18n({ useScope: 'global' })
 const authStore = useAuthStore()
 const tournamentId = Number(route.params.id || 1)
 
@@ -197,7 +200,8 @@ async function fetchRegistrations(silent = false) {
       credentials: 'include',
     })
     if (!response.ok) {
-      throw new Error('Не удалось загрузить список участников')
+      const errData = await response.json().catch(() => null)
+      throw new Error(resolveApiError(errData, t, te, t('errors.REGISTRATIONS_LOAD_FAILED')))
     }
     const data = await response.json()
     tournament.value = data.tournament
@@ -206,7 +210,7 @@ async function fetchRegistrations(silent = false) {
       data.registrations.some((r: Registration) => r.id === id),
     )
   } catch (e: unknown) {
-    errorMsg.value = e instanceof Error ? e.message : 'Ошибка запроса'
+    errorMsg.value = e instanceof Error ? e.message : t('errors.REGISTRATIONS_LOAD_FAILED')
   } finally {
     isLoading.value = false
   }
