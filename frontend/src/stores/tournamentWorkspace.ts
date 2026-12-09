@@ -1,0 +1,209 @@
+import { reactive } from 'vue'
+import { defineStore } from 'pinia'
+import type { TournamentHub } from '@/types/tournament'
+import type { DraftState } from '@/types/draft'
+
+export interface WorkspaceTournamentInfo {
+  id: number
+  name: string
+  format?: string
+  status?: string
+  bannerUrl?: string | null
+  maxTeams: number
+  draftMode?: 'budget' | 'free'
+  teamBudget?: number
+  rankCosts?: Record<string, number>
+}
+
+export interface WorkspaceRegistration {
+  id: number
+  user: {
+    id: number
+    username: string
+    avatar: string | null
+    avatarUrl?: string | null
+    discordId: string
+  }
+  riotId?: string | null
+  region?: string | null
+  lolRank: string | null
+  tierSlug?: string
+  secondaryAccounts?: Array<{
+    riotId?: string | null
+    region?: string | null
+    lolRank?: string | null
+  }> | null
+  isCaptainWilling: boolean
+  cost?: number
+  customCost?: number | null
+  stats?: {
+    mainRoles?: string[]
+    rolePercentages?: Record<string, number>
+    solo?: {
+      tier?: string
+      division?: string
+      lp?: number
+      wins?: number
+      losses?: number
+      games?: number
+      winrate?: number
+    } | null
+  } | null
+  links: {
+    opgg: string | null
+    leagueOfGraphs: string | null
+    dpm: string | null
+  }
+  registeredAt: string
+}
+
+export interface TournamentWorkspaceEntry {
+  hub: TournamentHub | null
+  tournamentMeta: WorkspaceTournamentInfo | null
+  registrations: WorkspaceRegistration[] | null
+  draftState: DraftState | null
+  draftPreviewTeamsCount: number | null
+  draftPreviewBudget: number | null
+  draftPreviewMode: 'budget' | 'free' | null
+  isDraftMuted: boolean
+  isRealtimeConnected: boolean
+  error: string | null
+}
+
+function createEmptyEntry(): TournamentWorkspaceEntry {
+  return {
+    hub: null,
+    tournamentMeta: null,
+    registrations: null,
+    draftState: null,
+    draftPreviewTeamsCount: null,
+    draftPreviewBudget: null,
+    draftPreviewMode: null,
+    isDraftMuted: false,
+    isRealtimeConnected: false,
+    error: null,
+  }
+}
+
+export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', () => {
+  const entries = reactive<Record<number, TournamentWorkspaceEntry>>({})
+  const inflight = new Map<string, Promise<unknown>>()
+
+  function ensure(id: number): TournamentWorkspaceEntry {
+    if (!entries[id]) {
+      entries[id] = createEmptyEntry()
+    }
+    return entries[id]!
+  }
+
+  function dedupe<T>(key: string, loader: () => Promise<T>): Promise<T> {
+    const existing = inflight.get(key) as Promise<T> | undefined
+    if (existing) return existing
+    const p = loader().finally(() => {
+      inflight.delete(key)
+    })
+    inflight.set(key, p)
+    return p
+  }
+
+  async function fetchHub(id: number, force = false): Promise<TournamentHub | null> {
+    const entry = ensure(id)
+    if (entry.hub && !force) {
+      void fetchHub(id, true)
+      return entry.hub
+    }
+    return dedupe(`hub:${id}`, async () => {
+      const res = await fetch(`/api/tournaments/${id}`, { credentials: 'include' })
+      if (!res.ok) {
+        const err = await res.json().catch(() => null)
+        throw new Error(err?.error || 'TOURNAMENT_NOT_FOUND')
+      }
+      const data: TournamentHub = await res.json()
+      entry.hub = data
+      entry.error = null
+      return data
+    })
+  }
+
+  async function fetchRegistrations(
+    id: number,
+    force = false,
+  ): Promise<WorkspaceRegistration[] | null> {
+    const entry = ensure(id)
+    if (entry.registrations !== null && !force) {
+      void fetchRegistrations(id, true)
+      return entry.registrations
+    }
+    return dedupe(`regs:${id}`, async () => {
+      const res = await fetch(`/api/tournaments/${id}/registrations`, { credentials: 'include' })
+      if (!res.ok) {
+        const err = await res.json().catch(() => null)
+        throw new Error(err?.error || 'REGISTRATIONS_LOAD_FAILED')
+      }
+      const data = await res.json()
+      entry.tournamentMeta = data.tournament ?? entry.tournamentMeta
+      entry.registrations = data.registrations ?? []
+      if (entry.hub && Array.isArray(entry.registrations)) {
+        entry.hub.registeredTeams = entry.registrations.length
+      }
+      entry.error = null
+      return entry.registrations
+    })
+  }
+
+  async function fetchDraft(id: number, force = false): Promise<DraftState | null> {
+    const entry = ensure(id)
+    if (entry.draftState !== null && !force) {
+      void fetchDraft(id, true)
+      return entry.draftState
+    }
+    return dedupe(`draft:${id}`, async () => {
+      const res = await fetch(`/api/tournaments/${id}/draft`, {
+        credentials: 'include',
+        cache: 'no-store',
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data?.error || 'DRAFT_LOAD_FAILED')
+      }
+      entry.draftState = data
+      entry.error = null
+      return data
+    })
+  }
+
+  async function refreshAll(id: number, force = false): Promise<void> {
+    await Promise.allSettled([
+      fetchHub(id, force),
+      fetchRegistrations(id, force),
+      fetchDraft(id, force),
+    ])
+  }
+
+  function setDraftState(id: number, next: DraftState | null) {
+    const entry = ensure(id)
+    entry.draftState = next
+    if (next && entry.hub) {
+      entry.hub.status = next.tournament.status
+    }
+  }
+
+  function setRegistrations(id: number, next: WorkspaceRegistration[]) {
+    const entry = ensure(id)
+    entry.registrations = next
+    if (entry.hub) {
+      entry.hub.registeredTeams = next.length
+    }
+  }
+
+  return {
+    entries,
+    ensure,
+    fetchHub,
+    fetchRegistrations,
+    fetchDraft,
+    refreshAll,
+    setDraftState,
+    setRegistrations,
+  }
+})

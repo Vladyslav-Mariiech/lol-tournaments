@@ -17,25 +17,31 @@ const router = createRouter({
       meta: { requiresAdmin: true },
     },
     {
-      path: '/admin/tournaments/:id/registrations',
-      name: 'admin-registrations',
-      component: () => import('../views/AdminRegistrationsView.vue'),
-      meta: { requiresAdmin: true },
-    },
-    {
       path: '/tournaments',
       name: 'tournaments',
       component: () => import('@/views/TournamentsView.vue'),
     },
     {
-      path: '/tournaments/:id/draft',
-      name: 'tournament-draft',
-      component: () => import('@/views/TournamentDraftView.vue'),
-    },
-    {
       path: '/tournaments/:id',
-      name: 'tournament-detail',
-      component: () => import('@/views/TournamentDetailView.vue'),
+      component: () => import('@/layouts/TournamentWorkspaceLayout.vue'),
+      children: [
+        {
+          path: '',
+          name: 'tournament-detail',
+          component: () => import('@/views/TournamentDetailView.vue'),
+        },
+        {
+          path: 'draft',
+          name: 'tournament-draft',
+          component: () => import('@/views/TournamentDraftView.vue'),
+        },
+        {
+          path: '/admin/tournaments/:id/registrations',
+          name: 'admin-registrations',
+          component: () => import('@/views/AdminRegistrationsView.vue'),
+          meta: { requiresAdmin: true },
+        },
+      ],
     },
   ],
 })

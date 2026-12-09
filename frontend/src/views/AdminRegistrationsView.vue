@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import { useI18n } from 'vue-i18n'
 import AppHeader from '@/components/AppHeader.vue'
 import TournamentSubNav from '@/components/TournamentSubNav.vue'
@@ -108,11 +109,35 @@ const DEFAULT_DISCORD_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png'
 const route = useRoute()
 const { t, te } = useI18n({ useScope: 'global' })
 const authStore = useAuthStore()
+const workspaceStore = useTournamentWorkspaceStore()
 const tournamentId = Number(route.params.id || 1)
+const wsEntry = computed(() => workspaceStore.ensure(tournamentId))
 
-const tournament = ref<TournamentInfo | null>(null)
-const registrations = ref<Registration[]>([])
-const isLoading = ref(true)
+const tournament = computed<TournamentInfo | null>(() => {
+  if (wsEntry.value.tournamentMeta) return wsEntry.value.tournamentMeta
+  if (wsEntry.value.hub) {
+    return {
+      id: wsEntry.value.hub.id,
+      name: wsEntry.value.hub.name,
+      format: wsEntry.value.hub.format,
+      status: wsEntry.value.hub.status,
+      bannerUrl: wsEntry.value.hub.bannerUrl,
+      maxTeams: wsEntry.value.hub.maxTeams,
+      draftMode: wsEntry.value.hub.draftMode,
+      teamBudget: wsEntry.value.hub.teamBudget ?? 30,
+    }
+  }
+  return null
+})
+
+const registrations = computed<Registration[]>({
+  get: () => (wsEntry.value.registrations as Registration[] | null) ?? [],
+  set: (next) => {
+    workspaceStore.setRegistrations(tournamentId, next as never)
+  },
+})
+
+const isLoading = computed(() => wsEntry.value.registrations === null)
 const isMutating = ref(false)
 const isSyncingRiot = ref(false)
 const syncingRowId = ref<number | null>(null)
@@ -556,24 +581,14 @@ function rankSelectOptions(currentRank: string | null): string[] {
 
 async function fetchRegistrations(silent = false) {
   try {
-    if (!silent) isLoading.value = true
-    errorMsg.value = ''
-    const response = await fetch(`/api/tournaments/${tournamentId}/registrations`, {
-      credentials: 'include',
-    })
-    if (!response.ok) {
-      const errData = await response.json().catch(() => null)
-      throw new Error(resolveApiError(errData, t, te, t('errors.REGISTRATIONS_LOAD_FAILED')))
-    }
-    const data = await response.json()
-    tournament.value = data.tournament
-    registrations.value = data.registrations
+    if (!silent) errorMsg.value = ''
+    await workspaceStore.fetchRegistrations(tournamentId, silent)
     selectedIds.value = selectedIds.value.filter((id) =>
-      data.registrations.some((r: Registration) => r.id === id),
+      registrations.value.some((r: Registration) => r.id === id),
     )
     if (
       inspectedRegId.value !== null &&
-      !data.registrations.some((r: Registration) => r.id === inspectedRegId.value)
+      !registrations.value.some((r: Registration) => r.id === inspectedRegId.value)
     ) {
       inspectedRegId.value = null
     }
@@ -581,8 +596,6 @@ async function fetchRegistrations(silent = false) {
     if (!silent) {
       errorMsg.value = e instanceof Error ? e.message : t('errors.REGISTRATIONS_LOAD_FAILED')
     }
-  } finally {
-    isLoading.value = false
   }
 }
 
@@ -801,8 +814,9 @@ onMounted(async () => {
   if (!authStore.user && !authStore.isLoading) {
     await authStore.fetchUser()
   }
-  await fetchRegistrations()
   realtime.connect()
+  wsEntry.value.isRealtimeConnected = true
+  await fetchRegistrations(wsEntry.value.registrations !== null)
 })
 
 onUnmounted(() => {
@@ -814,71 +828,9 @@ onUnmounted(() => {
 
 <template>
   <div class="admin-page">
-    <AppHeader />
-
     <Transition name="fade">
       <div v-if="toastMsg" class="toast-pill">{{ toastMsg }}</div>
     </Transition>
-
-    <TournamentHubHero
-      :hub="heroHub"
-      :captains-count="captainCount"
-      :section-tag="t('adminRegistrations.eyebrow')"
-      :live-connected="realtime.isConnected.value"
-    >
-      <template #nav>
-        <TournamentSubNav
-          :tournament-id="tournamentId"
-          :registrations-count="registrations.length"
-        />
-      </template>
-
-      <template v-if="tournament && isBudgetMode" #counters>
-        <div class="counter-box">
-          <span class="counter-label">{{ t('adminRegistrations.kpi.slots') }}</span>
-          <strong class="counter-value">{{ registrations.length }} / {{ maxPlayerSlots }}</strong>
-          <span class="counter-sub">
-            {{
-              t('adminRegistrations.kpi.slotsSub', {
-                humans: humanCount,
-                bots: botCount,
-              })
-            }}
-          </span>
-        </div>
-
-        <div class="counter-box">
-          <span class="counter-label">{{ t('adminRegistrations.kpi.captains') }}</span>
-          <strong class="counter-value">
-            {{
-              t('adminRegistrations.kpi.captainsRatio', {
-                current: captainCount,
-                needed: requiredTeams,
-              })
-            }}
-          </strong>
-          <span class="counter-sub">{{ averageRankLabel }}</span>
-        </div>
-
-        <div
-          class="counter-box"
-          :title="
-            t('adminRegistrations.kpi.poolCostHint', {
-              teams: requiredTeams,
-              budget: tournament.teamBudget ?? 30,
-            })
-          "
-        >
-          <span class="counter-label">{{ t('adminRegistrations.kpi.poolCost') }}</span>
-          <strong class="counter-value">
-            {{ totalPoolCost }} / {{ totalTeamsBudget }}
-          </strong>
-          <span class="counter-sub">
-            {{ t('adminRegistrations.kpi.avgCostSub', { avg: averagePlayerCost }) }}
-          </span>
-        </div>
-      </template>
-    </TournamentHubHero>
 
     <div class="admin-shell">
 

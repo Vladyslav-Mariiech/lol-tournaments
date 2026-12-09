@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import { resolveApiError } from '@/utils/apiError'
 import AppHeader from '@/components/AppHeader.vue'
@@ -27,18 +28,24 @@ type HubTabKey = 'lobby' | 'teams'
 const route = useRoute()
 const { t, te } = useI18n({ useScope: 'global' })
 const authStore = useAuthStore()
+const workspaceStore = useTournamentWorkspaceStore()
 const tournamentId = Number(route.params.id || 1)
+const wsEntry = computed(() => workspaceStore.ensure(tournamentId))
 
-const hub = ref<TournamentHub | null>(null)
-const participants = ref<LobbyParticipant[]>([])
-const draftTeams = ref<DraftTeamSummary[]>([])
+const hub = computed(() => wsEntry.value.hub)
+const participants = computed<LobbyParticipant[]>(
+  () => (wsEntry.value.registrations as LobbyParticipant[] | null) ?? [],
+)
+const draftTeams = computed<DraftTeamSummary[]>(
+  () => (wsEntry.value.draftState?.teams as DraftTeamSummary[] | undefined) ?? [],
+)
 const userAccounts = ref<LolAccount[]>([])
 
 const activeTab = ref<HubTabKey>('lobby')
 const searchQuery = ref('')
 const onlyCaptains = ref(false)
 const hasAutoSelectedTeamsTab = ref(false)
-const isLoading = ref(true)
+const isLoading = computed(() => !hub.value)
 const isMutating = ref(false)
 const errorMsg = ref('')
 const registerTarget = ref<Tournament | null>(null)
@@ -81,36 +88,12 @@ async function fetchUserAccounts() {
 async function loadAll(silent = false) {
   try {
     if (!silent) {
-      isLoading.value = true
       errorMsg.value = ''
     }
-
-    const [hubRes, regRes, draftRes] = await Promise.all([
-      fetch(`/api/tournaments/${tournamentId}`, { credentials: 'include' }),
-      fetch(`/api/tournaments/${tournamentId}/registrations`, { credentials: 'include' }),
-      fetch(`/api/tournaments/${tournamentId}/draft`, { credentials: 'include' }),
-    ])
-
-    if (!hubRes.ok) {
-      if (!silent) {
-        const errData = await hubRes.json().catch(() => null)
-        throw new Error(resolveApiError(errData, t, te, t('errors.TOURNAMENT_NOT_FOUND')))
-      }
-      return
+    await workspaceStore.refreshAll(tournamentId, silent)
+    if (!hub.value) {
+      throw new Error(t('errors.TOURNAMENT_NOT_FOUND'))
     }
-
-    hub.value = await hubRes.json()
-
-    if (regRes.ok) {
-      const regData = await regRes.json()
-      participants.value = regData.registrations ?? []
-    }
-
-    if (draftRes.ok) {
-      const draftData = await draftRes.json()
-      draftTeams.value = draftData.teams ?? []
-    }
-
     if (
       !hasAutoSelectedTeamsTab.value &&
       hub.value &&
@@ -123,10 +106,6 @@ async function loadAll(silent = false) {
   } catch (e: unknown) {
     if (!silent) {
       errorMsg.value = e instanceof Error ? e.message : t('errors.TOURNAMENT_LOAD_FAILED')
-    }
-  } finally {
-    if (!silent) {
-      isLoading.value = false
     }
   }
 }
@@ -208,27 +187,15 @@ onMounted(async () => {
 
 <template>
   <div class="hub-page">
-    <AppHeader />
-
-    <div v-if="isLoading" class="hub-fallback-wrap">
+    <div v-if="isLoading && !errorMsg" class="hub-fallback-wrap">
       <div class="state-card">{{ t('tournamentHub.loading') }}</div>
     </div>
 
-    <div v-else-if="errorMsg" class="hub-fallback-wrap">
+    <div v-else-if="errorMsg && !hub" class="hub-fallback-wrap">
       <div class="state-card error">{{ errorMsg }}</div>
     </div>
 
     <template v-else-if="hub">
-      <TournamentHubHero :hub="hub" :captains-count="captainsCount">
-        <template #nav>
-          <TournamentSubNav
-            :tournament-id="tournamentId"
-            :registrations-count="participants.length"
-            :is-draft-live="hub.status === 'drafting'"
-          />
-        </template>
-      </TournamentHubHero>
-
       <main class="hub-workspace">
         <section class="hub-board">
           <div class="board-header">
