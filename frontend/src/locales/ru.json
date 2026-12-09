@@ -474,8 +474,8 @@
       "seedError": "Ошибка генерации ботов",
       "toggleExpand": "Настройки генератора",
       "toggleCollapse": "Свернуть",
-      "hidePanel": "Скрыть панель",
-      "showPanel": "Генератор ботов ({count})"
+      "expandBar": "Развернуть",
+      "collapseBar": "Свернуть"
     },
     "filters": {
       "all": "Все ({count})",
@@ -483,9 +483,8 @@
       "bots": "Боты ({count})",
       "humans": "Живые ({count})",
       "searchPlaceholder": "Поиск по Riot ID, нику, твинку или рангу...",
-      "hideBots": "Скрыть ботов",
-      "showBots": "Показать ботов ({count})",
-      "attention": "Требуют внимания ({count})"
+      "attention": "Требуют внимания ({count})",
+      "showBotsToggle": "Показывать ботов"
     },
     "actions": {
       "syncRiotAll": "↻ Синк Riot",

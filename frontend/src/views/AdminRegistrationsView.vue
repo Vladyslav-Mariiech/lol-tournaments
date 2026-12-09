@@ -104,16 +104,16 @@ const errorMsg = ref('')
 const toastMsg = ref('')
 const brokenAvatars = ref<Record<number, boolean>>({})
 
-// Dev sandbox state
-const showSandbox = ref(localStorage.getItem('admin_reg_show_sandbox') !== 'false')
-const sandboxExpanded = ref(false)
+// Dev sandbox state (single collapsible bar in place)
+const sandboxOpen = ref(localStorage.getItem('admin_reg_sandbox_open') !== 'false')
+const sandboxMoreOpen = ref(false)
 const seedPreset = ref<'mixed' | 'high_elo' | 'random'>('mixed')
 
 // Filter, sort & selection state
 const searchQuery = ref('')
 const activeFilter = ref<FilterTab>('all')
 const roleFilter = ref<LolRole | null>(null)
-const hideBots = ref(false)
+const showBotsInPool = ref(true)
 const sortField = ref<SortField>('default')
 const sortDir = ref<SortDir>('desc')
 const selectedIds = ref<number[]>([])
@@ -270,14 +270,14 @@ function showDiscordSubline(reg: Registration): boolean {
   return discordName !== '' && discordName !== fullRiot && discordName !== riotBase
 }
 
-function toggleSandboxPanel() {
-  showSandbox.value = !showSandbox.value
-  localStorage.setItem('admin_reg_show_sandbox', String(showSandbox.value))
+function toggleSandboxBar() {
+  sandboxOpen.value = !sandboxOpen.value
+  localStorage.setItem('admin_reg_sandbox_open', String(sandboxOpen.value))
 }
 
-function toggleHideBots() {
-  hideBots.value = !hideBots.value
-  if (hideBots.value && activeFilter.value === 'bots') {
+function toggleShowBots() {
+  showBotsInPool.value = !showBotsInPool.value
+  if (!showBotsInPool.value && activeFilter.value === 'bots') {
     activeFilter.value = 'all'
   }
 }
@@ -341,7 +341,7 @@ const requiredTeams = computed(() => tournament.value?.maxTeams ?? 4)
 const maxPlayerSlots = computed(() => requiredTeams.value * playersPerTeam.value)
 
 const visiblePool = computed(() =>
-  hideBots.value ? registrations.value.filter((r) => !isBot(r)) : registrations.value,
+  showBotsInPool.value ? registrations.value : registrations.value.filter((r) => !isBot(r)),
 )
 
 const botCount = computed(() => registrations.value.filter(isBot).length)
@@ -957,71 +957,77 @@ onUnmounted(() => {
       </section>
 
       <!-- Collapsible Dev Sandbox -->
-      <section v-if="authStore.isAdmin && showSandbox" class="dev-sandbox-bar">
+      <section v-if="authStore.isAdmin" class="dev-sandbox-bar" :class="{ collapsed: !sandboxOpen }">
         <div class="sandbox-row">
-          <div class="sandbox-title">
+          <div class="sandbox-title" @click="toggleSandboxBar" style="cursor: pointer">
             <span class="sandbox-badge">{{ t('adminRegistrations.sandbox.badge') }}</span>
             <span>{{ t('adminRegistrations.sandbox.title') }}</span>
             <span class="sandbox-counter">({{ botCount }})</span>
           </div>
 
           <div class="sandbox-quick">
-            <button
-              type="button"
-              class="tool-btn compact"
-              :disabled="isMutating"
-              @click="seedPlayers({ count: 5 })"
-            >
-              {{ t('adminRegistrations.sandbox.addFive') }}
-            </button>
+            <template v-if="sandboxOpen">
+              <button
+                type="button"
+                class="tool-btn compact"
+                :disabled="isMutating"
+                @click="seedPlayers({ count: 5 })"
+              >
+                {{ t('adminRegistrations.sandbox.addFive') }}
+              </button>
 
-            <button
-              type="button"
-              class="tool-btn compact accent"
-              :disabled="isMutating || isPoolFull"
-              @click="seedPlayers({ fillToMax: true })"
-            >
-              {{
-                isPoolFull
-                  ? t('adminRegistrations.sandbox.poolFull')
-                  : t('adminRegistrations.sandbox.fillTo', { max: maxPlayerSlots })
-              }}
-            </button>
+              <button
+                type="button"
+                class="tool-btn compact accent"
+                :disabled="isMutating || isPoolFull"
+                @click="seedPlayers({ fillToMax: true })"
+              >
+                {{
+                  isPoolFull
+                    ? t('adminRegistrations.sandbox.poolFull')
+                    : t('adminRegistrations.sandbox.fillTo', { max: maxPlayerSlots })
+                }}
+              </button>
 
-            <button
-              v-if="botCount > 0"
-              type="button"
-              class="tool-btn compact danger"
-              :disabled="isMutating"
-              @click="clearBots"
-            >
-              {{ t('adminRegistrations.sandbox.clearBots', { count: botCount }) }}
-            </button>
+              <button
+                v-if="botCount > 0"
+                type="button"
+                class="tool-btn compact danger"
+                :disabled="isMutating"
+                @click="clearBots"
+              >
+                {{ t('adminRegistrations.sandbox.clearBots', { count: botCount }) }}
+              </button>
+
+              <button
+                type="button"
+                class="tool-btn compact ghost"
+                @click="sandboxMoreOpen = !sandboxMoreOpen"
+              >
+                {{
+                  sandboxMoreOpen
+                    ? t('adminRegistrations.sandbox.toggleCollapse')
+                    : t('adminRegistrations.sandbox.toggleExpand')
+                }}
+                {{ sandboxMoreOpen ? '▴' : '▾' }}
+              </button>
+            </template>
 
             <button
               type="button"
               class="tool-btn compact ghost"
-              @click="sandboxExpanded = !sandboxExpanded"
+              @click="toggleSandboxBar"
             >
               {{
-                sandboxExpanded
-                  ? t('adminRegistrations.sandbox.toggleCollapse')
-                  : t('adminRegistrations.sandbox.toggleExpand')
+                sandboxOpen
+                  ? t('adminRegistrations.sandbox.collapseBar') + ' ▴'
+                  : t('adminRegistrations.sandbox.expandBar') + ' ▾'
               }}
-              {{ sandboxExpanded ? '▴' : '▾' }}
-            </button>
-
-            <button
-              type="button"
-              class="tool-btn compact ghost"
-              @click="toggleSandboxPanel"
-            >
-              {{ t('adminRegistrations.sandbox.hidePanel') }}
             </button>
           </div>
         </div>
 
-        <div v-if="sandboxExpanded" class="sandbox-expanded">
+        <div v-if="sandboxOpen && sandboxMoreOpen" class="sandbox-expanded">
           <select v-model="seedPreset" class="editorial-select" :disabled="isMutating">
             <option value="mixed">{{ t('adminRegistrations.sandbox.presetMixed') }}</option>
             <option value="high_elo">{{ t('adminRegistrations.sandbox.presetHighElo') }}</option>
@@ -1097,7 +1103,7 @@ onUnmounted(() => {
           </button>
 
           <button
-            v-if="botCount > 0 && !hideBots"
+            v-if="botCount > 0 && showBotsInPool"
             type="button"
             class="filter-chip"
             :class="{ active: activeFilter === 'bots' }"
@@ -1111,24 +1117,12 @@ onUnmounted(() => {
           <button
             v-if="botCount > 0"
             type="button"
-            class="tool-btn compact ghost"
-            :class="{ 'active-outline': hideBots }"
-            @click="toggleHideBots"
+            class="bot-switch-pill"
+            :class="{ on: showBotsInPool }"
+            @click="toggleShowBots"
           >
-            {{
-              hideBots
-                ? t('adminRegistrations.filters.showBots', { count: botCount })
-                : t('adminRegistrations.filters.hideBots')
-            }}
-          </button>
-
-          <button
-            v-if="authStore.isAdmin && !showSandbox"
-            type="button"
-            class="tool-btn compact ghost"
-            @click="toggleSandboxPanel"
-          >
-            {{ t('adminRegistrations.sandbox.showPanel', { count: botCount }) }}
+            <span class="switch-track"><span class="switch-thumb"></span></span>
+            <span>{{ t('adminRegistrations.filters.showBotsToggle') }}</span>
           </button>
 
           <button
@@ -2130,6 +2124,61 @@ onUnmounted(() => {
 }
 
 /* Dev Sandbox */
+.dev-sandbox-bar.collapsed {
+  padding: 7px 14px;
+  background: rgba(14, 12, 22, 0.7);
+  border-color: rgba(255, 255, 255, 0.09);
+}
+
+.bot-switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: rgba(14, 12, 22, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s;
+}
+
+.bot-switch-pill.on {
+  color: #e9d5ff;
+  border-color: rgba(168, 85, 247, 0.45);
+  background: rgba(147, 51, 234, 0.14);
+}
+
+.switch-track {
+  width: 26px;
+  height: 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.15);
+  position: relative;
+  transition: background 0.16s;
+}
+
+.bot-switch-pill.on .switch-track {
+  background: #a855f7;
+}
+
+.switch-thumb {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #fff;
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  transition: transform 0.16s;
+}
+
+.bot-switch-pill.on .switch-thumb {
+  transform: translateX(12px);
+}
+
 .dev-sandbox-bar {
   background: linear-gradient(135deg, rgba(225, 29, 72, 0.07), rgba(147, 51, 234, 0.07));
   border: 1px solid rgba(225, 29, 72, 0.25);

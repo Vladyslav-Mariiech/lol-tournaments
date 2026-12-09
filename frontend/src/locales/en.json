@@ -474,8 +474,8 @@
       "seedError": "Failed to seed bots",
       "toggleExpand": "Generator options",
       "toggleCollapse": "Collapse",
-      "hidePanel": "Hide panel",
-      "showPanel": "Bot generator ({count})"
+      "expandBar": "Expand",
+      "collapseBar": "Collapse"
     },
     "filters": {
       "all": "All ({count})",
@@ -483,9 +483,8 @@
       "bots": "Bots ({count})",
       "humans": "Players ({count})",
       "searchPlaceholder": "Search by Riot ID, username, smurf, or rank...",
-      "hideBots": "Hide bots",
-      "showBots": "Show bots ({count})",
-      "attention": "Needs attention ({count})"
+      "attention": "Needs attention ({count})",
+      "showBotsToggle": "Show test bots"
     },
     "actions": {
       "syncRiotAll": "↻ Sync Riot",
