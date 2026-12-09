@@ -46,7 +46,8 @@ watch(
   ([cnt, mode, budget]) => {
     wsEntry.value.draftPreviewTeamsCount = cnt
     wsEntry.value.draftPreviewMode = mode
-    wsEntry.value.draftPreviewBudget = budget
+    wsEntry.value.draftPreviewBudget =
+      typeof budget === 'number' && Number.isFinite(budget) && budget > 0 ? budget : null
   },
   { immediate: true },
 )
@@ -62,14 +63,26 @@ const editableCosts = ref<Record<string, number>>({
 const lobbyRosterFilter = ref<'all' | 'captains' | 'players'>('all')
 const lobbySearch = ref('')
 
+const hasHydratedSetup = ref(false)
+
 watch(
   () => state.value,
   (s) => {
-    if (!s || s.initialized) return
+    if (!s) return
+    if (s.initialized) {
+      hasHydratedSetup.value = false
+      return
+    }
+    if (hasHydratedSetup.value) return
+    hasHydratedSetup.value = true
+
+    if (s.tournament.maxTeams && [4, 8, 12, 16].includes(s.tournament.maxTeams)) {
+      teamCount.value = s.tournament.maxTeams as 4 | 8 | 12 | 16
+    }
     if (s.tournament.draftMode === 'budget' || s.tournament.draftMode === 'free') {
       draftMode.value = s.tournament.draftMode
     }
-    if (s.tournament.teamBudget) {
+    if (typeof s.tournament.teamBudget === 'number' && s.tournament.teamBudget > 0) {
       teamBudget.value = s.tournament.teamBudget
     }
     if (s.tournament.rankCosts) {
