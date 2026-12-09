@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
 import type { DraftTeam, PoolPlayer, SecondaryAccount } from '@/types/draft'
@@ -28,9 +28,37 @@ const props = defineProps<{
   teamBudget: number
   currentUserId?: number | null
   hoveredPlayer?: PoolPlayer | null
+  isHighlighted?: boolean
 }>()
 
 const { t } = useI18n()
+
+const cardRef = ref<HTMLElement | null>(null)
+const cardWidth = ref(1200)
+const cardHeight = ref(410)
+let resizeObserver: ResizeObserver | null = null
+
+onMounted(() => {
+  if (!cardRef.value) return
+  resizeObserver = new ResizeObserver((entries) => {
+    const entry = entries[0]
+    if (!entry) return
+    cardWidth.value = entry.contentRect.width
+    cardHeight.value = entry.contentRect.height
+  })
+  resizeObserver.observe(cardRef.value)
+})
+
+onUnmounted(() => {
+  resizeObserver?.disconnect()
+})
+
+const responsiveAvatarSize = computed(() => {
+  const byWidth = cardWidth.value * 0.068
+  const byHeight = (cardHeight.value - 118) / 2.55
+  const raw = Math.floor(Math.min(byWidth, byHeight))
+  return Math.max(58, Math.min(104, Number.isFinite(raw) ? raw : 88))
+})
 
 const shortTeamName = computed(() => props.team.name.replace(/^Team\s+/i, ''))
 
@@ -117,30 +145,33 @@ function splitName(full: string): { name: string; tag: string } {
 
 <template>
   <section
-    class="team-row"
+    ref="cardRef"
+    :data-team-id="team.id"
+    class="team-showcase-card"
     :class="{
       'is-turn': isTurn,
       'is-my-team': isMyTeam,
+      'is-highlighted': isHighlighted,
     }"
   >
-    <!-- Компактная шапка команды -->
-    <div class="team-row-head">
+    <!-- Шапка команды -->
+    <div class="team-card-head">
       <div class="head-left">
         <span class="seed-index">#{{ team.seedOrder }}</span>
         <h3 class="team-name" :title="team.name">{{ shortTeamName }}</h3>
         <span v-if="team.rollValue !== null" class="roll-tag" :title="t('draft.team.tieBreakRoll')">
-          🎲 {{ team.rollValue }}
+          {{ team.rollValue }}
         </span>
         <span v-if="isTurn" class="turn-pill">{{ t('draft.team.picking') }}</span>
       </div>
 
       <div v-if="isBudgetMode" class="head-budget">
         <div class="budget-readout">
-          <span class="b-cap">👑 {{ team.captainCost }}</span>
+          <span class="b-cap">{{ team.captainCost }}</span>
           <span class="b-op">+</span>
           <span class="b-picks">{{ team.picksCost }}</span>
           <span v-if="previewCost > 0" class="b-preview">+ {{ previewCost }}</span>
-          <span class="b-total">/ {{ teamBudget }}</span>
+          <span class="b-total">/ {{ teamBudget }} pts</span>
           <span class="b-dot">•</span>
           <span
             class="b-rem"
@@ -168,23 +199,26 @@ function splitName(full: string): { name: string; tag: string } {
       </div>
     </div>
 
-    <!-- 5 одинаковых колонок игроков -->
+    <!-- 5 крупных портретных слотов -->
     <div class="five-slots-grid">
       <div
         v-for="slot in fiveSlots"
         :key="slot.slotNum"
         class="player-cell"
-        :class="{
-          filled: Boolean(slot.member),
-          'is-captain': slot.isCaptain,
-          'is-me': isMe(slot.member?.userId),
-          'next-active': slot.isNextActive,
-        }"
+        :class="[
+          slot.member ? `tier-glow-${slot.member.tierSlug}` : '',
+          {
+            filled: Boolean(slot.member),
+            'is-captain': slot.isCaptain,
+            'is-me': isMe(slot.member?.userId),
+            'next-active': slot.isNextActive,
+          },
+        ]"
       >
         <template v-if="slot.member">
           <div class="cell-top-badges">
             <span v-if="slot.isCaptain" class="role-tag captain">
-              👑 {{ t('draft.team.captain') }}
+              {{ t('draft.team.captain') }}
             </span>
             <span v-else class="slot-idx">#{{ slot.slotNum }}</span>
 
@@ -194,13 +228,14 @@ function splitName(full: string): { name: string; tag: string } {
           </div>
 
           <div class="avatar-orbit">
+            <div class="rank-aura" aria-hidden="true"></div>
             <RankedAvatar
               mode="winged"
               :avatar-url="slot.member.avatarUrl"
               :username="slot.member.username"
               :tier-slug="slot.member.tierSlug"
               :lol-rank="slot.member.lolRank"
-              :size="46"
+              :size="responsiveAvatarSize"
             />
           </div>
 
@@ -237,10 +272,12 @@ function splitName(full: string): { name: string; tag: string } {
         </template>
 
         <template v-else>
+          <div class="cell-top-badges">
+            <span class="slot-idx">#{{ slot.slotNum }}</span>
+          </div>
           <div class="empty-orbit">
             <div class="ghost-ring">
-              <span v-if="slot.isNextActive" class="ghost-icon">⚔️</span>
-              <span v-else class="ghost-num">{{ slot.slotNum }}</span>
+              <span class="ghost-num">{{ slot.slotNum }}</span>
             </div>
           </div>
           <span class="empty-caption">
@@ -257,56 +294,84 @@ function splitName(full: string): { name: string; tag: string } {
 </template>
 
 <style scoped>
-.team-row {
+.team-showcase-card {
   position: relative;
-  padding: 7px 14px 9px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  border-left: 2px solid transparent;
+  flex: 0 0 calc(50% - 6px);
+  min-height: 290px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 12px 18px 14px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, rgba(16, 14, 26, 0.86) 0%, rgba(11, 10, 18, 0.78) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   transition:
     background-color 0.2s ease,
     border-color 0.2s ease;
 }
 
-.team-row.is-my-team {
-  border-left-color: rgba(216, 195, 165, 0.65);
-  background: linear-gradient(90deg, rgba(216, 195, 165, 0.04) 0%, transparent 45%);
+.team-showcase-card.is-my-team {
+  border-color: rgba(216, 195, 165, 0.38);
+  background:
+    radial-gradient(ellipse 60% 80% at 0% 0%, rgba(216, 195, 165, 0.07) 0%, transparent 65%),
+    linear-gradient(180deg, rgba(16, 14, 26, 0.88) 0%, rgba(11, 10, 18, 0.8) 100%);
 }
 
-.team-row.is-turn {
-  border-left-color: #fb7185;
-  background: linear-gradient(
-    90deg,
-    rgba(225, 29, 72, 0.1) 0%,
-    rgba(147, 51, 234, 0.04) 55%,
-    transparent 100%
-  );
+.team-showcase-card.is-highlighted {
+  animation: teamCardFlash 1.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.team-row-head {
+@keyframes teamCardFlash {
+  0% {
+    border-color: rgba(251, 191, 36, 0.95);
+    box-shadow:
+      0 0 0 2px rgba(251, 191, 36, 0.45),
+      0 14px 38px rgba(225, 29, 72, 0.28);
+    background:
+      radial-gradient(ellipse 85% 95% at 50% 0%, rgba(251, 191, 36, 0.2) 0%, transparent 72%),
+      linear-gradient(180deg, rgba(24, 19, 36, 0.95) 0%, rgba(12, 10, 20, 0.9) 100%);
+  }
+  100% {
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  }
+}
+
+.team-showcase-card.is-turn {
+  border-color: rgba(251, 113, 133, 0.55);
+  background:
+    radial-gradient(ellipse 75% 85% at 15% 0%, rgba(225, 29, 72, 0.14) 0%, transparent 68%),
+    linear-gradient(180deg, rgba(18, 14, 26, 0.92) 0%, rgba(11, 10, 18, 0.84) 100%);
+}
+
+.team-card-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin-bottom: 4px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .head-left {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
+  align-items: center;
+  gap: 10px;
 }
 
 .seed-index {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 800;
   letter-spacing: 0.08em;
-  color: rgba(216, 195, 165, 0.7);
+  color: rgba(216, 195, 165, 0.78);
 }
 
 .team-name {
   font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 500;
   letter-spacing: 0.03em;
   color: #f4f1f8;
@@ -315,19 +380,21 @@ function splitName(full: string): { name: string; tag: string } {
 }
 
 .roll-tag {
-  font-size: 10px;
+  font-size: 10.5px;
+  font-weight: 700;
   color: #c4b5fd;
-  background: rgba(139, 92, 246, 0.14);
-  padding: 1px 6px;
+  background: rgba(139, 92, 246, 0.16);
+  border: 1px solid rgba(139, 92, 246, 0.28);
+  padding: 2px 7px;
   border-radius: 999px;
 }
 
 .turn-pill {
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 800;
   letter-spacing: 0.14em;
-  padding: 2px 7px;
-  border-radius: 4px;
+  padding: 3px 8px;
+  border-radius: 5px;
   background: rgba(225, 29, 72, 0.26);
   border: 1px solid rgba(251, 113, 133, 0.55);
   color: #ffe4e6;
@@ -337,26 +404,26 @@ function splitName(full: string): { name: string; tag: string } {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 3px;
-  min-width: 200px;
+  gap: 4px;
+  min-width: 220px;
 }
 
 .budget-readout {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: #9892a6;
 }
 
 .b-cap {
   color: #fbbf24;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .b-picks {
   color: #f4f1f8;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .b-preview {
@@ -370,7 +437,7 @@ function splitName(full: string): { name: string; tag: string } {
 
 .b-rem {
   color: #34d399;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .b-rem.warn {
@@ -383,9 +450,9 @@ function splitName(full: string): { name: string; tag: string } {
 
 .hairline-progress {
   width: 100%;
-  height: 2px;
+  height: 3px;
   background: rgba(255, 255, 255, 0.09);
-  border-radius: 2px;
+  border-radius: 3px;
   overflow: hidden;
   display: flex;
 }
@@ -409,98 +476,114 @@ function splitName(full: string): { name: string; tag: string } {
   background: #ef4444;
 }
 
-/* 5 одинаковых колонок */
+/* 5 крупных портретных колонок */
 .five-slots-grid {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 6px;
+  gap: 10px;
+  padding-top: 8px;
 }
 
 .player-cell {
+  --slot-aura: transparent;
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: space-between;
-  min-height: 106px;
-  padding: 4px 4px 5px;
-  border-radius: 8px;
-  border: 1px solid transparent;
+  padding: 6px 8px 8px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid rgba(255, 255, 255, 0.05);
   transition:
     background-color 0.2s ease,
-    border-color 0.2s ease;
-}
-
-.player-cell + .player-cell::before {
-  content: '';
-  position: absolute;
-  left: -3px;
-  top: 16%;
-  bottom: 16%;
-  width: 1px;
-  background: rgba(255, 255, 255, 0.06);
+    border-color 0.2s ease,
+    transform 0.2s ease;
 }
 
 .player-cell.filled:hover {
-  background: rgba(255, 255, 255, 0.025);
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.12);
 }
 
 .player-cell.is-me {
-  background: rgba(216, 195, 165, 0.06);
-  border-color: rgba(216, 195, 165, 0.28);
+  background: rgba(216, 195, 165, 0.07);
+  border-color: rgba(216, 195, 165, 0.34);
 }
 
 .player-cell.next-active {
-  background: rgba(225, 29, 72, 0.07);
-  border-color: rgba(251, 113, 133, 0.42);
+  background: rgba(225, 29, 72, 0.08);
+  border-color: rgba(251, 113, 133, 0.45);
 }
+
+.tier-glow-challenger { --slot-aura: rgba(56, 189, 248, 0.16); }
+.tier-glow-grandmaster { --slot-aura: rgba(239, 68, 68, 0.16); }
+.tier-glow-master { --slot-aura: rgba(192, 132, 252, 0.18); }
+.tier-glow-diamond { --slot-aura: rgba(96, 165, 250, 0.15); }
+.tier-glow-emerald { --slot-aura: rgba(52, 211, 153, 0.14); }
+.tier-glow-platinum { --slot-aura: rgba(45, 212, 191, 0.11); }
+.tier-glow-gold { --slot-aura: rgba(251, 191, 36, 0.11); }
 
 .cell-top-badges {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 4px;
-  min-height: 16px;
+  min-height: 20px;
   z-index: 2;
 }
 
 .role-tag.captain {
-  font-size: 8.5px;
+  font-size: 9.5px;
   font-weight: 800;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
   color: #fde68a;
-  background: rgba(245, 158, 11, 0.16);
-  border: 1px solid rgba(245, 158, 11, 0.35);
-  padding: 1px 5px;
-  border-radius: 3px;
+  background: rgba(245, 158, 11, 0.18);
+  border: 1px solid rgba(245, 158, 11, 0.38);
+  padding: 2px 7px;
+  border-radius: 4px;
 }
 
 .slot-idx {
-  font-size: 9.5px;
-  font-weight: 600;
-  color: rgba(152, 146, 166, 0.55);
+  font-size: 10.5px;
+  font-weight: 700;
+  color: rgba(152, 146, 166, 0.65);
 }
 
 .cost-pill {
-  font-size: 9.5px;
+  font-size: 10.5px;
   font-weight: 700;
   color: #fda4af;
-  background: rgba(225, 29, 72, 0.16);
-  padding: 1px 5px;
-  border-radius: 3px;
+  background: rgba(225, 29, 72, 0.18);
+  padding: 2px 7px;
+  border-radius: 4px;
 }
 
 .cost-pill.captain {
   color: #fbbf24;
-  background: rgba(245, 158, 11, 0.16);
+  background: rgba(245, 158, 11, 0.18);
 }
 
 .avatar-orbit {
+  position: relative;
+  flex: 1;
+  width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: -7px 0 -5px;
+  margin: -10px 0 -8px;
+}
+
+.rank-aura {
+  position: absolute;
+  width: 66%;
+  height: 66%;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--slot-aura) 0%, transparent 72%);
+  pointer-events: none;
 }
 
 .player-meta {
@@ -510,19 +593,19 @@ function splitName(full: string): { name: string; tag: string } {
 }
 
 .nick-row {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 13.5px;
+  font-weight: 700;
   color: #f4f1f8;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 0 3px;
-  line-height: 1.2;
+  padding: 0 4px;
+  line-height: 1.25;
 }
 
 .nick-tag {
-  font-size: 10px;
-  font-weight: 400;
+  font-size: 11px;
+  font-weight: 500;
   color: #8b849b;
 }
 
@@ -530,56 +613,42 @@ function splitName(full: string): { name: string; tag: string } {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  margin-top: 1px;
-  font-size: 10.5px;
-  line-height: 1.15;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 11.5px;
+  line-height: 1.2;
 }
 
 .rank-name {
-  font-weight: 600;
+  font-weight: 700;
   color: #a8a2b8;
 }
 
-.t-challenger {
-  color: #38bdf8;
-}
-.t-grandmaster {
-  color: #f87171;
-}
-.t-master {
-  color: #c084fc;
-}
-.t-diamond {
-  color: #60a5fa;
-}
-.t-emerald {
-  color: #34d399;
-}
-.t-platinum {
-  color: #2dd4bf;
-}
-.t-gold {
-  color: #fbbf24;
-}
+.t-challenger { color: #38bdf8; }
+.t-grandmaster { color: #f87171; }
+.t-master { color: #c084fc; }
+.t-diamond { color: #60a5fa; }
+.t-emerald { color: #34d399; }
+.t-platinum { color: #2dd4bf; }
+.t-gold { color: #fbbf24; }
 
 .alt-chip {
-  font-size: 9px;
+  font-size: 9.5px;
   font-weight: 700;
-  padding: 0 4px;
-  border-radius: 3px;
+  padding: 1px 5px;
+  border-radius: 4px;
   background: rgba(255, 255, 255, 0.08);
   color: #d8c3a5;
   cursor: help;
 }
 
 .you-chip {
-  font-size: 8.5px;
+  font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  padding: 0 4px;
-  border-radius: 3px;
-  background: rgba(216, 195, 165, 0.22);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(216, 195, 165, 0.24);
   color: #f5e6cf;
 }
 
@@ -592,16 +661,16 @@ function splitName(full: string): { name: string; tag: string } {
 }
 
 .ghost-ring {
-  width: 44px;
-  height: 44px;
+  width: 68px;
+  height: 68px;
   border-radius: 50%;
-  border: 1px dashed rgba(255, 255, 255, 0.14);
+  border: 1px dashed rgba(255, 255, 255, 0.16);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(152, 146, 166, 0.45);
-  font-size: 12px;
-  font-weight: 600;
+  color: rgba(152, 146, 166, 0.5);
+  font-size: 16px;
+  font-weight: 700;
 }
 
 .player-cell.next-active .ghost-ring {
@@ -611,8 +680,8 @@ function splitName(full: string): { name: string; tag: string } {
 }
 
 .empty-caption {
-  font-size: 10px;
-  color: rgba(152, 146, 166, 0.55);
+  font-size: 11px;
+  color: rgba(152, 146, 166, 0.6);
   text-align: center;
 }
 
@@ -622,11 +691,12 @@ function splitName(full: string): { name: string; tag: string } {
 }
 
 @media (max-width: 1180px) {
+  .team-showcase-card {
+    flex: 0 0 auto;
+    min-height: 260px;
+  }
   .five-slots-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .player-cell + .player-cell::before {
-    display: none;
   }
 }
 

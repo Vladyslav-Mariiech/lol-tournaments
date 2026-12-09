@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -35,6 +35,77 @@ const isBusy = ref(false)
 const errorMsg = ref('')
 const hoveredPlayer = ref<PoolPlayer | null>(null)
 const showHistoryPopover = ref(false)
+const confirmReset = ref(false)
+const activeFocusTeamId = ref<number | null>(null)
+const highlightedTeamId = ref<number | null>(null)
+let highlightTimer: ReturnType<typeof setTimeout> | null = null
+
+function triggerTeamHighlight(teamId: number) {
+  if (highlightTimer) clearTimeout(highlightTimer)
+  highlightedTeamId.value = null
+  requestAnimationFrame(() => {
+    highlightedTeamId.value = teamId
+    highlightTimer = setTimeout(() => {
+      highlightedTeamId.value = null
+    }, 1500)
+  })
+}
+
+function onDraftKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    showHistoryPopover.value = false
+    confirmReset.value = false
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onDraftKeydown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', onDraftKeydown)
+  if (highlightTimer) clearTimeout(highlightTimer)
+})
+const teamsColumnRef = ref<HTMLElement | null>(null)
+
+const showPoolSidebar = computed(() =>
+  Boolean(state.value?.initialized && (state.value.pool.length > 0 || state.value.currentPick)),
+)
+
+function onTeamsScroll() {
+  const container = teamsColumnRef.value
+  if (!container) return
+  const cards = Array.from(container.querySelectorAll<HTMLElement>("[data-team-id]"))
+  const topEdge = container.getBoundingClientRect().top + 40
+  for (const card of cards) {
+    const rect = card.getBoundingClientRect()
+    if (rect.bottom > topEdge) {
+      const id = Number(card.dataset.teamId)
+      if (Number.isFinite(id)) activeFocusTeamId.value = id
+      break
+    }
+  }
+}
+
+function scrollToTeam(teamId: number) {
+  activeFocusTeamId.value = teamId
+  triggerTeamHighlight(teamId)
+  const container = teamsColumnRef.value
+  if (!container) return
+  const target = container.querySelector(`[data-team-id="${teamId}"]`) as HTMLElement | null
+  if (target) {
+    target.scrollIntoView({ behavior: "smooth", block: "start" })
+  }
+}
+
+watch(
+  () => state.value?.currentPick?.teamId,
+  (teamId) => {
+    if (teamId) {
+      scrollToTeam(teamId)
+    }
+  },
+)
 
 // Настройки перед стартом драфта
 const teamCount = ref<4 | 8 | 12 | 16>(4)
@@ -479,12 +550,30 @@ onMounted(async () => {
     <header v-if="state?.initialized" class="studio-hud">
       <div class="hud-inner">
         <div class="hud-main-row">
-          <div class="hud-title-group">
-            <span class="eyebrow-tag">{{ t('draft.header.eyebrow') }}</span>
+          <!-- Быстрый переход по командам -->
+          <div class="team-jumper-strip" role="navigation" aria-label="Teams">
+            <button
+              v-for="tm in state.teams"
+              :key="tm.id"
+              type="button"
+              class="team-jump-pill"
+              :class="{
+                active: activeFocusTeamId === tm.id,
+                picking: state.currentPick?.teamId === tm.id,
+                mine: myTeamInfo?.team.id === tm.id,
+              }"
+              @click="scrollToTeam(tm.id)"
+            >
+              <span class="tjp-seed">#{{ tm.seedOrder }}</span>
+              <span class="tjp-name">{{ shortTeamLabel(tm.name) }}</span>
+              <span v-if="isBudgetMode" class="tjp-pts">
+                {{ tm.captainCost + tm.picksCost }}/{{ state.tournament.teamBudget }}
+              </span>
+            </button>
           </div>
 
-          <!-- Центральный статус эфира -->
-          <div v-if="state?.initialized" class="hud-live-center">
+          <!-- Центральный статус эфира / перехода к сетке -->
+          <div class="hud-live-center">
             <template v-if="state.currentPick">
               <span class="live-pill" :class="{ sse: isRealtimeConnected }">
                 <span class="live-dot"></span>
@@ -513,19 +602,18 @@ onMounted(async () => {
             </template>
           </div>
 
-          <!-- Правая панель управления -->
+          <!-- Правая панель: роль игрока + круглые SVG-кнопки -->
           <div class="hud-controls">
-            <template v-if="state?.initialized && (myTeamInfo || isUserInPool)">
+            <template v-if="myTeamInfo || isUserInPool">
               <span
                 v-if="
                   myTeamInfo?.role === 'captain' && state.currentPick?.teamId === myTeamInfo.team.id
                 "
                 class="role-status turn"
               >
-                ⚔️ {{ t('draft.command.yourTurn') }}
+                {{ t('draft.command.yourTurn') }}
               </span>
               <span v-else-if="myTeamInfo?.role === 'captain'" class="role-status">
-                👑
                 {{
                   t('draft.command.youCaptain', {
                     team: shortTeamLabel(myTeamInfo.team.name),
@@ -534,7 +622,6 @@ onMounted(async () => {
                 }}
               </span>
               <span v-else-if="myTeamInfo?.role === 'player'" class="role-status drafted">
-                ✓
                 {{
                   t('draft.command.youDrafted', {
                     team: myTeamInfo.team.name,
@@ -543,76 +630,160 @@ onMounted(async () => {
                 }}
               </span>
               <span v-else-if="isUserInPool" class="role-status">
-                ⏳ {{ t('draft.command.youInPool') }}
+                {{ t('draft.command.youInPool') }}
               </span>
             </template>
 
+            <!-- Круглая кнопка: Журнал пиков -->
             <button
               type="button"
-              class="hud-btn"
-              :title="isMuted ? t('draft.header.unmuteTitle') : t('draft.header.muteTitle')"
-              @click="toggleMute"
+              class="round-icon-btn"
+              :class="{ active: showHistoryPopover }"
+              :data-tooltip="t('draft.ticker.historyBtn', { count: completedPicks.length })"
+              @click.stop="showHistoryPopover = !showHistoryPopover"
             >
-              {{ isMuted ? t('draft.header.soundOff') : t('draft.header.soundOn') }}
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="8" y1="13" x2="16" y2="13" />
+                <line x1="8" y1="17" x2="13" y2="17" />
+              </svg>
+              <span class="round-btn-badge">{{ completedPicks.length }}</span>
             </button>
 
+            <!-- Круглая кнопка: Звук -->
+            <button
+              type="button"
+              class="round-icon-btn"
+              :class="{ active: !isMuted }"
+              :data-tooltip="isMuted ? t('draft.header.unmuteTitle') : t('draft.header.muteTitle')"
+              @click="toggleMute"
+            >
+              <svg v-if="!isMuted" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+              </svg>
+              <svg v-else width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                <line x1="23" y1="9" x2="17" y2="15" />
+                <line x1="17" y1="9" x2="23" y2="15" />
+              </svg>
+            </button>
+
+            <!-- Админ-действия круглыми иконками -->
             <template v-if="authStore.isAdmin">
-              <template v-if="state?.initialized">
+              <button
+                v-if="state.currentPick"
+                type="button"
+                class="round-icon-btn"
+                :disabled="isBusy"
+                data-tooltip="Авто-пик (1 ход)"
+                @click="triggerAutoPick(false)"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="3" />
+                  <circle cx="8.5" cy="8.5" r="1" fill="currentColor" />
+                  <circle cx="15.5" cy="8.5" r="1" fill="currentColor" />
+                  <circle cx="12" cy="12" r="1" fill="currentColor" />
+                  <circle cx="8.5" cy="15.5" r="1" fill="currentColor" />
+                  <circle cx="15.5" cy="15.5" r="1" fill="currentColor" />
+                </svg>
+              </button>
+
+              <button
+                v-if="state.currentPick"
+                type="button"
+                class="round-icon-btn accent"
+                :disabled="isBusy"
+                data-tooltip="Завершить весь драфт"
+                @click="triggerAutoPick(true)"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18 6 7 17l-5-5" />
+                  <path d="m22 10-7.5 7.5L13 16" />
+                </svg>
+              </button>
+
+              <div class="reset-wrap">
                 <button
-                  v-if="state.currentPick"
                   type="button"
-                  class="hud-btn"
+                  class="round-icon-btn danger"
+                  :class="{ active: confirmReset }"
                   :disabled="isBusy"
-                  @click="triggerAutoPick(false)"
+                  :data-tooltip="t('draft.header.reset')"
+                  @click.stop="confirmReset = !confirmReset"
                 >
-                  ⚡ {{ t('draft.header.autoPick') }}
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                    <path d="M3 3v5h5" />
+                  </svg>
                 </button>
-                <button
-                  v-if="state.currentPick"
-                  type="button"
-                  class="hud-btn accent"
-                  :disabled="isBusy"
-                  @click="triggerAutoPick(true)"
-                >
-                  ⏩ {{ t('draft.header.completeAll') }}
-                </button>
-                <button type="button" class="hud-btn danger" :disabled="isBusy" @click="resetDraft">
-                  {{ t('draft.header.reset') }}
-                </button>
-              </template>
+
+                <Transition name="popover-fade">
+                  <div v-if="confirmReset" class="reset-confirm-popover" @click.stop>
+                    <span>{{ t('draft.header.reset') }}?</span>
+                    <button
+                      type="button"
+                      class="rc-yes"
+                      :disabled="isBusy"
+                      @click="confirmReset = false; resetDraft()"
+                    >
+                      ✓
+                    </button>
+                    <button type="button" class="rc-no" @click="confirmReset = false">✕</button>
+                  </div>
+                </Transition>
+              </div>
             </template>
           </div>
         </div>
+      </div>
 
-        <!-- Мини-лента змейки пиков R1-R4 -->
-        <div v-if="state?.initialized" class="snake-ribbon">
-          <div v-for="r in roundsGrouped" :key="r.roundNumber" class="snake-round-group">
-            <span class="snake-r-lbl">R{{ r.roundNumber }}</span>
-            <div class="snake-nodes">
-              <div
-                v-for="p in r.items"
-                :key="p.id"
-                class="snake-node"
-                :class="{
-                  active: state.currentPick?.id === p.id,
-                  done: p.pickedPlayer !== null,
-                }"
-                :title="getPickTooltip(p)"
-              >
-                <RankedAvatar
-                  mode="ring"
-                  :avatar-url="teamsById.get(p.teamId)?.captain.avatarUrl"
-                  :username="shortTeamLabel(p.teamName)"
-                  :tier-slug="teamsById.get(p.teamId)?.captain.tierSlug"
-                  :lol-rank="teamsById.get(p.teamId)?.captain.lolRank"
-                  :size="22"
-                />
-                <span v-if="p.pickedPlayer" class="node-done-dot">✓</span>
+      <!-- Лёгкое модальное окно журнала пиков -->
+      <Teleport to="body">
+        <Transition name="popover-fade">
+          <div
+            v-if="showHistoryPopover"
+            class="history-modal-backdrop"
+            @click="showHistoryPopover = false"
+          >
+            <div class="history-modal-dialog" @click.stop>
+              <div class="popover-head">
+                <span>{{ t('draft.ticker.historyTitle') }} ({{ completedPicks.length }})</span>
+                <button type="button" class="close-pop" @click="showHistoryPopover = false">✕</button>
+              </div>
+
+              <div class="seeding-strip">
+                <span class="seed-lbl">{{ t('draft.ticker.seedingOrder') }}</span>
+                <span v-for="tm in state.teams" :key="tm.id" class="seed-badge">
+                  #{{ tm.seedOrder }} {{ shortTeamLabel(tm.name) }}
+                  <template v-if="tm.rollValue !== null">({{ tm.rollValue }})</template>
+                </span>
+              </div>
+
+              <div class="history-list">
+                <div v-if="completedPicks.length === 0" class="history-empty">
+                  {{ t('draft.ticker.noPicksYet') }}
+                </div>
+
+                <div v-for="p in [...completedPicks].reverse()" :key="p.id" class="history-row">
+                  <template v-if="p.pickedPlayer">
+                    <span class="h-num">#{{ p.pickNumber }} · R{{ p.roundNumber }}</span>
+                    <span class="h-team">{{ shortTeamLabel(p.teamName) }}</span>
+                    <span class="h-arrow">→</span>
+                    <strong class="h-player">
+                      {{ p.pickedPlayer.riotId || p.pickedPlayer.username }}
+                    </strong>
+                    <span class="h-rank">{{ p.pickedPlayer.lolRank.split(' (')[0] }}</span>
+                    <span v-if="isBudgetMode" class="h-cost">{{ p.pickedPlayer.cost }} pts</span>
+                  </template>
+                </div>
               </div>
             </div>
           </div>
-        </div>
-      </div>
+        </Transition>
+      </Teleport>
     </header>
 
     <!-- ЦЕНТРАЛЬНАЯ АРЕНА -->
@@ -905,9 +1076,13 @@ onMounted(async () => {
         </div>
       </template>
 
-      <!-- ЭКРАН 2: АКТИВНЫЙ ДРАФТ (5 РАВНЫХ СЛОТОВ + ПУЛ БЕЗ СКРОЛЛА СТРАНИЦЫ) -->
-      <div v-else-if="state && state.initialized" class="arena-workspace">
-        <div class="teams-column" :class="{ 'four-teams': state.teams.length <= 4 }">
+      <!-- ЭКРАН 2: АКТИВНЫЙ ДРАФТ (2 КРУПНЫЕ КОМАНДЫ НА ЭКРАН + ПЛАВНЫЙ СКРОЛЛ) -->
+      <div
+        v-else-if="state && state.initialized"
+        class="arena-workspace"
+        :class="{ 'full-showcase': !showPoolSidebar }"
+      >
+        <div ref="teamsColumnRef" class="teams-column" @scroll.passive="onTeamsScroll">
           <DraftTeamCard
             v-for="team in state.teams"
             :key="team.id"
@@ -918,10 +1093,12 @@ onMounted(async () => {
             :team-budget="state.tournament.teamBudget"
             :current-user-id="authStore.user?.id"
             :hovered-player="hoveredPlayer"
+            :is-highlighted="highlightedTeamId === team.id"
           />
         </div>
 
         <DraftPoolSidebar
+          v-if="showPoolSidebar"
           :pool="state.pool"
           :can-user-pick="canUserPick"
           :is-budget-mode="isBudgetMode"
@@ -932,118 +1109,6 @@ onMounted(async () => {
         />
       </div>
     </main>
-
-    <!-- НИЖНЯЯ ПОЛОСА АКТИВНОСТИ (FOOTER TICKER) -->
-    <footer v-if="state?.initialized" class="studio-footer-ticker">
-      <div class="ticker-inner">
-        <div class="ticker-left">
-          <template v-if="state?.initialized">
-            <button
-              type="button"
-              class="ticker-log-trigger"
-              @click="showHistoryPopover = !showHistoryPopover"
-            >
-              <span class="ticker-pulse"></span>
-
-              <template v-if="latestCompletedPick && latestCompletedPick.pickedPlayer">
-                <span class="ticker-tag">
-                  R{{ latestCompletedPick.roundNumber }} #{{ latestCompletedPick.pickNumber }}
-                </span>
-                <strong class="ticker-team">
-                  {{ shortTeamLabel(latestCompletedPick.teamName) }}
-                </strong>
-                <span class="ticker-arrow">→</span>
-                <strong class="ticker-player">
-                  {{
-                    latestCompletedPick.pickedPlayer.riotId ||
-                    latestCompletedPick.pickedPlayer.username
-                  }}
-                </strong>
-                <span class="ticker-meta">
-                  ({{ latestCompletedPick.pickedPlayer.lolRank.split(' (')[0] }}
-                  <template v-if="isBudgetMode">
-                    • {{ latestCompletedPick.pickedPlayer.cost }} pts
-                  </template>
-                  )
-                </span>
-              </template>
-
-              <template v-else>
-                <span class="ticker-standby">{{ t('draft.ticker.seededReady') }}</span>
-              </template>
-
-              <span class="ticker-history-pill">
-                {{ t('draft.ticker.historyBtn', { count: completedPicks.length }) }}
-                {{ showHistoryPopover ? '▾' : '▴' }}
-              </span>
-            </button>
-          </template>
-
-          <template v-else>
-            <span class="ticker-standby">{{ t('draft.ticker.standby') }}</span>
-          </template>
-        </div>
-
-        <div v-if="state?.initialized" class="ticker-right">
-          <span class="tele-item">
-            {{ t('draft.ticker.poolSummary', { total: poolTelemetry.total }) }}
-          </span>
-          <span class="tele-sep">•</span>
-          <span class="tele-item tier-hi">Diamond+: {{ poolTelemetry.high }}</span>
-          <span class="tele-item tier-em">Emerald: {{ poolTelemetry.emerald }}</span>
-          <span class="tele-item tier-lo">Plat−: {{ poolTelemetry.low }}</span>
-
-          <template v-if="isBudgetMode && state.currentPick">
-            <span class="tele-sep">•</span>
-            <span class="tele-item afford">
-              {{
-                t('draft.ticker.affordableHint', {
-                  affordable: poolTelemetry.affordable,
-                  total: poolTelemetry.total,
-                })
-              }}
-            </span>
-          </template>
-        </div>
-      </div>
-
-      <!-- Всплывающий журнал пиков и бросков -->
-      <Transition name="popover-fade">
-        <div v-if="showHistoryPopover && state?.initialized" class="history-popover" @click.stop>
-          <div class="popover-head">
-            <span>{{ t('draft.ticker.historyTitle') }}</span>
-            <button type="button" class="close-pop" @click="showHistoryPopover = false">✕</button>
-          </div>
-
-          <div class="seeding-strip">
-            <span class="seed-lbl">{{ t('draft.ticker.seedingOrder') }}</span>
-            <span v-for="tm in state.teams" :key="tm.id" class="seed-badge">
-              #{{ tm.seedOrder }} {{ shortTeamLabel(tm.name) }}
-              <template v-if="tm.rollValue !== null">(🎲 {{ tm.rollValue }})</template>
-            </span>
-          </div>
-
-          <div class="history-list">
-            <div v-if="completedPicks.length === 0" class="history-empty">
-              {{ t('draft.ticker.noPicksYet') }}
-            </div>
-
-            <div v-for="p in [...completedPicks].reverse()" :key="p.id" class="history-row">
-              <template v-if="p.pickedPlayer">
-                <span class="h-num">#{{ p.pickNumber }} · R{{ p.roundNumber }}</span>
-                <span class="h-team">{{ shortTeamLabel(p.teamName) }}</span>
-                <span class="h-arrow">→</span>
-                <strong class="h-player">
-                  {{ p.pickedPlayer.riotId || p.pickedPlayer.username }}
-                </strong>
-                <span class="h-rank">{{ p.pickedPlayer.lolRank.split(' (')[0] }}</span>
-                <span v-if="isBudgetMode" class="h-cost">{{ p.pickedPlayer.cost }} pts</span>
-              </template>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </footer>
   </div>
 </template>
 
@@ -1063,7 +1128,7 @@ onMounted(async () => {
   background-color: var(--bg-obsidian);
   color: var(--pearl);
   padding-top: 56px;
-  padding-bottom: 38px;
+  padding-bottom: 10px;
 }
 
 .draft-page.is-setup {
@@ -1223,9 +1288,10 @@ onMounted(async () => {
 
 .hud-controls {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 7px;
+  flex-shrink: 0;
 }
 
 .role-status {
@@ -1371,20 +1437,275 @@ onMounted(async () => {
   min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) 390px;
-  gap: 22px;
+  gap: 18px;
+}
+
+.arena-workspace.full-showcase {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .teams-column {
   height: 100%;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
-  padding-right: 4px;
+  gap: 12px;
+  padding-right: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(216, 195, 165, 0.32) rgba(255, 255, 255, 0.03);
 }
 
-.teams-column.four-teams {
-  justify-content: space-between;
+.teams-column::-webkit-scrollbar {
+  width: 6px;
+}
+
+.teams-column::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 999px;
+}
+
+.teams-column::-webkit-scrollbar-thumb {
+  background: rgba(216, 195, 165, 0.3);
+  border-radius: 999px;
+}
+
+.teams-column::-webkit-scrollbar-thumb:hover {
+  background: rgba(216, 195, 165, 0.52);
+}
+
+/* Быстрый навигатор по командам в HUD */
+.team-jumper-strip {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  overflow-x: auto;
+  flex: 1 1 auto;
+  min-width: 0;
+  scrollbar-width: none;
+}
+
+.team-jumper-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.team-jump-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #b7b1c6;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.team-jump-pill:hover {
+  color: #f4f1f8;
+  border-color: rgba(216, 195, 165, 0.35);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.team-jump-pill.mine {
+  border-color: rgba(216, 195, 165, 0.32);
+}
+
+.team-jump-pill.active {
+  color: #f4f1f8;
+  background: rgba(216, 195, 165, 0.14);
+  border-color: rgba(216, 195, 165, 0.45);
+}
+
+.team-jump-pill.picking {
+  color: #ffe4e6;
+  background: rgba(225, 29, 72, 0.22);
+  border-color: rgba(251, 113, 133, 0.6);
+}
+
+.tjp-seed {
+  font-size: 10px;
+  font-weight: 800;
+  color: #d8c3a5;
+}
+
+.tjp-pts {
+  font-size: 10px;
+  color: #8f899e;
+}
+
+/* Круглые SVG-кнопки управления в HUD */
+.round-icon-btn {
+  position: relative;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(18, 16, 28, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: #9892a6;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.round-icon-btn:hover:not(:disabled) {
+  color: #f4f1f8;
+  border-color: rgba(216, 195, 165, 0.45);
+  background: rgba(255, 255, 255, 0.06);
+  transform: translateY(-1px);
+}
+
+.round-icon-btn.active {
+  color: #d8c3a5;
+  border-color: rgba(216, 195, 165, 0.42);
+  background: rgba(216, 195, 165, 0.12);
+}
+
+.round-icon-btn.accent {
+  color: #fda4af;
+  border-color: rgba(225, 29, 72, 0.45);
+  background: rgba(225, 29, 72, 0.16);
+}
+
+.round-icon-btn.danger {
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.round-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.round-btn-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #e11d48;
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #09080f;
+}
+
+.reset-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.reset-confirm-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 70;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(18, 12, 22, 0.96);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(239, 68, 68, 0.55);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #fecaca;
+  white-space: nowrap;
+}
+
+.rc-yes,
+.rc-no {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 0;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.rc-yes {
+  background: #ef4444;
+  color: #fff;
+}
+
+.rc-no {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f4f1f8;
+}
+
+.round-icon-btn[data-tooltip]::after {
+  content: attr(data-tooltip);
+  position: absolute;
+  top: calc(100% + 7px);
+  right: 0;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: rgba(14, 12, 22, 0.96);
+  border: 1px solid rgba(216, 195, 165, 0.32);
+  color: #f4f1f8;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-3px);
+  transition:
+    opacity 0.14s ease,
+    transform 0.14s ease;
+  z-index: 80;
+}
+
+.round-icon-btn[data-tooltip]:hover::after {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.history-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  background: rgba(5, 4, 10, 0.75);
+  backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.history-modal-dialog {
+  width: 100%;
+  max-width: 620px;
+  max-height: 78vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  padding: 18px 20px;
+  background: linear-gradient(180deg, rgba(20, 17, 32, 0.98) 0%, rgba(12, 10, 20, 0.98) 100%);
+  border: 1px solid rgba(216, 195, 165, 0.28);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.75);
+  color: #f4f1f8;
+}
+
+.history-modal-dialog .history-list {
+  max-height: 52vh;
+  overflow-y: auto;
 }
 
 .error-banner {
