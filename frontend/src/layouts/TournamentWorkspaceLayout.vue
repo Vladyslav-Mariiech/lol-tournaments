@@ -1,22 +1,20 @@
 <script setup lang="ts">
 import { computed, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import AppHeader from '@/components/AppHeader.vue'
-import TournamentSubNav from '@/components/TournamentSubNav.vue'
 import TournamentHubHero from '@/components/tournament-hub/TournamentHubHero.vue'
 
 const route = useRoute()
-const { t } = useI18n({ useScope: 'global' })
 const authStore = useAuthStore()
 const workspaceStore = useTournamentWorkspaceStore()
 
 const tournamentId = computed(() => Number(route.params.id || 1))
 const entry = computed(() => workspaceStore.ensure(tournamentId.value))
 
+const isOverviewRoute = computed(() => route.name === 'tournament-hub')
 const isActiveDraftStudio = computed(
   () => route.name === 'tournament-draft' && Boolean(entry.value.draftState?.initialized),
 )
@@ -40,61 +38,27 @@ const heroHub = computed(() => {
   const h = e.hub
   const meta = e.tournamentMeta
   const draftT = e.draftState?.tournament
-  const isDraftRoute = route.name === 'tournament-draft'
 
   return {
     id: tournamentId.value,
     name: h?.name || meta?.name || draftT?.name || '...',
     format: h?.format || meta?.format || draftT?.format || '5v5',
     status: draftT?.status || h?.status || meta?.status || 'registration',
-    maxTeams:
-      (isDraftRoute && e.draftPreviewTeamsCount) ||
-      h?.maxTeams ||
-      meta?.maxTeams ||
-      draftT?.maxTeams ||
-      4,
+    maxTeams: h?.maxTeams || meta?.maxTeams || draftT?.maxTeams || 4,
     registeredTeams: registrationsCount.value,
-    draftMode:
-      (isDraftRoute && e.draftPreviewMode) ||
-      h?.draftMode ||
-      meta?.draftMode ||
-      draftT?.draftMode ||
-      'budget',
-    teamBudget:
-      (isDraftRoute ? e.draftPreviewBudget : null) ??
-      h?.teamBudget ??
-      meta?.teamBudget ??
-      draftT?.teamBudget ??
-      30,
+    draftMode: h?.draftMode || meta?.draftMode || draftT?.draftMode || 'budget',
+    teamBudget: h?.teamBudget ?? meta?.teamBudget ?? draftT?.teamBudget ?? 30,
     bannerUrl: h?.bannerUrl ?? meta?.bannerUrl ?? draftT?.bannerUrl ?? null,
   }
 })
 
-const sectionTag = computed(() => {
-  if (route.name === 'admin-registrations') {
-    return t('adminRegistrations.eyebrow')
-  }
-  if (route.name === 'tournament-draft') {
-    return `DRAFT STUDIO · ${t('draft.header.eyebrow')}`
-  }
-  if (route.name === 'tournament-bracket') {
-    return t('bracket.header.eyebrow')
-  }
-  return ''
-})
-
-const liveConnected = computed<boolean | null>(() => {
-  if (route.name === 'admin-registrations' || route.name === 'tournament-draft' || route.name === 'tournament-bracket') {
-    return entry.value.isRealtimeConnected
-  }
-  return null
-})
-
-function toggleDraftSound() {
-  const e = workspaceStore.ensure(tournamentId.value)
-  e.isDraftMuted = !e.isDraftMuted
-  localStorage.setItem('draft_sound_muted', e.isDraftMuted ? '1' : '0')
-}
+const headerTournamentContext = computed(() => ({
+  id: tournamentId.value,
+  name: heroHub.value.name,
+  registrationsCount: registrationsCount.value,
+  isDraftLive: heroHub.value.status === 'drafting',
+  isBracketLive: entry.value.bracketState?.bracket?.status === 'active',
+}))
 
 const { connect: connectGlobal } = useTopicRealtime('/tournaments/events', () =>
   workspaceStore.refreshAll(tournamentId.value, true),
@@ -135,37 +99,22 @@ watch(tournamentId, (newId) => {
 
 <template>
   <div class="workspace-shell">
-    <AppHeader />
+    <AppHeader :tournament-nav="headerTournamentContext" />
 
     <TournamentHubHero
-      v-if="!isActiveDraftStudio"
+      v-if="isOverviewRoute"
       :hub="heroHub"
       :captains-count="captainsCount"
-      :section-tag="sectionTag"
-      :live-connected="liveConnected"
+    />
+
+    <div
+      class="workspace-body"
+      :class="{
+        'with-topbar-offset': !isOverviewRoute && !isActiveDraftStudio && route.name !== 'tournament-draft',
+      }"
     >
-      <template #nav>
-        <TournamentSubNav
-          :tournament-id="tournamentId"
-          :registrations-count="registrationsCount"
-          :is-draft-live="heroHub.status === 'drafting'"
-          :is-bracket-live="entry.bracketState?.bracket?.status === 'active'"
-        />
-      </template>
-
-      <template v-if="route.name === 'tournament-draft'" #nav-right>
-        <button
-          type="button"
-          class="ws-sound-btn"
-          :title="entry.isDraftMuted ? t('draft.header.unmuteTitle') : t('draft.header.muteTitle')"
-          @click="toggleDraftSound"
-        >
-          {{ entry.isDraftMuted ? t('draft.header.soundOff') : t('draft.header.soundOn') }}
-        </button>
-      </template>
-    </TournamentHubHero>
-
-    <router-view />
+      <router-view />
+    </div>
   </div>
 </template>
 
@@ -176,20 +125,7 @@ watch(tournamentId, (newId) => {
   color: #f4f1f8;
 }
 
-.ws-sound-btn {
-  padding: 5px 11px;
-  border-radius: 7px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #d8c3a5;
-  background: rgba(12, 11, 19, 0.82);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  cursor: pointer;
-  transition: all 0.16s ease;
-}
-
-.ws-sound-btn:hover {
-  border-color: rgba(216, 195, 165, 0.4);
-  background: rgba(255, 255, 255, 0.06);
+.workspace-body.with-topbar-offset {
+  padding-top: 66px;
 }
 </style>

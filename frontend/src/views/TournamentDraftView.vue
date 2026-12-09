@@ -480,16 +480,7 @@ onMounted(async () => {
       <div class="hud-inner">
         <div class="hud-main-row">
           <div class="hud-title-group">
-            <TournamentSubNav
-              :tournament-id="tournamentId"
-              :is-draft-live="Boolean(state?.currentPick)"
-              compact
-            />
-            <span class="hud-v-divider" aria-hidden="true"></span>
-            <div class="title-line">
-              <h1>{{ state?.tournament.name || t('draft.header.fallbackTitle') }}</h1>
-              <span class="eyebrow-tag">{{ t('draft.header.eyebrow') }}</span>
-            </div>
+            <span class="eyebrow-tag">{{ t('draft.header.eyebrow') }}</span>
           </div>
 
           <!-- Центральный статус эфира -->
@@ -516,6 +507,9 @@ onMounted(async () => {
             </template>
             <template v-else>
               <strong class="completed-pill">✓ {{ t('draft.command.completed') }}</strong>
+              <router-link :to="`/tournaments/${tournamentId}/bracket`" class="hud-bracket-cta">
+                {{ t('draft.header.goToBracket') }}
+              </router-link>
             </template>
           </div>
 
@@ -1068,14 +1062,32 @@ onMounted(async () => {
   flex-direction: column;
   background-color: var(--bg-obsidian);
   color: var(--pearl);
-  padding-top: 72px;
+  padding-top: 56px;
   padding-bottom: 38px;
 }
 
 .draft-page.is-setup {
+  padding-top: 72px;
   height: auto;
   min-height: 100vh;
   overflow-y: auto;
+}
+
+.hud-bracket-cta {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 7px;
+  background: #e11d48;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.16s ease;
+}
+
+.hud-bracket-cta:hover {
+  background: #be123c;
 }
 
 .ambient-backdrop {

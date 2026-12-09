@@ -21,7 +21,11 @@
     "grantAdmin": "⚙ Выдать права Admin",
     "revokeAdmin": "⚙ Снять права Admin",
     "logout": "Выйти из аккаунта",
-    "language": "Язык"
+    "language": "Язык",
+    "allTournamentsShort": "Турниры",
+    "searchHint": "Поиск",
+    "activeAccountLabel": "Активный Riot ID",
+    "noLinkedAccount": "Riot-аккаунт не привязан"
   },
   "portal": {
     "welcome": "ДОБРО ПОЖАЛОВАТЬ, {name}",

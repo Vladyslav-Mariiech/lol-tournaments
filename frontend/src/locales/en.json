@@ -21,7 +21,11 @@
     "grantAdmin": "⚙ Grant Admin Role",
     "revokeAdmin": "⚙ Revoke Admin Role",
     "logout": "Log out",
-    "language": "Language"
+    "language": "Language",
+    "allTournamentsShort": "Tournaments",
+    "searchHint": "Search",
+    "activeAccountLabel": "Active Riot ID",
+    "noLinkedAccount": "No Riot account linked"
   },
   "portal": {
     "welcome": "WELCOME BACK, {name}",

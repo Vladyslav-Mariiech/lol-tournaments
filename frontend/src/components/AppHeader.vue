@@ -3,11 +3,20 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import HeaderCommandPalette, {
   type HeaderTournament,
 } from '@/components/header/HeaderCommandPalette.vue'
 import type { AppLocale } from '@/i18n'
+
+export interface HeaderTournamentNavContext {
+  id: number
+  name: string
+  registrationsCount?: number | null
+  isDraftLive?: boolean
+  isBracketLive?: boolean
+}
 
 interface LolAccount {
   id: number
@@ -18,14 +27,35 @@ interface LolAccount {
   isUnlinked: boolean
 }
 
+interface LocaleOption {
+  code: AppLocale
+  short: string
+  label: string
+}
+
+const AVAILABLE_LOCALES: LocaleOption[] = [
+  { code: 'ru', short: 'RU', label: 'Русский' },
+  { code: 'en', short: 'EN', label: 'English' },
+]
+
+const props = withDefaults(
+  defineProps<{
+    tournamentNav?: HeaderTournamentNavContext | null
+  }>(),
+  {
+    tournamentNav: null,
+  },
+)
+
 const authStore = useAuthStore()
+const workspaceStore = useTournamentWorkspaceStore()
 const router = useRouter()
 const route = useRoute()
-const { locale } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n({ useScope: 'global' })
 
-const showMoreMenu = ref(false)
-const showMobileMenu = ref(false)
+const showLangMenu = ref(false)
 const showProfileMenu = ref(false)
+const showMobileTournamentMenu = ref(false)
 const paletteRef = ref<InstanceType<typeof HeaderCommandPalette> | null>(null)
 
 const userAccounts = ref<LolAccount[]>([])
@@ -35,24 +65,30 @@ const primaryAccount = computed<LolAccount | null>(() => {
   return userAccounts.value.find((a) => a.isPrimary) || userAccounts.value[0] || null
 })
 
-const latestTournament = computed<HeaderTournament | null>(() => {
-  if (tournaments.value.length === 0) return null
-  const sorted = [...tournaments.value].sort((a, b) => {
-    const tA = a.startDate ? new Date(a.startDate.replace(' ', 'T')).getTime() : Infinity
-    const tB = b.startDate ? new Date(b.startDate.replace(' ', 'T')).getTime() : Infinity
-    return tA - tB
-  })
-  return sorted[0] ?? null
+const currentLocaleOption = computed<LocaleOption>(() => {
+  return (
+    AVAILABLE_LOCALES.find((item) => item.code === locale.value) ?? AVAILABLE_LOCALES[0]!
+  )
+})
+
+const activeTournamentSection = computed(() => {
+  if (route.name === 'admin-registrations') return 'registrations'
+  if (route.name === 'tournament-draft') return 'draft'
+  if (route.name === 'tournament-bracket') return 'bracket'
+  return 'overview'
 })
 
 function setLocale(lang: AppLocale) {
   locale.value = lang
   localStorage.setItem('locale', lang)
   document.documentElement.lang = lang
+  showLangMenu.value = false
 }
 
 function toggleLanguage() {
-  setLocale(locale.value === 'ru' ? 'en' : 'ru')
+  const idx = AVAILABLE_LOCALES.findIndex((item) => item.code === locale.value)
+  const next = AVAILABLE_LOCALES[(idx + 1) % AVAILABLE_LOCALES.length] ?? AVAILABLE_LOCALES[0]!
+  setLocale(next.code)
 }
 
 async function fetchUserAccounts() {
@@ -99,27 +135,27 @@ async function toggleDevAdmin() {
 }
 
 function closeAllMenus() {
-  showMoreMenu.value = false
-  showMobileMenu.value = false
+  showLangMenu.value = false
   showProfileMenu.value = false
+  showMobileTournamentMenu.value = false
 }
 
-function toggleMoreMenu() {
-  const next = !showMoreMenu.value
+function toggleLangMenu() {
+  const next = !showLangMenu.value
   closeAllMenus()
-  showMoreMenu.value = next
-}
-
-function toggleMobileMenu() {
-  const next = !showMobileMenu.value
-  closeAllMenus()
-  showMobileMenu.value = next
+  showLangMenu.value = next
 }
 
 function toggleProfileMenu() {
   const next = !showProfileMenu.value
   closeAllMenus()
   showProfileMenu.value = next
+}
+
+function toggleMobileTournamentMenu() {
+  const next = !showMobileTournamentMenu.value
+  closeAllMenus()
+  showMobileTournamentMenu.value = next
 }
 
 function openPalette() {
@@ -160,186 +196,242 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <header class="editorial-header" :class="{ solid: route.path !== '/' }">
-    <!-- Левая колонка: открытая навигация + гибридный дропдаун "Ещё" -->
-    <div class="header-left">
-      <nav class="desktop-nav" aria-label="Primary navigation">
-        <router-link to="/" class="nav-item" exact-active-class="is-active">
-          {{ $t('header.home') }}
+  <header
+    class="app-topbar"
+    :class="{
+      solid: route.path !== '/' || Boolean(tournamentNav),
+      'has-tournament': Boolean(tournamentNav),
+    }"
+  >
+    <!-- ЛЕВАЯ ЧАСТЬ: Бренд или контекст текущего турнира -->
+    <div class="topbar-left">
+      <template v-if="tournamentNav">
+        <router-link to="/tournaments" class="back-tournaments-link">
+          <span class="back-arrow">←</span>
+          <span>{{ t('header.allTournamentsShort') }}</span>
         </router-link>
 
-        <router-link to="/tournaments" class="nav-item" active-class="is-active">
-          <span>{{ $t('header.tournaments') }}</span>
-        </router-link>
+        <span class="topbar-divider" aria-hidden="true"></span>
 
         <router-link
-          v-if="authStore.isAdmin"
-          to="/admin"
-          class="nav-item admin-nav-link"
-          active-class="is-active"
+          :to="`/tournaments/${tournamentNav.id}`"
+          class="tournament-brand-title"
+          :title="tournamentNav.name"
         >
-          <span>{{ $t('header.adminShort') }}</span>
+          {{ tournamentNav.name }}
+        </router-link>
+      </template>
+
+      <template v-else>
+        <router-link to="/" class="brand-lockup">
+          <span class="brand-emblem" aria-hidden="true"></span>
+          <span class="brand-title">LOL TOURNAMENTS</span>
         </router-link>
 
-        <div class="dropdown-wrapper">
-          <button
-            type="button"
-            class="nav-item more-trigger"
-            :class="{ 'is-open': showMoreMenu }"
-            @click.stop="toggleMoreMenu"
-          >
-            <span>{{ $t('header.more') }}</span>
-            <span class="chevron" :class="{ open: showMoreMenu }">▾</span>
-          </button>
+        <span class="topbar-divider hide-xs" aria-hidden="true"></span>
 
-          <div v-if="showMoreMenu" class="editorial-dropdown left-dropdown">
-            <div class="dropdown-section-label">{{ $t('header.quickActions') }}</div>
-
-            <button type="button" class="dropdown-action space-between" @click="openPalette">
-              <span>{{ $t('header.commandPalette') }}</span>
-              <kbd class="kbd-hint">Ctrl K</kbd>
-            </button>
-
-            <template v-if="authStore.isAdmin">
-              <div class="dropdown-divider"></div>
-              <div class="dropdown-section-label">{{ $t('header.adminSection') }}</div>
-
-              <router-link to="/admin" @click="closeAllMenus">
-                {{ $t('header.adminPanel') }}
-              </router-link>
-
-              <button type="button" class="dropdown-action accent" @click="handleCreateClick">
-                {{ $t('header.createTournament') }}
-              </button>
-
-              <router-link
-                v-if="latestTournament"
-                :to="`/admin/tournaments/${latestTournament.id}/registrations`"
-                @click="closeAllMenus"
-              >
-                {{ $t('header.moderateRegistrations', { name: latestTournament.name }) }}
-              </router-link>
-            </template>
-
-            <div class="dropdown-status-foot">
-              <span class="status-dot"></span>
-              <span>{{ $t('header.seasonStatus') }}</span>
-            </div>
-          </div>
-        </div>
-      </nav>
-
-      <!-- Компактное меню для планшетов и мобильных (< 960px) -->
-      <div class="mobile-nav dropdown-wrapper">
-        <button type="button" class="menu-trigger" @click.stop="toggleMobileMenu">
-          <span>{{ $t('header.menu') }}</span>
-          <span class="chevron" :class="{ open: showMobileMenu }">▾</span>
-        </button>
-
-        <div v-if="showMobileMenu" class="editorial-dropdown left-dropdown">
-          <router-link to="/" @click="closeAllMenus">{{ $t('header.home') }}</router-link>
-          <router-link to="/tournaments" @click="closeAllMenus">
-            {{ $t('header.tournaments') }}
+        <nav class="global-links" aria-label="Primary navigation">
+          <router-link to="/tournaments" class="top-link" active-class="is-active">
+            {{ t('header.tournaments') }}
           </router-link>
 
-          <button type="button" class="dropdown-action" @click="openPalette">
-            {{ $t('header.commandPalette') }}
+          <button
+            type="button"
+            class="search-trigger-btn"
+            :title="t('header.commandPalette')"
+            @click="openPalette"
+          >
+            <span>{{ t('header.searchHint') }}</span>
+            <kbd>Ctrl K</kbd>
           </button>
-
-          <template v-if="authStore.isAdmin">
-            <div class="dropdown-divider"></div>
-            <router-link to="/admin" @click="closeAllMenus">
-              {{ $t('header.adminPanel') }}
-            </router-link>
-            <button type="button" class="dropdown-action accent" @click="handleCreateClick">
-              {{ $t('header.createTournament') }}
-            </button>
-            <router-link
-              v-if="latestTournament"
-              :to="`/admin/tournaments/${latestTournament.id}/registrations`"
-              @click="closeAllMenus"
-            >
-              {{ $t('header.moderateRegistrations', { name: latestTournament.name }) }}
-            </router-link>
-          </template>
-        </div>
-      </div>
+        </nav>
+      </template>
     </div>
 
-    <!-- Центральная колонка: журнальный логотип -->
-    <router-link to="/" class="brand-wordmark">
-      <span class="brand-sub">K/DA • DRAFT LEAGUE</span>
-      <span class="brand-main">LOL TOURNAMENTS</span>
-    </router-link>
+    <!-- ЦЕНТР (ТОЛЬКО ВНУТРИ ТУРНИРА): Этапы турнира + админ-заявки -->
+    <nav
+      v-if="tournamentNav"
+      class="tournament-stage-nav"
+      aria-label="Tournament stages"
+    >
+      <router-link
+        :to="`/tournaments/${tournamentNav.id}`"
+        class="stage-tab"
+        :class="{ active: activeTournamentSection === 'overview' }"
+        @mouseenter="workspaceStore.fetchHub(tournamentNav.id)"
+      >
+        {{ t('tournamentNav.overview') }}
+      </router-link>
 
-    <!-- Правая колонка: переключатель языка + вход / капсула игрока -->
-    <div class="header-right">
-      <div class="lang-switch" :aria-label="$t('header.language')">
-        <button
-          type="button"
-          class="lang-btn"
-          :class="{ active: locale === 'ru' }"
-          @click="setLocale('ru')"
+      <router-link
+        :to="`/tournaments/${tournamentNav.id}/draft`"
+        class="stage-tab"
+        :class="{ active: activeTournamentSection === 'draft' }"
+        @mouseenter="workspaceStore.fetchDraft(tournamentNav.id)"
+      >
+        <span v-if="tournamentNav.isDraftLive" class="stage-live-dot" aria-hidden="true"></span>
+        <span>{{ t('tournamentNav.draftRoom') }}</span>
+      </router-link>
+
+      <router-link
+        :to="`/tournaments/${tournamentNav.id}/bracket`"
+        class="stage-tab"
+        :class="{ active: activeTournamentSection === 'bracket' }"
+        @mouseenter="workspaceStore.fetchBracket(tournamentNav.id)"
+      >
+        <span v-if="tournamentNav.isBracketLive" class="stage-live-dot" aria-hidden="true"></span>
+        <span>{{ t('tournamentNav.bracket') }}</span>
+      </router-link>
+
+      <template v-if="authStore.isAdmin">
+        <span class="stage-sep" aria-hidden="true"></span>
+
+        <router-link
+          :to="`/admin/tournaments/${tournamentNav.id}/registrations`"
+          class="stage-tab admin-stage"
+          :class="{ active: activeTournamentSection === 'registrations' }"
+          @mouseenter="workspaceStore.fetchRegistrations(tournamentNav.id)"
         >
-          RU
+          <span>{{ t('tournamentNav.registrations') }}</span>
+          <span
+            v-if="typeof tournamentNav.registrationsCount === 'number'"
+            class="stage-count"
+          >
+            {{ tournamentNav.registrationsCount }}
+          </span>
+        </router-link>
+      </template>
+    </nav>
+
+    <!-- ПРАВАЯ ЧАСТЬ: Компактный выбор локали (без эмодзи) + профиль -->
+    <div class="topbar-right">
+      <!-- Мобильное меню разделов турнира -->
+      <div v-if="tournamentNav" class="mobile-stage-dropdown dropdown-wrapper">
+        <button type="button" class="compact-pill-btn" @click.stop="toggleMobileTournamentMenu">
+          <span>{{ t(`tournamentNav.${activeTournamentSection === 'draft' ? 'draftRoom' : activeTournamentSection}`) }}</span>
+          <span class="chevron" :class="{ open: showMobileTournamentMenu }">▾</span>
         </button>
-        <span class="lang-divider">/</span>
-        <button
-          type="button"
-          class="lang-btn"
-          :class="{ active: locale === 'en' }"
-          @click="setLocale('en')"
-        >
-          EN
-        </button>
+
+        <div v-if="showMobileTournamentMenu" class="topbar-dropdown right-dropdown">
+          <router-link :to="`/tournaments/${tournamentNav.id}`" @click="closeAllMenus">
+            {{ t('tournamentNav.overview') }}
+          </router-link>
+          <router-link :to="`/tournaments/${tournamentNav.id}/draft`" @click="closeAllMenus">
+            {{ t('tournamentNav.draftRoom') }}
+          </router-link>
+          <router-link :to="`/tournaments/${tournamentNav.id}/bracket`" @click="closeAllMenus">
+            {{ t('tournamentNav.bracket') }}
+          </router-link>
+          <router-link
+            v-if="authStore.isAdmin"
+            :to="`/admin/tournaments/${tournamentNav.id}/registrations`"
+            @click="closeAllMenus"
+          >
+            {{ t('tournamentNav.registrations') }}
+          </router-link>
+        </div>
       </div>
 
+      <!-- Масштабируемый дропдаун выбора языка -->
+      <div class="dropdown-wrapper">
+        <button
+          type="button"
+          class="locale-trigger"
+          :class="{ open: showLangMenu }"
+          :aria-label="t('header.language')"
+          @click.stop="toggleLangMenu"
+        >
+          <span class="locale-code">{{ currentLocaleOption.short }}</span>
+          <span class="chevron" :class="{ open: showLangMenu }">▾</span>
+        </button>
+
+        <div v-if="showLangMenu" class="topbar-dropdown locale-dropdown">
+          <button
+            v-for="opt in AVAILABLE_LOCALES"
+            :key="opt.code"
+            type="button"
+            class="locale-option"
+            :class="{ active: locale === opt.code }"
+            @click="setLocale(opt.code)"
+          >
+            <span class="loc-opt-code">{{ opt.short }}</span>
+            <span class="loc-opt-label">{{ opt.label }}</span>
+            <span v-if="locale === opt.code" class="loc-check">✓</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Кнопка входа -->
       <button
         v-if="!authStore.isAuthenticated"
         type="button"
-        class="editorial-outline-btn"
+        class="login-btn"
         @click="authStore.login"
       >
-        {{ $t('header.loginDiscord') }}
+        {{ t('header.loginDiscord') }}
       </button>
 
-      <div v-else class="profile-cluster dropdown-wrapper">
-        <div v-if="primaryAccount" class="riot-pill" :title="$t('header.primaryAccountHint')">
-          <span class="riot-dot"></span>
-          <span class="riot-id">{{ primaryAccount.riotId }}</span>
-          <span v-if="primaryAccount.lolRank" class="riot-rank">
-            {{ primaryAccount.lolRank.split(' (')[0] }}
-          </span>
-        </div>
-
-        <button type="button" class="profile-trigger" @click.stop="toggleProfileMenu">
+      <!-- Профиль пользователя (Riot-аккаунт перенесён внутрь меню) -->
+      <div v-else class="dropdown-wrapper">
+        <button
+          type="button"
+          class="profile-trigger"
+          :class="{ open: showProfileMenu }"
+          @click.stop="toggleProfileMenu"
+        >
           <img :src="authStore.avatarUrl" alt="Avatar" class="user-avatar" />
           <span class="user-name">{{ authStore.user?.username }}</span>
           <span v-if="authStore.isAdmin" class="admin-tag">ADMIN</span>
           <span class="chevron" :class="{ open: showProfileMenu }">▾</span>
         </button>
 
-        <div v-if="showProfileMenu" class="editorial-dropdown right-dropdown">
-          <div class="dropdown-header-info">
-            <span>{{ $t('header.linkedAccounts') }}</span>
-            <strong>{{ userAccounts.length }}</strong>
+        <div v-if="showProfileMenu" class="topbar-dropdown profile-dropdown">
+          <!-- Карточка активного Riot-аккаунта -->
+          <div class="account-summary-card">
+            <div class="asc-top">
+              <span class="asc-label">{{ t('header.activeAccountLabel') }}</span>
+              <span class="asc-count">
+                {{ t('header.linkedAccounts') }}: <strong>{{ userAccounts.length }}</strong>
+              </span>
+            </div>
+
+            <div v-if="primaryAccount" class="asc-main">
+              <span class="asc-dot"></span>
+              <span class="asc-riot-id">{{ primaryAccount.riotId }}</span>
+              <span v-if="primaryAccount.lolRank" class="asc-rank">
+                {{ primaryAccount.lolRank.split(' (')[0] }}
+              </span>
+            </div>
+            <div v-else class="asc-empty">
+              {{ t('header.noLinkedAccount') }}
+            </div>
           </div>
 
-          <router-link
-            v-if="authStore.isAdmin"
-            to="/admin"
-            class="dropdown-action"
-            @click="closeAllMenus"
-          >
-            {{ $t('header.adminPanel') }}
-          </router-link>
+          <button type="button" class="dropdown-action space-between" @click="openPalette">
+            <span>{{ t('header.commandPalette') }}</span>
+            <kbd class="kbd-hint">Ctrl K</kbd>
+          </button>
+
+          <template v-if="authStore.isAdmin">
+            <div class="dropdown-divider"></div>
+
+            <router-link to="/admin" class="dropdown-action" @click="closeAllMenus">
+              {{ t('header.adminPanel') }}
+            </router-link>
+
+            <button type="button" class="dropdown-action accent" @click="handleCreateClick">
+              {{ t('header.createTournament') }}
+            </button>
+          </template>
+
+          <div class="dropdown-divider"></div>
 
           <button type="button" class="dropdown-action" @click="toggleDevAdmin">
-            {{ authStore.isAdmin ? $t('header.revokeAdmin') : $t('header.grantAdmin') }}
+            {{ authStore.isAdmin ? t('header.revokeAdmin') : t('header.grantAdmin') }}
           </button>
 
           <button type="button" class="dropdown-action danger" @click="authStore.logout">
-            {{ $t('header.logout') }}
+            {{ t('header.logout') }}
           </button>
         </div>
       </div>
@@ -354,364 +446,488 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-.editorial-header {
+.app-topbar {
   position: fixed;
   top: 0;
   left: 0;
   right: 0;
-  z-index: 40;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 20px;
-  align-items: center;
-  padding: 20px 5%;
-  background: linear-gradient(180deg, rgba(7, 6, 11, 0.85) 0%, rgba(7, 6, 11, 0) 100%);
-  backdrop-filter: blur(6px);
-}
-
-.editorial-header.solid {
-  background: rgba(7, 6, 11, 0.92);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-.header-left {
-  justify-self: start;
-}
-
-.header-right {
-  justify-self: end;
+  z-index: 45;
+  height: 56px;
+  padding: 0 3.5%;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16px;
+  background: linear-gradient(180deg, rgba(7, 6, 11, 0.88) 0%, rgba(7, 6, 11, 0.45) 100%);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  transition: background 0.2s ease, border-color 0.2s ease;
 }
 
+.app-topbar.solid {
+  background: rgba(9, 8, 15, 0.95);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
+}
+
+.topbar-left,
+.topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.topbar-divider {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.11);
+  flex-shrink: 0;
+}
+
+/* Бренд на общих страницах */
+.brand-lockup {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: #f4f1f8;
+  flex-shrink: 0;
+}
+
+.brand-emblem {
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, #e11d48, #d8c3a5);
+  box-shadow: 0 0 12px rgba(225, 29, 72, 0.55);
+}
+
+.brand-title {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: #f4f1f8;
+}
+
+.global-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.top-link {
+  padding: 6px 11px;
+  border-radius: 7px;
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #b7b1c6;
+  transition: all 0.16s ease;
+}
+
+.top-link:hover {
+  color: #f4f1f8;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.top-link.is-active {
+  color: #d8c3a5;
+  background: rgba(216, 195, 165, 0.11);
+}
+
+.search-trigger-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #8f899e;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.search-trigger-btn:hover {
+  color: #f4f1f8;
+  border-color: rgba(216, 195, 165, 0.35);
+}
+
+.search-trigger-btn kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  color: #d8c3a5;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Контекст турнира слева */
+.back-tournaments-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: #9892a6;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.back-tournaments-link:hover {
+  color: #f4f1f8;
+  border-color: rgba(216, 195, 165, 0.35);
+}
+
+.back-arrow {
+  color: #d8c3a5;
+}
+
+.tournament-brand-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #f4f1f8;
+  text-decoration: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 240px;
+}
+
+.tournament-brand-title:hover {
+  color: #d8c3a5;
+}
+
+/* Центральные вкладки этапов турнира */
+.tournament-stage-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(16, 14, 24, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.stage-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #9892a6;
+  border: 1px solid transparent;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.stage-tab:hover {
+  color: #f4f1f8;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.stage-tab.active {
+  color: #f4f1f8;
+  background: rgba(216, 195, 165, 0.14);
+  border-color: rgba(216, 195, 165, 0.36);
+}
+
+.stage-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.stage-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: #d8c3a5;
+}
+
+.stage-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 7px rgba(52, 211, 153, 0.85);
+}
+
+/* Правый блок: локаль и профиль */
 .dropdown-wrapper {
   position: relative;
 }
 
-/* ============================================================================
-   ОТКРЫТАЯ ДЕСКТОП-НАВИГАЦИЯ + EDITORIAL HOVER DIMMING
-   ============================================================================ */
-.desktop-nav {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-}
-
-.desktop-nav:hover .nav-item {
-  opacity: 0.42;
-}
-
-.desktop-nav .nav-item:hover,
-.desktop-nav .nav-item.is-active,
-.desktop-nav .nav-item.is-open {
-  opacity: 1;
-}
-
-.nav-item {
-  position: relative;
+.locale-trigger,
+.compact-pill-btn {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  background: transparent;
-  border: 0;
-  padding: 8px 2px;
-  color: #f4f1f8;
-  text-decoration: none;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition:
-    opacity 0.2s ease,
-    color 0.2s ease;
-}
-
-.nav-item:hover,
-.nav-item.is-open {
-  color: #d8c3a5;
-}
-
-.nav-item.is-active {
-  color: #d8c3a5;
-}
-
-.nav-item.admin-nav-link {
-  color: #fcd34d;
-}
-
-.nav-item.admin-nav-link:hover,
-.nav-item.admin-nav-link.is-active {
-  color: #fde68a;
-}
-
-.nav-item.is-active::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 1px;
-  background: linear-gradient(90deg, #e11d48, #d8c3a5);
-}
-
-.mobile-nav {
-  display: none;
-}
-
-.menu-trigger {
-  background: transparent;
-  border: 0;
-  color: #f4f1f8;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: rgba(16, 14, 24, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #c5bfd1;
   font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.2em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 4px;
-  transition: color 0.2s;
+  transition: all 0.16s ease;
 }
 
-.menu-trigger:hover {
+.locale-trigger:hover,
+.locale-trigger.open,
+.compact-pill-btn:hover {
+  color: #f4f1f8;
+  border-color: rgba(216, 195, 165, 0.4);
+}
+
+.locale-code {
   color: #d8c3a5;
 }
 
 .chevron {
-  font-size: 11px;
-  transition: transform 0.2s;
+  font-size: 10px;
+  color: #8f899e;
+  transition: transform 0.18s ease;
 }
 
 .chevron.open {
   transform: rotate(180deg);
 }
 
-/* ============================================================================
-   ЛОГОТИП И ПРАВЫЙ КЛАСТЕР
-   ============================================================================ */
-.brand-wordmark {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-decoration: none;
-  color: #f4f1f8;
-  text-align: center;
-}
-
-.brand-sub {
-  font-size: 9px;
-  letter-spacing: 0.34em;
-  color: #d8c3a5;
-  text-transform: uppercase;
-  margin-bottom: 2px;
-}
-
-.brand-main {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 24px;
-  font-weight: 400;
-  letter-spacing: 0.22em;
-  line-height: 1;
-}
-
-.lang-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: rgba(14, 12, 22, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.lang-btn {
-  background: transparent;
-  border: 0;
-  padding: 0;
-  color: #9892a6;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  cursor: pointer;
-  transition: color 0.2s;
-}
-
-.lang-btn:hover {
-  color: #f4f1f8;
-}
-
-.lang-btn.active {
-  color: #d8c3a5;
-  text-shadow: 0 0 10px rgba(216, 195, 165, 0.45);
-}
-
-.lang-divider {
-  color: rgba(255, 255, 255, 0.2);
-  font-size: 11px;
-  user-select: none;
-}
-
-.editorial-outline-btn {
-  background: rgba(7, 6, 11, 0.5);
-  border: 1px solid rgba(216, 195, 165, 0.45);
-  color: #f4f1f8;
-  padding: 9px 18px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  cursor: pointer;
-  transition: all 0.25s;
-}
-
-.editorial-outline-btn:hover {
-  border-color: #e11d48;
+.login-btn {
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
   background: rgba(225, 29, 72, 0.16);
-}
-
-.profile-cluster {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.riot-pill {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(14, 12, 22, 0.78);
-  border: 1px solid rgba(225, 29, 72, 0.35);
-  font-size: 12px;
-}
-
-.riot-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #e11d48;
-  box-shadow: 0 0 8px #e11d48;
-}
-
-.riot-id {
-  font-weight: 600;
+  border: 1px solid rgba(225, 29, 72, 0.45);
   color: #f4f1f8;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.18s ease;
 }
 
-.riot-rank {
-  color: #d8c3a5;
-  font-size: 11px;
-  padding-left: 6px;
-  border-left: 1px solid rgba(255, 255, 255, 0.14);
+.login-btn:hover {
+  background: rgba(225, 29, 72, 0.28);
+  border-color: #e11d48;
 }
 
 .profile-trigger {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(14, 12, 22, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f4f1f8;
-  padding: 5px 12px 5px 6px;
+  height: 36px;
+  padding: 0 11px 0 5px;
   border-radius: 999px;
+  background: rgba(16, 14, 24, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: #f4f1f8;
   cursor: pointer;
-  transition: border-color 0.2s;
+  transition: border-color 0.18s ease;
 }
 
-.profile-trigger:hover {
-  border-color: rgba(216, 195, 165, 0.5);
+.profile-trigger:hover,
+.profile-trigger.open {
+  border-color: rgba(216, 195, 165, 0.45);
 }
 
 .user-avatar {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   object-fit: cover;
 }
 
 .user-name {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
 .admin-tag {
   font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-weight: 800;
+  letter-spacing: 0.1em;
   padding: 2px 6px;
   border-radius: 4px;
   background: rgba(225, 29, 72, 0.2);
   color: #fb7185;
-  border: 1px solid rgba(225, 29, 72, 0.45);
+  border: 1px solid rgba(225, 29, 72, 0.42);
 }
 
-/* ============================================================================
-   ВЫПАДАЮЩИЕ ПАНЕЛИ
-   ============================================================================ */
-.editorial-dropdown {
+/* Выпадающие панели */
+.topbar-dropdown {
   position: absolute;
-  top: calc(100% + 12px);
-  min-width: 255px;
-  background: rgba(12, 10, 20, 0.96);
+  top: calc(100% + 8px);
+  right: 0;
+  background: rgba(13, 11, 21, 0.98);
   border: 1px solid rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(18px);
-  border-radius: 10px;
-  padding: 8px;
+  border-radius: 11px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
-  z-index: 60;
+  gap: 3px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
+  z-index: 70;
 }
 
-.left-dropdown {
-  left: 0;
+.locale-dropdown {
+  min-width: 158px;
 }
 
-.right-dropdown {
-  right: 0;
+.locale-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #b7b1c6;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 
-.dropdown-section-label {
-  padding: 6px 12px 2px;
-  font-size: 9px;
+.locale-option:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4f1f8;
+}
+
+.locale-option.active {
+  background: rgba(216, 195, 165, 0.12);
+  color: #f4f1f8;
+}
+
+.loc-opt-code {
+  width: 24px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #d8c3a5;
+}
+
+.loc-opt-label {
+  flex: 1;
+}
+
+.loc-check {
+  font-size: 11px;
+  color: #34d399;
+}
+
+.profile-dropdown {
+  min-width: 272px;
+}
+
+.account-summary-card {
+  padding: 10px 11px;
+  margin-bottom: 4px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.asc-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10.5px;
+  color: #8f899e;
+  margin-bottom: 6px;
+}
+
+.asc-count strong {
+  color: #d8c3a5;
+}
+
+.asc-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.asc-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #e11d48;
+  box-shadow: 0 0 8px #e11d48;
+  flex-shrink: 0;
+}
+
+.asc-riot-id {
+  font-size: 13px;
   font-weight: 700;
-  letter-spacing: 0.2em;
-  color: #9892a6;
+  color: #f4f1f8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.asc-rank {
+  margin-left: auto;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #d8c3a5;
+  background: rgba(216, 195, 165, 0.12);
+}
+
+.asc-empty {
+  font-size: 12px;
+  color: #7d778c;
 }
 
 .dropdown-divider {
   height: 1px;
   background: rgba(255, 255, 255, 0.08);
-  margin: 4px 6px;
+  margin: 3px 6px;
 }
 
-.editorial-dropdown a,
+.topbar-dropdown a,
 .dropdown-action {
   background: transparent;
   border: 0;
   color: #f4f1f8;
   text-decoration: none;
-  font-size: 13px;
+  font-size: 12.5px;
   text-align: left;
-  padding: 9px 12px;
-  border-radius: 6px;
+  padding: 8px 11px;
+  border-radius: 7px;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background 0.14s ease;
 }
 
 .dropdown-action.space-between {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
-.editorial-dropdown a:hover,
+.topbar-dropdown a:hover,
 .dropdown-action:hover,
-.editorial-dropdown a.router-link-active {
+.topbar-dropdown a.router-link-active {
   background: rgba(255, 255, 255, 0.06);
 }
 
@@ -731,56 +947,34 @@ onUnmounted(() => {
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 4px;
-  padding: 2px 6px;
+  padding: 1px 5px;
 }
 
-.dropdown-status-foot {
-  margin-top: 4px;
-  padding: 8px 12px 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 9px;
-  letter-spacing: 0.18em;
-  color: #9892a6;
+.mobile-stage-dropdown {
+  display: none;
 }
 
-.status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #34d399;
-  box-shadow: 0 0 8px #34d399;
-}
-
-.dropdown-header-info {
-  padding: 8px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  margin-bottom: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  color: #9892a6;
-}
-
-@media (max-width: 960px) {
-  .desktop-nav {
+@media (max-width: 1040px) {
+  .tournament-stage-nav {
     display: none;
   }
-  .mobile-nav {
+  .mobile-stage-dropdown {
     display: block;
   }
+  .tournament-brand-title {
+    max-width: 160px;
+  }
 }
 
-@media (max-width: 768px) {
-  .riot-pill {
+@media (max-width: 680px) {
+  .search-trigger-btn,
+  .user-name,
+  .hide-xs {
     display: none;
   }
-  .brand-main {
-    font-size: 18px;
-    letter-spacing: 0.14em;
+  .brand-title {
+    font-size: 15px;
+    letter-spacing: 0.12em;
   }
 }
 </style>

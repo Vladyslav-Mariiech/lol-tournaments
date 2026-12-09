@@ -131,7 +131,7 @@ const fillPercent = computed(() => {
     radial-gradient(ellipse 65% 80% at 15% 0%, rgba(225, 29, 72, 0.12) 0%, transparent 65%),
     rgba(13, 11, 21, 0.92);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 96px 0 28px;
+  padding: 84px 0 28px;
 }
 
 .hero-art {
