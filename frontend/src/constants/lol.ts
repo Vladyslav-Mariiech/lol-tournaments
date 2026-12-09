@@ -34,12 +34,23 @@ export const LOL_SCORE_TO_TIER: readonly string[] = LOL_TIERS
 export const LOL_ROLES = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'] as const
 export type LolRole = (typeof LOL_ROLES)[number]
 
-export const LOL_ROLE_ICONS: Record<string, string> = {
-  TOP: '/icons/roles/top.svg',
-  JUNGLE: '/icons/roles/jungle.svg',
-  MIDDLE: '/icons/roles/mid.svg',
-  BOTTOM: '/icons/roles/bot.svg',
-  UTILITY: '/icons/roles/support.svg',
+export const LOL_ROLE_ICONS: Record<LolRole, string> = {
+  TOP: '/ranked/roles/top.png',
+  JUNGLE: '/ranked/roles/jungle.png',
+  MIDDLE: '/ranked/roles/middle.png',
+  BOTTOM: '/ranked/roles/bottom.png',
+  UTILITY: '/ranked/roles/utility.png',
+}
+
+export function normalizeLolRole(rawRole: string | null | undefined): LolRole | null {
+  if (!rawRole) return null
+  const r = rawRole.trim().toUpperCase()
+  if (r === 'TOP') return 'TOP'
+  if (r === 'JUNGLE' || r === 'JNG') return 'JUNGLE'
+  if (r === 'MIDDLE' || r === 'MID') return 'MIDDLE'
+  if (r === 'BOTTOM' || r === 'BOT' || r === 'ADC') return 'BOTTOM'
+  if (r === 'UTILITY' || r === 'SUPPORT' || r === 'SUP') return 'UTILITY'
+  return null
 }
 
 export function extractLolTier(rawRank: string | null | undefined): string {

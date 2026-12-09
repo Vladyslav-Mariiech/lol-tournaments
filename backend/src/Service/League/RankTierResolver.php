@@ -62,7 +62,11 @@ final class RankTierResolver
             return 0;
         }
         $tier = $this->extractTier($lolRank);
-        $costs = array_merge(self::DEFAULT_RANK_COSTS, $tournament->getRankCosts() ?? []);
+        $savedCosts = $tournament->getRankCosts() ?? [];
+        if (array_sum(array_map('intval', $savedCosts)) === 0) {
+            $savedCosts = [];
+        }
+        $costs = array_merge(self::DEFAULT_RANK_COSTS, $savedCosts);
         return max(0, (int) ($costs[$tier] ?? 1));
     }
 

@@ -484,7 +484,7 @@ class TournamentController extends AbstractController
             ['registeredAt' => 'ASC']
         );
 
-        $data = array_map(static function (TournamentRegistration $reg) use ($rankResolver): array {
+        $data = array_map(static function (TournamentRegistration $reg) use ($rankResolver, $tournament): array {
             $user = $reg->getUser();
             $primaryAcc = $user?->getPrimaryRiotLeagueAccount();
             $lolRank = $reg->getLolRank() ?? 'Unranked';

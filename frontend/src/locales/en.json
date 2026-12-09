@@ -451,7 +451,11 @@
       "captains": "CAPTAINS",
       "avgRank": "AVG RANK",
       "bots": "TEST BOTS",
-      "budget": "BUDGET"
+      "budget": "BUDGET",
+      "poolCost": "POOL COST",
+      "poolCostHint": "Total pool cost / combined budget of all teams ({teams} × {budget})",
+      "captainsRatio": "{current} / {needed}",
+      "avgCostSub": "~{avg} per player"
     },
     "sandbox": {
       "badge": "DEV SANDBOX",
@@ -466,14 +470,20 @@
       "fillTo": "Fill to {max}",
       "randomizeRanks": "🎲 Shuffle Ranks",
       "clearBots": "Clear Bots ({count})",
-      "seedError": "Failed to seed bots"
+      "seedError": "Failed to seed bots",
+      "toggleExpand": "Generator options",
+      "toggleCollapse": "Collapse",
+      "hidePanel": "Hide panel",
+      "showPanel": "Bot generator ({count})"
     },
     "filters": {
       "all": "All ({count})",
       "captains": "Captains ({count})",
       "bots": "Bots ({count})",
       "humans": "Players ({count})",
-      "searchPlaceholder": "Search by Riot ID, username, region, or rank..."
+      "searchPlaceholder": "Search by Riot ID, username, region, or rank...",
+      "hideBots": "Hide bots ({count})",
+      "showBots": "Show bots ({count})"
     },
     "actions": {
       "syncRiotAll": "↻ Sync Riot",
@@ -503,7 +513,11 @@
       "playerRegular": "Player",
       "customCostHint": "Custom price (click ↺ to reset to rank price)",
       "resetCostHint": "Reset to rank price",
-      "deleteRowHint": "Delete registration"
+      "deleteRowHint": "Delete registration",
+      "copyRiotIdHint": "Click to copy Riot ID",
+      "smurfsPopoverTitle": "Linked smurf accounts",
+      "syncOneHint": "Sync this player stats via Riot API",
+      "wrShort": "{wr}% · {games}g"
     },
     "states": {
       "loading": "Loading participants...",
@@ -513,7 +527,8 @@
       "updated": "Updated: {name}",
       "deleted": "Removed: {name}",
       "syncDone": "Riot API: synced {synced}, skipped {skipped}",
-      "syncFailed": "Failed to sync Riot stats"
+      "syncFailed": "Failed to sync Riot stats",
+      "copied": "Copied: {text}"
     }
   }
 }
