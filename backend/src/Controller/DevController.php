@@ -116,9 +116,19 @@ class DevController extends AbstractController
         $regRepo = $em->getRepository(TournamentRegistration::class);
         $currentCount = $regRepo->count(['tournament' => $tournament]);
         $maxTeams = $tournament->getMaxTeams() ?? 16;
+        $playersPerTeam = strtolower((string) ($tournament->getFormat() ?? '5v5')) === '1v1' ? 1 : 5;
+        $maxSlots = $maxTeams * $playersPerTeam;
+        $existingCaptains = (int) $regRepo->createQueryBuilder('r')
+            ->select('COUNT(r.id)')
+            ->where('r.tournament = :tournament')
+            ->andWhere('r.isCaptainWilling = true')
+            ->setParameter('tournament', $tournament)
+            ->getQuery()
+            ->getSingleScalarResult();
+        $captainsNeeded = max(0, $maxTeams - $existingCaptains);
 
         $toCreate = $fillToMax
-            ? max(0, $maxTeams - $currentCount)
+            ? max(0, $maxSlots - $currentCount)
             : max(1, min(64, (int) ($payload['count'] ?? 5)));
 
         if ($toCreate === 0) {
@@ -143,7 +153,18 @@ class DevController extends AbstractController
                 || str_starts_with($rank, 'Grandmaster')
                 || str_starts_with($rank, 'Challenger')
                 || str_starts_with($rank, 'Emerald');
-            $captainWilling = $isHighTier ? (random_int(1, 100) <= 45) : (random_int(1, 100) <= 18);
+
+            if ($captainsNeeded <= 0) {
+                $captainWilling = false;
+            } elseif (($toCreate - $i) <= $captainsNeeded) {
+                $captainWilling = true;
+            } else {
+                $captainWilling = $isHighTier ? (random_int(1, 100) <= 45) : (random_int(1, 100) <= 18);
+            }
+
+            if ($captainWilling) {
+                $captainsNeeded--;
+            }
 
             $botUser = new User();
             $botUser->setDiscordId(self::BOT_PREFIX . bin2hex(random_bytes(6)));
@@ -159,6 +180,8 @@ class DevController extends AbstractController
             $primaryAccount->setRegion($region);
             $primaryAccount->setLolRank($rank);
             $primaryAccount->setIsPrimary(true);
+            $primaryAccount->setStatsJson($this->buildMockStatsForRank($rank, $i));
+            $primaryAccount->setStatsUpdatedAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
             $em->persist($primaryAccount);
 
             // ~35% ботов получают 1-2 дополнительных аккаунта (твинка) для проверки отображения в UI
@@ -249,6 +272,14 @@ class DevController extends AbstractController
             foreach ($regUser->getRiotLeagueAccounts() as $acc) {
                 if ($acc->isPrimary()) {
                     $acc->setLolRank($newRank);
+                    $existingStats = $acc->getStatsJson();
+                    $freshStats = $this->buildMockStatsForRank($newRank, $updated);
+                    if (is_array($existingStats) && !empty($existingStats['mainRoles'])) {
+                        $freshStats['mainRoles'] = $existingStats['mainRoles'];
+                        $freshStats['rolePercentages'] = $existingStats['rolePercentages'] ?? $freshStats['rolePercentages'];
+                    }
+                    $acc->setStatsJson($freshStats);
+                    $acc->setStatsUpdatedAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
                 }
             }
             $updated++;
@@ -306,5 +337,59 @@ class DevController extends AbstractController
             'message' => sprintf('Удалено тестовых игроков: %d', $removed),
             'removed' => $removed,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildMockStatsForRank(string $rank, int $seedIndex = 0): array
+    {
+        $allRoles = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'];
+        $primaryRole = $allRoles[$seedIndex % count($allRoles)];
+
+        $mainRoles = [$primaryRole];
+        $primaryPct = random_int(56, 84);
+        $rolePercentages = [$primaryRole => $primaryPct];
+
+        if (random_int(1, 100) <= 82) {
+            $secondaryCandidates = array_values(array_filter(
+                $allRoles,
+                static fn (string $r): bool => $r !== $primaryRole,
+            ));
+            $secondaryRole = $secondaryCandidates[array_rand($secondaryCandidates)];
+            $mainRoles[] = $secondaryRole;
+            $rolePercentages[$secondaryRole] = max(12, min(42, 100 - $primaryPct));
+        }
+
+        $parts = preg_split('/\s+/', trim($rank)) ?: [];
+        $tier = strtoupper($parts[0] ?? 'GOLD');
+        $division = $parts[1] ?? 'I';
+
+        $lp = match ($tier) {
+            'CHALLENGER' => random_int(620, 1080),
+            'GRANDMASTER' => random_int(310, 610),
+            'MASTER' => random_int(25, 295),
+            default => random_int(6, 94),
+        };
+
+        $games = random_int(45, 260);
+        $winrateRaw = random_int(465, 645) / 10;
+        $wins = max(1, (int) round($games * ($winrateRaw / 100)));
+        $losses = max(0, $games - $wins);
+        $winrate = round(($wins / max(1, $wins + $losses)) * 100, 1);
+
+        return [
+            'mainRoles' => $mainRoles,
+            'rolePercentages' => $rolePercentages,
+            'solo' => [
+                'tier' => $tier,
+                'division' => $division,
+                'lp' => $lp,
+                'wins' => $wins,
+                'losses' => $losses,
+                'games' => $wins + $losses,
+                'winrate' => $winrate,
+            ],
+        ];
     }
 }
