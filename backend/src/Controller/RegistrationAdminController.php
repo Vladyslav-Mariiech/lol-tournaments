@@ -5,6 +5,8 @@ namespace App\Controller;
 use App\Entity\Tournament;
 use App\Entity\TournamentRegistration;
 use App\Entity\User;
+use App\Service\League\RankTierResolver;
+use App\Service\Riot\RiotAccountStatsSyncService;
 use App\Service\TournamentEventPublisher;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -24,14 +26,15 @@ class RegistrationAdminController extends AbstractController
         #[CurrentUser] ?User $user,
         EntityManagerInterface $em,
         TournamentEventPublisher $eventPublisher,
+        RankTierResolver $rankResolver,
     ): JsonResponse {
         if (!$this->isAdminUser($user)) {
-            return $this->json(['error' => 'Доступ запрещён'], 403);
+            return $this->json(['error' => 'Forbidden'], 403);
         }
 
         $registration = $em->getRepository(TournamentRegistration::class)->find($id);
         if (!$registration) {
-            return $this->json(['error' => 'Заявка не найдена'], 404);
+            return $this->json(['error' => 'Registration not found'], 404);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
@@ -43,15 +46,22 @@ class RegistrationAdminController extends AbstractController
             $regUser = $registration->getUser();
             if ($regUser && str_starts_with((string) $regUser->getDiscordId(), self::BOT_PREFIX)) {
                 foreach ($regUser->getRiotLeagueAccounts() as $acc) {
-                    if ($acc->isPrimary()) {
-                        $acc->setLolRank($rank === '' ? null : $rank);
-                    }
+                    $acc->setLolRank($rank === '' ? null : $rank);
                 }
             }
         }
 
         if (array_key_exists('isCaptainWilling', $payload)) {
             $registration->setIsCaptainWilling((bool) $payload['isCaptainWilling']);
+        }
+
+        if (array_key_exists('customCost', $payload)) {
+            $rawCost = $payload['customCost'];
+            if ($rawCost === null || $rawCost === '') {
+                $registration->setCustomCost(null);
+            } else {
+                $registration->setCustomCost(max(0, min(999, (int) $rawCost)));
+            }
         }
 
         if (array_key_exists('username', $payload)) {
@@ -62,7 +72,8 @@ class RegistrationAdminController extends AbstractController
             }
         }
 
-        $tournamentId = $registration->getTournament()?->getId();
+        $tournament = $registration->getTournament();
+        $tournamentId = $tournament?->getId();
         $em->flush();
         if ($tournamentId !== null) {
             $eventPublisher->publishTournamentChanged($tournamentId, 'registration_updated');
@@ -72,6 +83,8 @@ class RegistrationAdminController extends AbstractController
             'id' => $registration->getId(),
             'lolRank' => $registration->getLolRank(),
             'isCaptainWilling' => $registration->isCaptainWilling(),
+            'customCost' => $registration->getCustomCost(),
+            'cost' => $tournament ? $rankResolver->getRegistrationCost($tournament, $registration) : ($registration->getCustomCost() ?? 0),
             'username' => $registration->getUser()?->getUsername(),
         ]);
     }
@@ -84,13 +97,13 @@ class RegistrationAdminController extends AbstractController
         TournamentEventPublisher $eventPublisher,
     ): JsonResponse {
         if (!$this->isAdminUser($user)) {
-            return $this->json(['error' => 'Доступ запрещён'], 403);
+            return $this->json(['error' => 'Forbidden'], 403);
         }
 
         $regRepo = $em->getRepository(TournamentRegistration::class);
         $registration = $regRepo->find($id);
         if (!$registration) {
-            return $this->json(['error' => 'Заявка не найдена'], 404);
+            return $this->json(['error' => 'Registration not found'], 404);
         }
 
         $tournamentId = $registration->getTournament()?->getId();
@@ -120,12 +133,12 @@ class RegistrationAdminController extends AbstractController
         TournamentEventPublisher $eventPublisher,
     ): JsonResponse {
         if (!$this->isAdminUser($user)) {
-            return $this->json(['error' => 'Доступ запрещён'], 403);
+            return $this->json(['error' => 'Forbidden'], 403);
         }
 
         $tournament = $em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
-            return $this->json(['error' => 'Турнир не найден'], 404);
+            return $this->json(['error' => 'Tournament not found'], 404);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
@@ -133,7 +146,7 @@ class RegistrationAdminController extends AbstractController
         $ids = array_map('intval', (array) ($payload['ids'] ?? []));
 
         if ($ids === []) {
-            return $this->json(['error' => 'Не выбраны заявки'], 400);
+            return $this->json(['error' => 'No registrations selected'], 400);
         }
 
         $regRepo = $em->getRepository(TournamentRegistration::class);
@@ -160,6 +173,9 @@ class RegistrationAdminController extends AbstractController
             } elseif ($action === 'unset_captain') {
                 $reg->setIsCaptainWilling(false);
                 $affected++;
+            } elseif ($action === 'reset_cost') {
+                $reg->setCustomCost(null);
+                $affected++;
             }
         }
 
@@ -171,6 +187,86 @@ class RegistrationAdminController extends AbstractController
         return $this->json([
             'affected' => $affected,
             'action' => $action,
+        ]);
+    }
+
+    #[Route('/api/admin/tournaments/{id}/sync-riot', name: 'app_admin_tournament_sync_riot', methods: ['POST'])]
+    public function syncRiotStats(
+        int $id,
+        Request $request,
+        #[CurrentUser] ?User $user,
+        EntityManagerInterface $em,
+        RiotAccountStatsSyncService $syncService,
+        TournamentEventPublisher $eventPublisher,
+    ): JsonResponse {
+        if (!$this->isAdminUser($user)) {
+            return $this->json(['error' => 'Forbidden'], 403);
+        }
+
+        $tournament = $em->getRepository(Tournament::class)->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'Tournament not found'], 404);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $ids = array_values(array_filter(array_map('intval', (array) ($payload['ids'] ?? []))));
+
+        $regRepo = $em->getRepository(TournamentRegistration::class);
+        $criteria = ['tournament' => $tournament];
+        if ($ids !== []) {
+            $criteria['id'] = $ids;
+        }
+
+        $registrations = $regRepo->findBy($criteria, ['id' => 'ASC']);
+
+        $synced = 0;
+        $skipped = 0;
+
+        foreach ($registrations as $reg) {
+            $regUser = $reg->getUser();
+            if (!$regUser || str_starts_with((string) $regUser->getDiscordId(), self::BOT_PREFIX)) {
+                $skipped++;
+                continue;
+            }
+
+            $targetAcc = null;
+            $regRiotId = $reg->getRiotId();
+            if ($regRiotId !== null) {
+                foreach ($regUser->getRiotLeagueAccounts() as $acc) {
+                    if (!$acc->isUnlinked() && strcasecmp($acc->getRiotId(), $regRiotId) === 0) {
+                        $targetAcc = $acc;
+                        break;
+                    }
+                }
+            }
+            $targetAcc ??= $regUser->getPrimaryRiotLeagueAccount();
+
+            if (!$targetAcc || $targetAcc->getId() === null) {
+                $skipped++;
+                continue;
+            }
+
+            try {
+                $syncService->syncAccountById($targetAcc->getId());
+                $em->refresh($targetAcc);
+                $freshRank = $targetAcc->getLolRank();
+                if ($freshRank !== null && trim($freshRank) !== '') {
+                    $reg->setLolRank($freshRank);
+                }
+                $synced++;
+            } catch (\Throwable) {
+                $skipped++;
+            }
+        }
+
+        $em->flush();
+        if ($synced > 0) {
+            $eventPublisher->publishTournamentChanged($id, 'registrations_synced');
+        }
+
+        return $this->json([
+            'synced' => $synced,
+            'skipped' => $skipped,
         ]);
     }
 

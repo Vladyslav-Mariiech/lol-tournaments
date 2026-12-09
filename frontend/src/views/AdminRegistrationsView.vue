@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
 import AppHeader from '@/components/AppHeader.vue'
+import { resolveApiError } from '@/utils/apiError'
 import {
   LOL_RANK_OPTIONS,
   LOL_TIER_SCORE,
@@ -11,7 +12,6 @@ import {
   LOL_ROLE_ICONS,
   extractLolTier,
 } from '@/constants/lol'
-import { resolveApiError } from '@/utils/apiError'
 
 interface User {
   id: number
@@ -51,6 +51,8 @@ interface Registration {
   lolRank: string | null
   secondaryAccounts?: SecondaryAccount[] | null
   isCaptainWilling: boolean
+  cost: number
+  customCost: number | null
   stats?: PlayerStats | null
   links: {
     opgg: string | null
@@ -64,7 +66,13 @@ interface TournamentInfo {
   id: number
   name: string
   maxTeams: number
+  draftMode?: 'budget' | 'free'
+  teamBudget?: number
+  rankCosts?: Record<string, number>
 }
+
+type SortField = 'default' | 'rank' | 'cost' | 'captain'
+type SortDir = 'desc' | 'asc'
 
 const DEFAULT_DISCORD_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png'
 
@@ -77,6 +85,7 @@ const tournament = ref<TournamentInfo | null>(null)
 const registrations = ref<Registration[]>([])
 const isLoading = ref(true)
 const isMutating = ref(false)
+const isSyncingRiot = ref(false)
 const errorMsg = ref('')
 const toastMsg = ref('')
 const brokenAvatars = ref<Record<number, boolean>>({})
@@ -84,9 +93,11 @@ const brokenAvatars = ref<Record<number, boolean>>({})
 // Dev sandbox state
 const seedPreset = ref<'mixed' | 'high_elo' | 'random'>('mixed')
 
-// Filter & selection state
+// Filter, sort & selection state
 const searchQuery = ref('')
 const activeFilter = ref<'all' | 'captains' | 'bots' | 'humans'>('all')
+const sortField = ref<SortField>('default')
+const sortDir = ref<SortDir>('desc')
 const selectedIds = ref<number[]>([])
 
 // Inline nickname editing
@@ -147,7 +158,9 @@ function showToast(text: string) {
   }, 3200)
 }
 
+const isBudgetMode = computed(() => (tournament.value?.draftMode ?? 'budget') === 'budget')
 const botCount = computed(() => registrations.value.filter(isBot).length)
+const humanCount = computed(() => registrations.value.length - botCount.value)
 const captainCount = computed(() => registrations.value.filter((r) => r.isCaptainWilling).length)
 const isPoolFull = computed(() => {
   const cap = tournament.value?.maxTeams ?? 16
@@ -158,9 +171,8 @@ const averageRankLabel = computed(() => {
   let sum = 0
   let counted = 0
   for (const reg of registrations.value) {
-    const raw = reg.lolRank ?? ''
-    const tierWord = raw.split(' ')[0] ?? ''
-    const score = LOL_TIER_SCORE[tierWord]
+    const tier = extractLolTier(reg.lolRank)
+    const score = LOL_TIER_SCORE[tier]
     if (score !== undefined) {
       sum += score
       counted++
@@ -171,9 +183,27 @@ const averageRankLabel = computed(() => {
   return LOL_SCORE_TO_TIER[avgIdx] ?? 'Gold'
 })
 
+function cycleSort(field: Exclude<SortField, 'default'>) {
+  if (sortField.value !== field) {
+    sortField.value = field
+    sortDir.value = 'desc'
+    return
+  }
+  if (sortDir.value === 'desc') {
+    sortDir.value = 'asc'
+    return
+  }
+  sortField.value = 'default'
+}
+
+function sortIndicator(field: Exclude<SortField, 'default'>): string {
+  if (sortField.value !== field) return '↕'
+  return sortDir.value === 'desc' ? '↓' : '↑'
+}
+
 const filteredRegistrations = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  return registrations.value.filter((reg) => {
+  const list = registrations.value.filter((reg) => {
     if (activeFilter.value === 'captains' && !reg.isCaptainWilling) return false
     if (activeFilter.value === 'bots' && !isBot(reg)) return false
     if (activeFilter.value === 'humans' && isBot(reg)) return false
@@ -186,6 +216,29 @@ const filteredRegistrations = computed(() => {
       reg.user.discordId.toLowerCase().includes(q) ||
       (reg.lolRank ?? '').toLowerCase().includes(q)
     )
+  })
+
+  if (sortField.value === 'default') {
+    return list
+  }
+
+  const mult = sortDir.value === 'desc' ? -1 : 1
+  return [...list].sort((a, b) => {
+    if (sortField.value === 'rank') {
+      const scoreA = LOL_TIER_SCORE[extractLolTier(a.lolRank)] ?? 0
+      const scoreB = LOL_TIER_SCORE[extractLolTier(b.lolRank)] ?? 0
+      if (scoreA !== scoreB) return (scoreA - scoreB) * mult
+      const wrA = a.stats?.solo?.winrate ?? 0
+      const wrB = b.stats?.solo?.winrate ?? 0
+      return (wrA - wrB) * mult
+    }
+    if (sortField.value === 'cost') {
+      return ((a.cost ?? 0) - (b.cost ?? 0)) * mult
+    }
+    if (sortField.value === 'captain') {
+      return ((a.isCaptainWilling ? 1 : 0) - (b.isCaptainWilling ? 1 : 0)) * mult
+    }
+    return 0
   })
 })
 
@@ -244,6 +297,33 @@ async function fetchRegistrations(silent = false) {
   }
 }
 
+async function syncRiotStats(ids?: number[]) {
+  if (isSyncingRiot.value) return
+  try {
+    isSyncingRiot.value = true
+    const res = await fetch(`/api/admin/tournaments/${tournamentId}/sync-riot`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(ids && ids.length > 0 ? { ids } : {}),
+    })
+    const data = await res.json().catch(() => null)
+    if (!res.ok) {
+      showToast(data?.error || t('adminRegistrations.toasts.syncFailed'))
+      return
+    }
+    showToast(
+      t('adminRegistrations.toasts.syncDone', {
+        synced: data?.synced ?? 0,
+        skipped: data?.skipped ?? 0,
+      }),
+    )
+    await fetchRegistrations(true)
+  } finally {
+    isSyncingRiot.value = false
+  }
+}
+
 async function seedPlayers(options: { count?: number; fillToMax?: boolean }) {
   try {
     isMutating.value = true
@@ -258,7 +338,7 @@ async function seedPlayers(options: { count?: number; fillToMax?: boolean }) {
     })
     const data = await res.json()
     if (!res.ok) {
-      showToast(data.error || 'Ошибка генерации ботов')
+      showToast(data.error || t('adminRegistrations.sandbox.seedError'))
       return
     }
     showToast(data.message)
@@ -304,7 +384,12 @@ async function clearBots() {
 
 async function patchRegistration(
   reg: Registration,
-  patch: { lolRank?: string | null; isCaptainWilling?: boolean; username?: string },
+  patch: {
+    lolRank?: string | null
+    isCaptainWilling?: boolean
+    username?: string
+    customCost?: number | null
+  },
 ) {
   const res = await fetch(`/api/admin/registrations/${reg.id}`, {
     method: 'PATCH',
@@ -316,16 +401,39 @@ async function patchRegistration(
     const updated = await res.json()
     reg.lolRank = updated.lolRank
     reg.isCaptainWilling = updated.isCaptainWilling
+    reg.customCost = updated.customCost ?? null
+    if (typeof updated.cost === 'number') {
+      reg.cost = updated.cost
+    }
     if (updated.username) {
       reg.user.username = updated.username
     }
-    showToast(`Обновлено: ${reg.riotId || reg.user.username}`)
+    showToast(
+      t('adminRegistrations.toasts.updated', {
+        name: reg.riotId || reg.user.username,
+      }),
+    )
   }
 }
 
 function handleRankChange(reg: Registration, e: Event) {
   const val = (e.target as HTMLSelectElement).value
   patchRegistration(reg, { lolRank: val === 'Unranked' ? null : val })
+}
+
+function handleCostChange(reg: Registration, e: Event) {
+  const raw = (e.target as HTMLInputElement).value.trim()
+  if (raw === '') {
+    if (reg.customCost !== null) {
+      patchRegistration(reg, { customCost: null })
+    }
+    return
+  }
+  const parsed = Math.max(0, Math.min(999, Math.floor(Number(raw))))
+  if (Number.isNaN(parsed) || parsed === reg.cost) {
+    return
+  }
+  patchRegistration(reg, { customCost: parsed })
 }
 
 function startEditName(reg: Registration) {
@@ -348,11 +456,15 @@ async function removeSingle(reg: Registration) {
   if (res.ok) {
     registrations.value = registrations.value.filter((r) => r.id !== reg.id)
     selectedIds.value = selectedIds.value.filter((id) => id !== reg.id)
-    showToast(`Удалён: ${reg.riotId || reg.user.username}`)
+    showToast(
+      t('adminRegistrations.toasts.deleted', {
+        name: reg.riotId || reg.user.username,
+      }),
+    )
   }
 }
 
-async function runBulkAction(action: 'delete' | 'set_captain' | 'unset_captain') {
+async function runBulkAction(action: 'delete' | 'set_captain' | 'unset_captain' | 'reset_cost') {
   if (selectedIds.value.length === 0) return
   try {
     isMutating.value = true
@@ -369,7 +481,7 @@ async function runBulkAction(action: 'delete' | 'set_captain' | 'unset_captain')
       if (action === 'delete') {
         selectedIds.value = []
       }
-      showToast('Массовое действие выполнено')
+      showToast(t('adminRegistrations.bulk.done'))
       await fetchRegistrations(true)
     }
   } finally {
@@ -397,38 +509,45 @@ onMounted(async () => {
       <header class="admin-header">
         <div>
           <div class="nav-strip">
-            <router-link to="/admin" class="nav-pill">← Админ-панель</router-link>
+            <router-link to="/admin" class="nav-pill">
+              {{ t('adminRegistrations.backToAdmin') }}
+            </router-link>
             <router-link :to="`/tournaments/${tournamentId}`" class="nav-pill">
-              Страница турнира
+              {{ t('adminRegistrations.tournamentPage') }}
             </router-link>
             <router-link :to="`/tournaments/${tournamentId}/draft`" class="nav-pill accent">
-              ⚔️ Комната драфта →
+              {{ t('adminRegistrations.draftRoom') }}
             </router-link>
           </div>
-          <p class="eyebrow">ROSTER & SEEDING CONTROL</p>
-          <h1>{{ tournament?.name || 'Загрузка турнира...' }}</h1>
+          <p class="eyebrow">{{ t('adminRegistrations.eyebrow') }}</p>
+          <h1>{{ tournament?.name || t('adminRegistrations.loadingTournament') }}</h1>
         </div>
 
         <div v-if="tournament" class="kpi-strip">
           <div class="kpi-card">
-            <span class="kpi-label">СЛОТЫ</span>
+            <span class="kpi-label">{{ t('adminRegistrations.kpi.slots') }}</span>
             <strong class="kpi-value">
               {{ registrations.length }} / {{ tournament.maxTeams }}
             </strong>
           </div>
 
           <div class="kpi-card">
-            <span class="kpi-label">КАПИТАНЫ</span>
+            <span class="kpi-label">{{ t('adminRegistrations.kpi.captains') }}</span>
             <strong class="kpi-value emerald">{{ captainCount }}</strong>
           </div>
 
           <div class="kpi-card">
-            <span class="kpi-label">СРЕДНИЙ РАНГ</span>
+            <span class="kpi-label">{{ t('adminRegistrations.kpi.avgRank') }}</span>
             <strong class="kpi-value champagne">{{ averageRankLabel }}</strong>
           </div>
 
+          <div v-if="isBudgetMode" class="kpi-card">
+            <span class="kpi-label">{{ t('adminRegistrations.kpi.budget') }}</span>
+            <strong class="kpi-value champagne">{{ tournament.teamBudget ?? 30 }}</strong>
+          </div>
+
           <div class="kpi-card">
-            <span class="kpi-label">ТЕСТ-БОТЫ</span>
+            <span class="kpi-label">{{ t('adminRegistrations.kpi.bots') }}</span>
             <strong class="kpi-value crimson">{{ botCount }}</strong>
           </div>
         </div>
@@ -436,15 +555,15 @@ onMounted(async () => {
 
       <section v-if="authStore.isAdmin" class="dev-sandbox-bar">
         <div class="sandbox-title">
-          <span class="sandbox-badge">DEV SANDBOX</span>
-          <span>Генератор тестового пула</span>
+          <span class="sandbox-badge">{{ t('adminRegistrations.sandbox.badge') }}</span>
+          <span>{{ t('adminRegistrations.sandbox.title') }}</span>
         </div>
 
         <div class="sandbox-controls">
           <select v-model="seedPreset" class="editorial-select" :disabled="isMutating">
-            <option value="mixed">Пресет: Смешанный (Silver – Diamond)</option>
-            <option value="high_elo">Пресет: Высокий эло (Emerald – Challenger)</option>
-            <option value="random">Пресет: Полный разброс (Iron – Master)</option>
+            <option value="mixed">{{ t('adminRegistrations.sandbox.presetMixed') }}</option>
+            <option value="high_elo">{{ t('adminRegistrations.sandbox.presetHighElo') }}</option>
+            <option value="random">{{ t('adminRegistrations.sandbox.presetRandom') }}</option>
           </select>
 
           <button
@@ -453,7 +572,7 @@ onMounted(async () => {
             :disabled="isMutating"
             @click="seedPlayers({ count: 1 })"
           >
-            +1 игрок
+            {{ t('adminRegistrations.sandbox.addOne') }}
           </button>
 
           <button
@@ -462,7 +581,7 @@ onMounted(async () => {
             :disabled="isMutating"
             @click="seedPlayers({ count: 5 })"
           >
-            +5 игроков
+            {{ t('adminRegistrations.sandbox.addFive') }}
           </button>
 
           <button
@@ -471,7 +590,7 @@ onMounted(async () => {
             :disabled="isMutating"
             @click="seedPlayers({ count: 10 })"
           >
-            +10 игроков
+            {{ t('adminRegistrations.sandbox.addTen') }}
           </button>
 
           <button
@@ -480,7 +599,11 @@ onMounted(async () => {
             :disabled="isMutating || isPoolFull"
             @click="seedPlayers({ fillToMax: true })"
           >
-            {{ isPoolFull ? 'Пул заполнен' : `Заполнить до ${tournament?.maxTeams ?? 16}` }}
+            {{
+              isPoolFull
+                ? t('adminRegistrations.sandbox.poolFull')
+                : t('adminRegistrations.sandbox.fillTo', { max: tournament?.maxTeams ?? 16 })
+            }}
           </button>
 
           <span class="toolbar-sep"></span>
@@ -491,7 +614,7 @@ onMounted(async () => {
             :disabled="isMutating || botCount === 0"
             @click="randomizeBotRanks"
           >
-            🎲 Перемешать ранги
+            {{ t('adminRegistrations.sandbox.randomizeRanks') }}
           </button>
 
           <button
@@ -500,7 +623,7 @@ onMounted(async () => {
             :disabled="isMutating || botCount === 0"
             @click="clearBots"
           >
-            Очистить ботов ({{ botCount }})
+            {{ t('adminRegistrations.sandbox.clearBots', { count: botCount }) }}
           </button>
         </div>
       </section>
@@ -513,7 +636,7 @@ onMounted(async () => {
             :class="{ active: activeFilter === 'all' }"
             @click="activeFilter = 'all'"
           >
-            Все ({{ registrations.length }})
+            {{ t('adminRegistrations.filters.all', { count: registrations.length }) }}
           </button>
           <button
             type="button"
@@ -521,7 +644,7 @@ onMounted(async () => {
             :class="{ active: activeFilter === 'captains' }"
             @click="activeFilter = 'captains'"
           >
-            Капитаны ({{ captainCount }})
+            {{ t('adminRegistrations.filters.captains', { count: captainCount }) }}
           </button>
           <button
             type="button"
@@ -529,7 +652,7 @@ onMounted(async () => {
             :class="{ active: activeFilter === 'bots' }"
             @click="activeFilter = 'bots'"
           >
-            Боты ({{ botCount }})
+            {{ t('adminRegistrations.filters.bots', { count: botCount }) }}
           </button>
           <button
             type="button"
@@ -537,30 +660,51 @@ onMounted(async () => {
             :class="{ active: activeFilter === 'humans' }"
             @click="activeFilter = 'humans'"
           >
-            Игроки ({{ registrations.length - botCount }})
+            {{ t('adminRegistrations.filters.humans', { count: humanCount }) }}
           </button>
         </div>
 
-        <input
-          v-model="searchQuery"
-          type="text"
-          class="search-input"
-          placeholder="Поиск по Riot ID, нику, региону или рангу..."
-        />
+        <div class="toolbar-right">
+          <button
+            type="button"
+            class="tool-btn sync-btn"
+            :disabled="isSyncingRiot || humanCount === 0"
+            @click="syncRiotStats()"
+          >
+            {{
+              isSyncingRiot
+                ? t('adminRegistrations.actions.syncingRiot')
+                : t('adminRegistrations.actions.syncRiotAll')
+            }}
+          </button>
+
+          <input
+            v-model="searchQuery"
+            type="text"
+            class="search-input"
+            :placeholder="t('adminRegistrations.filters.searchPlaceholder')"
+          />
+        </div>
       </div>
 
       <div v-if="selectedIds.length > 0" class="bulk-bar">
-        <span>
-          Выбрано участников: <strong>{{ selectedIds.length }}</strong>
-        </span>
+        <span>{{ t('adminRegistrations.bulk.selected', { count: selectedIds.length }) }}</span>
         <div class="bulk-actions">
+          <button
+            type="button"
+            class="tool-btn sync-btn"
+            :disabled="isSyncingRiot"
+            @click="syncRiotStats(selectedIds)"
+          >
+            {{ t('adminRegistrations.actions.syncRiotSelected', { count: selectedIds.length }) }}
+          </button>
           <button
             type="button"
             class="tool-btn"
             :disabled="isMutating"
             @click="runBulkAction('set_captain')"
           >
-            ★ Назначить капитанами
+            {{ t('adminRegistrations.actions.setCaptain') }}
           </button>
           <button
             type="button"
@@ -568,7 +712,16 @@ onMounted(async () => {
             :disabled="isMutating"
             @click="runBulkAction('unset_captain')"
           >
-            Снять капитанство
+            {{ t('adminRegistrations.actions.unsetCaptain') }}
+          </button>
+          <button
+            v-if="isBudgetMode"
+            type="button"
+            class="tool-btn"
+            :disabled="isMutating"
+            @click="runBulkAction('reset_cost')"
+          >
+            {{ t('adminRegistrations.actions.resetCost') }}
           </button>
           <button
             type="button"
@@ -576,15 +729,15 @@ onMounted(async () => {
             :disabled="isMutating"
             @click="runBulkAction('delete')"
           >
-            Удалить выбранных ({{ selectedIds.length }})
+            {{ t('adminRegistrations.actions.deleteSelected', { count: selectedIds.length }) }}
           </button>
         </div>
       </div>
 
-      <div v-if="isLoading" class="state-box">Загрузка списка участников...</div>
+      <div v-if="isLoading" class="state-box">{{ t('adminRegistrations.states.loading') }}</div>
       <div v-else-if="errorMsg" class="state-box error">{{ errorMsg }}</div>
       <div v-else-if="filteredRegistrations.length === 0" class="state-box">
-        Нет участников по текущему фильтру. Добавьте игроков через панель выше.
+        {{ t('adminRegistrations.states.empty') }}
       </div>
 
       <div v-else class="table-wrapper">
@@ -594,12 +747,22 @@ onMounted(async () => {
               <th class="col-check">
                 <input type="checkbox" :checked="allFilteredSelected" @change="toggleSelectAll" />
               </th>
-              <th>Игрок (клик по Discord-нику — править)</th>
-              <th>Ранг LoL и стата</th>
-              <th>Роли</th>
-              <th>Статус капитана</th>
-              <th>Профили</th>
-              <th class="col-actions">Действия</th>
+              <th>{{ t('adminRegistrations.table.playerHeader') }}</th>
+              <th class="sortable-th" @click="cycleSort('rank')">
+                {{ t('adminRegistrations.table.rankHeader') }}
+                <span class="sort-arrow">{{ sortIndicator('rank') }}</span>
+              </th>
+              <th>{{ t('adminRegistrations.table.rolesHeader') }}</th>
+              <th v-if="isBudgetMode" class="sortable-th" @click="cycleSort('cost')">
+                {{ t('adminRegistrations.table.costHeader') }}
+                <span class="sort-arrow">{{ sortIndicator('cost') }}</span>
+              </th>
+              <th class="sortable-th" @click="cycleSort('captain')">
+                {{ t('adminRegistrations.table.captainHeader') }}
+                <span class="sort-arrow">{{ sortIndicator('captain') }}</span>
+              </th>
+              <th>{{ t('adminRegistrations.table.profilesHeader') }}</th>
+              <th class="col-actions">{{ t('adminRegistrations.table.actionsHeader') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -629,14 +792,20 @@ onMounted(async () => {
                 <div class="user-info">
                   <div class="name-row">
                     <span class="riot-id-main">{{ reg.riotId || reg.user.username }}</span>
-                    <span v-if="reg.region" class="region-pill">{{ formatRegionBadge(reg.region) }}</span>
+                    <span v-if="reg.region" class="region-pill">
+                      {{ formatRegionBadge(reg.region) }}
+                    </span>
                     <span v-if="isBot(reg)" class="bot-tag">TEST</span>
                     <span
                       v-if="(reg.secondaryAccounts?.length ?? 0) > 0"
                       class="twink-pill"
                       :title="secondaryAccountsTooltip(reg)"
                     >
-                      +{{ reg.secondaryAccounts!.length }} твинк
+                      {{
+                        t('adminRegistrations.table.twinksBadge', {
+                          count: reg.secondaryAccounts!.length,
+                        })
+                      }}
                     </span>
                   </div>
 
@@ -654,7 +823,7 @@ onMounted(async () => {
                       v-else
                       type="button"
                       class="discord-edit-btn"
-                      title="Нажмите, чтобы изменить Discord-ник"
+                      :title="t('adminRegistrations.table.editDiscordHint')"
                       @click="startEditName(reg)"
                     >
                       @{{ reg.user.username }}
@@ -676,9 +845,13 @@ onMounted(async () => {
                 </select>
                 <span v-if="reg.stats?.solo && (reg.stats.solo.games ?? 0) > 0" class="wr-sub">
                   <strong :class="{ 'good-wr': (reg.stats.solo.winrate ?? 0) >= 53 }">
-                    {{ reg.stats.solo.winrate }}% WR
+                    {{
+                      t('adminRegistrations.table.wrGames', {
+                        wr: reg.stats.solo.winrate,
+                        games: reg.stats.solo.games,
+                      })
+                    }}
                   </strong>
-                  · {{ reg.stats.solo.games }} игр
                 </span>
               </td>
 
@@ -709,13 +882,40 @@ onMounted(async () => {
                 <span v-else class="muted-dash">—</span>
               </td>
 
+              <td v-if="isBudgetMode">
+                <div class="cost-cell" :title="reg.customCost !== null ? t('adminRegistrations.table.customCostHint') : ''">
+                  <input
+                    type="number"
+                    min="0"
+                    max="999"
+                    class="cost-input"
+                    :class="{ custom: reg.customCost !== null }"
+                    :value="reg.cost"
+                    @change="handleCostChange(reg, $event)"
+                  />
+                  <button
+                    v-if="reg.customCost !== null"
+                    type="button"
+                    class="cost-reset-btn"
+                    :title="t('adminRegistrations.table.resetCostHint')"
+                    @click="patchRegistration(reg, { customCost: null })"
+                  >
+                    ↺
+                  </button>
+                </div>
+              </td>
+
               <td>
                 <button
                   type="button"
                   :class="['captain-toggle', reg.isCaptainWilling ? 'is-willing' : 'not-willing']"
                   @click="patchRegistration(reg, { isCaptainWilling: !reg.isCaptainWilling })"
                 >
-                  {{ reg.isCaptainWilling ? '★ Капитан' : 'Игрок' }}
+                  {{
+                    reg.isCaptainWilling
+                      ? t('adminRegistrations.table.captainActive')
+                      : t('adminRegistrations.table.playerRegular')
+                  }}
                 </button>
               </td>
 
@@ -753,7 +953,7 @@ onMounted(async () => {
                 <button
                   type="button"
                   class="delete-row-btn"
-                  title="Удалить заявку"
+                  :title="t('adminRegistrations.table.deleteRowHint')"
                   @click="removeSingle(reg)"
                 >
                   ✕
@@ -872,7 +1072,7 @@ onMounted(async () => {
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 12px 18px;
-  min-width: 118px;
+  min-width: 112px;
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -980,6 +1180,17 @@ onMounted(async () => {
   cursor: not-allowed;
 }
 
+.tool-btn.sync-btn {
+  border-color: rgba(56, 189, 248, 0.35);
+  color: #bae6fd;
+  background: rgba(56, 189, 248, 0.08);
+}
+
+.tool-btn.sync-btn:hover:not(:disabled) {
+  border-color: rgba(56, 189, 248, 0.65);
+  background: rgba(56, 189, 248, 0.16);
+}
+
 .tool-btn.accent {
   background: rgba(225, 29, 72, 0.22);
   border-color: rgba(225, 29, 72, 0.55);
@@ -1019,6 +1230,13 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.toolbar-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 
 .filter-chip {
@@ -1108,6 +1326,22 @@ onMounted(async () => {
   text-transform: uppercase;
   color: var(--muted);
   background: rgba(7, 6, 11, 0.55);
+  user-select: none;
+}
+
+.sortable-th {
+  cursor: pointer;
+  transition: color 0.15s;
+}
+
+.sortable-th:hover {
+  color: var(--champagne);
+}
+
+.sort-arrow {
+  margin-left: 4px;
+  font-size: 11px;
+  opacity: 0.8;
 }
 
 .registrations-table tbody tr:hover {
@@ -1318,6 +1552,63 @@ onMounted(async () => {
 
 .muted-dash {
   color: var(--muted);
+}
+
+.cost-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.cost-input {
+  width: 52px;
+  background: rgba(7, 6, 11, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: var(--pearl);
+  padding: 5px 6px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  outline: none;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.cost-input::-webkit-outer-spin-button,
+.cost-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.cost-input:focus,
+.cost-input:hover {
+  border-color: var(--champagne);
+}
+
+.cost-input.custom {
+  border-color: rgba(216, 195, 165, 0.55);
+  color: var(--champagne);
+  background: rgba(216, 195, 165, 0.08);
+}
+
+.cost-reset-btn {
+  background: transparent;
+  border: 1px solid rgba(216, 195, 165, 0.35);
+  color: var(--champagne);
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s;
+}
+
+.cost-reset-btn:hover {
+  background: rgba(216, 195, 165, 0.16);
 }
 
 .captain-toggle {

@@ -101,6 +101,8 @@ class TournamentController extends AbstractController
                     'tierSlug' => $rankResolver->getTierSlug($lolRank),
                     'secondaryAccounts' => $reg->getSecondaryAccounts(),
                     'isCaptainWilling' => $reg->isCaptainWilling(),
+                'cost' => $rankResolver->getRegistrationCost($tournament,$reg),
+                'customCost' => $reg->getCustomCost(),
                     'links' => [
                         'opgg' => $reg->getOpggUrl(),
                         'leagueOfGraphs' => $reg->getLeagueofgraphsUrl(),
@@ -517,6 +519,8 @@ class TournamentController extends AbstractController
                 'id' => $tournament->getId(),
                 'name' => $tournament->getName(),
                 'maxTeams' => $tournament->getMaxTeams(),
+                'draftMode' => $tournament->getDraftMode(),
+                'teamBudget' => $tournament->getTeamBudget() ?? 30, 'rankCosts' => array_merge(RankTierResolver::DEFAULT_RANK_COSTS,$tournament->getRankCosts() ?? []),
             ],
             'totalRegistrations' => count($data),
             'registrations' => $data,

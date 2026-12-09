@@ -43,6 +43,9 @@ class TournamentRegistration
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $dpmUrl = null;
+    #[ORM\Column(nullable: true)]
+    private ?int $customCost = null;
+
 
     #[ORM\Column]
     private bool $isCaptainWilling = false;
@@ -86,6 +89,9 @@ class TournamentRegistration
 
     public function getDpmUrl(): ?string { return $this->dpmUrl; }
     public function setDpmUrl(?string $dpmUrl): static { $this->dpmUrl = $dpmUrl; return $this; }
+
+    public function getCustomCost(): ?int { return $this->customCost; }
+    public function setCustomCost(?int $customCost): static {$this->customCost = $customCost; return$this; }
 
     public function isCaptainWilling(): bool { return $this->isCaptainWilling; }
     public function setIsCaptainWilling(bool $isCaptainWilling): static { $this->isCaptainWilling = $isCaptainWilling; return $this; }

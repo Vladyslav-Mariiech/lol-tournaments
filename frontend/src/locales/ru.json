@@ -439,5 +439,81 @@
       "budgetSpent": "{spent} / {budget} pts",
       "captainTag": "Капитан"
     }
+  },
+  "adminRegistrations": {
+    "backToAdmin": "← Админ-панель",
+    "tournamentPage": "Страница турнира",
+    "draftRoom": "⚔️ Комната драфта →",
+    "eyebrow": "ROSTER & SEEDING CONTROL",
+    "loadingTournament": "Загрузка турнира...",
+    "kpi": {
+      "slots": "СЛОТЫ",
+      "captains": "КАПИТАНЫ",
+      "avgRank": "СРЕДНИЙ РАНГ",
+      "bots": "ТЕСТ-БОТЫ",
+      "budget": "БЮДЖЕТ"
+    },
+    "sandbox": {
+      "badge": "DEV SANDBOX",
+      "title": "Генератор тестового пула",
+      "presetMixed": "Пресет: Смешанный (Silver – Diamond)",
+      "presetHighElo": "Пресет: Высокий эло (Emerald – Challenger)",
+      "presetRandom": "Пресет: Полный разброс (Iron – Master)",
+      "addOne": "+1 игрок",
+      "addFive": "+5 игроков",
+      "addTen": "+10 игроков",
+      "poolFull": "Пул заполнен",
+      "fillTo": "Заполнить до {max}",
+      "randomizeRanks": "🎲 Перемешать ранги",
+      "clearBots": "Очистить ботов ({count})",
+      "seedError": "Ошибка генерации ботов"
+    },
+    "filters": {
+      "all": "Все ({count})",
+      "captains": "Капитаны ({count})",
+      "bots": "Боты ({count})",
+      "humans": "Игроки ({count})",
+      "searchPlaceholder": "Поиск по Riot ID, нику, региону или рангу..."
+    },
+    "actions": {
+      "syncRiotAll": "↻ Синк Riot",
+      "syncingRiot": "Синхронизация...",
+      "syncRiotSelected": "↻ Синк Riot ({count})",
+      "setCaptain": "★ Назначить капитанами",
+      "unsetCaptain": "Снять капитанство",
+      "resetCost": "Сбросить цену",
+      "deleteSelected": "Удалить выбранных ({count})"
+    },
+    "bulk": {
+      "selected": "Выбрано участников: {count}",
+      "done": "Массовое действие выполнено"
+    },
+    "table": {
+      "playerHeader": "Игрок (клик по Discord-нику — править)",
+      "rankHeader": "Ранг LoL и стата",
+      "rolesHeader": "Роли",
+      "costHeader": "Цена",
+      "captainHeader": "Статус капитана",
+      "profilesHeader": "Профили",
+      "actionsHeader": "Действия",
+      "editDiscordHint": "Нажмите, чтобы изменить Discord-ник",
+      "twinksBadge": "+{count} твинк",
+      "wrGames": "{wr}% WR · {games} игр",
+      "captainActive": "★ Капитан",
+      "playerRegular": "Игрок",
+      "customCostHint": "Ручная цена (нажмите ↺ для возврата к цене ранга)",
+      "resetCostHint": "Вернуть цену по рангу",
+      "deleteRowHint": "Удалить заявку"
+    },
+    "states": {
+      "loading": "Загрузка списка участников...",
+      "empty": "Нет участников по текущему фильтру. Добавьте игроков через панель выше."
+    },
+    "toasts": {
+      "updated": "Обновлено: {name}",
+      "deleted": "Удалён: {name}",
+      "syncDone": "Riot API: обновлено {synced}, пропущено {skipped}",
+      "syncFailed": "Не удалось синхронизировать статистику Riot"
+    }
   }
 }

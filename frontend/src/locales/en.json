@@ -439,5 +439,81 @@
       "budgetSpent": "{spent} / {budget} pts",
       "captainTag": "Captain"
     }
+  },
+  "adminRegistrations": {
+    "backToAdmin": "← Admin Panel",
+    "tournamentPage": "Tournament Page",
+    "draftRoom": "⚔️ Draft Room →",
+    "eyebrow": "ROSTER & SEEDING CONTROL",
+    "loadingTournament": "Loading tournament...",
+    "kpi": {
+      "slots": "SLOTS",
+      "captains": "CAPTAINS",
+      "avgRank": "AVG RANK",
+      "bots": "TEST BOTS",
+      "budget": "BUDGET"
+    },
+    "sandbox": {
+      "badge": "DEV SANDBOX",
+      "title": "Test Pool Generator",
+      "presetMixed": "Preset: Mixed (Silver – Diamond)",
+      "presetHighElo": "Preset: High Elo (Emerald – Challenger)",
+      "presetRandom": "Preset: Full Spread (Iron – Master)",
+      "addOne": "+1 player",
+      "addFive": "+5 players",
+      "addTen": "+10 players",
+      "poolFull": "Pool Full",
+      "fillTo": "Fill to {max}",
+      "randomizeRanks": "🎲 Shuffle Ranks",
+      "clearBots": "Clear Bots ({count})",
+      "seedError": "Failed to seed bots"
+    },
+    "filters": {
+      "all": "All ({count})",
+      "captains": "Captains ({count})",
+      "bots": "Bots ({count})",
+      "humans": "Players ({count})",
+      "searchPlaceholder": "Search by Riot ID, username, region, or rank..."
+    },
+    "actions": {
+      "syncRiotAll": "↻ Sync Riot",
+      "syncingRiot": "Syncing...",
+      "syncRiotSelected": "↻ Sync Riot ({count})",
+      "setCaptain": "★ Set Captains",
+      "unsetCaptain": "Remove Captain",
+      "resetCost": "Reset Price",
+      "deleteSelected": "Delete Selected ({count})"
+    },
+    "bulk": {
+      "selected": "Selected participants: {count}",
+      "done": "Bulk action completed"
+    },
+    "table": {
+      "playerHeader": "Player (click Discord handle to edit)",
+      "rankHeader": "LoL Rank & Stats",
+      "rolesHeader": "Roles",
+      "costHeader": "Cost",
+      "captainHeader": "Captain Status",
+      "profilesHeader": "Profiles",
+      "actionsHeader": "Actions",
+      "editDiscordHint": "Click to edit Discord handle",
+      "twinksBadge": "+{count} smurf",
+      "wrGames": "{wr}% WR · {games} games",
+      "captainActive": "★ Captain",
+      "playerRegular": "Player",
+      "customCostHint": "Custom price (click ↺ to reset to rank price)",
+      "resetCostHint": "Reset to rank price",
+      "deleteRowHint": "Delete registration"
+    },
+    "states": {
+      "loading": "Loading participants...",
+      "empty": "No participants match the current filter."
+    },
+    "toasts": {
+      "updated": "Updated: {name}",
+      "deleted": "Removed: {name}",
+      "syncDone": "Riot API: synced {synced}, skipped {skipped}",
+      "syncFailed": "Failed to sync Riot stats"
+    }
   }
 }
