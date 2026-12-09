@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 
 const props = withDefaults(
   defineProps<{
@@ -20,6 +21,7 @@ const props = withDefaults(
 
 const route = useRoute()
 const authStore = useAuthStore()
+const workspaceStore = useTournamentWorkspaceStore()
 const { t } = useI18n()
 
 const activeSection = computed(() => {
@@ -42,6 +44,7 @@ const activeSection = computed(() => {
       <router-link
         :to="`/tournaments/${props.tournamentId}`"
         class="tsn-tab"
+        @mouseenter="workspaceStore.fetchHub(props.tournamentId)"
         :class="{ active: activeSection === 'overview' }"
       >
         {{ t('tournamentNav.overview') }}
@@ -51,6 +54,7 @@ const activeSection = computed(() => {
         v-if="authStore.isAdmin"
         :to="`/admin/tournaments/${props.tournamentId}/registrations`"
         class="tsn-tab"
+        @mouseenter="workspaceStore.fetchRegistrations(props.tournamentId)"
         :class="{ active: activeSection === 'registrations' }"
       >
         <span>{{ t('tournamentNav.registrations') }}</span>
@@ -65,6 +69,7 @@ const activeSection = computed(() => {
       <router-link
         :to="`/tournaments/${props.tournamentId}/draft`"
         class="tsn-tab"
+        @mouseenter="workspaceStore.fetchDraft(props.tournamentId)"
         :class="{ active: activeSection === 'draft' }"
       >
         <span v-if="props.isDraftLive" class="tsn-live-dot" aria-hidden="true"></span>

@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import { useDraftRealtime } from '@/composables/useDraftRealtime'
 import { useDraftSounds } from '@/composables/useDraftSounds'
 import AppHeader from '@/components/AppHeader.vue'
@@ -18,11 +19,18 @@ const COST_TIERS = ['Challenger', 'Grandmaster', 'Master', 'Diamond', 'Emerald',
 
 const route = useRoute()
 const authStore = useAuthStore()
+const workspaceStore = useTournamentWorkspaceStore()
 const { t } = useI18n()
 const tournamentId = Number(route.params.id || 1)
+const wsEntry = computed(() => workspaceStore.ensure(tournamentId))
 
-const state = ref<DraftState | null>(null)
-const isLoading = ref(true)
+const state = computed<DraftState | null>({
+  get: () => wsEntry.value.draftState,
+  set: (next) => {
+    workspaceStore.setDraftState(tournamentId, next)
+  },
+})
+const isLoading = computed(() => state.value === null)
 const isBusy = ref(false)
 const errorMsg = ref('')
 const hoveredPlayer = ref<PoolPlayer | null>(null)
@@ -32,6 +40,16 @@ const showHistoryPopover = ref(false)
 const teamCount = ref<4 | 8 | 12 | 16>(4)
 const draftMode = ref<'budget' | 'free'>('budget')
 const teamBudget = ref<number>(30)
+
+watch(
+  [teamCount, draftMode, teamBudget],
+  ([cnt, mode, budget]) => {
+    wsEntry.value.draftPreviewTeamsCount = cnt
+    wsEntry.value.draftPreviewMode = mode
+    wsEntry.value.draftPreviewBudget = budget
+  },
+  { immediate: true },
+)
 const editableCosts = ref<Record<string, number>>({
   Challenger: 18,
   Grandmaster: 14,
@@ -207,12 +225,16 @@ const filteredLobbyRoster = computed(() => {
   })
 })
 
-const { isMuted, toggleMute, playPickLockSound, playYourTurnSound } = useDraftSounds()
+const { isMuted: localMuted, toggleMute: toggleLocalMute, playPickLockSound, playYourTurnSound } = useDraftSounds()
+const isMuted = computed(() => wsEntry.value.isDraftMuted || localMuted.value)
+function toggleMute() {
+  toggleLocalMute()
+  wsEntry.value.isDraftMuted = localMuted.value
+}
 
 async function fetchDraftState(silent = false) {
   try {
     if (!silent) {
-      isLoading.value = true
       errorMsg.value = ''
     }
     const res = await fetch(`/api/tournaments/${tournamentId}/draft`, {
@@ -228,7 +250,6 @@ async function fetchDraftState(silent = false) {
     }
   } finally {
     if (!silent) {
-      isLoading.value = false
     }
   }
 }
@@ -429,47 +450,19 @@ onMounted(async () => {
   if (!authStore.user && !authStore.isLoading) {
     await authStore.fetchUser()
   }
-  await fetchDraftState()
   connect()
+  wsEntry.value.isRealtimeConnected = true
+  await fetchDraftState(state.value !== null)
 })
 </script>
 
 <template>
   <div class="draft-page" :class="{ 'is-setup': state && !state.initialized }">
     <div v-if="state?.initialized" class="ambient-backdrop" aria-hidden="true"></div>
-    <AppHeader />
-
-    <!-- Эфирная вспышка при новом пике -->
+<!-- Эфирная вспышка при новом пике -->
     <DraftPickSplash v-if="state?.initialized" :picks="state.picks" @new-pick="playPickLockSound" />
 
-    <!-- FULL-BLEED HERO ДЛЯ ПРЕДДРАФТОВОГО ЛОББИ -->
-    <TournamentHubHero
-      v-if="state && !state.initialized"
-      :hub="lobbyHeroHub"
-      :captains-count="lobbyWillingCaptains.length"
-      :section-tag="`DRAFT STUDIO · ${t('draft.header.eyebrow')}`"
-      :live-connected="isRealtimeConnected"
-    >
-      <template #nav>
-        <TournamentSubNav
-          :tournament-id="tournamentId"
-          :registrations-count="state.poolStats?.totalRegistrations ?? 0"
-        />
-      </template>
-
-      <template #nav-right>
-        <button
-          type="button"
-          class="leh-sound-btn"
-          :title="isMuted ? t('draft.header.unmuteTitle') : t('draft.header.muteTitle')"
-          @click="toggleMute"
-        >
-          {{ isMuted ? t('draft.header.soundOff') : t('draft.header.soundOn') }}
-        </button>
-      </template>
-    </TournamentHubHero>
-
-    <!-- ВЕРХНИЙ HUD СТУДИИ -->
+<!-- ВЕРХНИЙ HUD СТУДИИ -->
     <header v-if="state?.initialized" class="studio-hud">
       <div class="hud-inner">
         <div class="hud-main-row">
