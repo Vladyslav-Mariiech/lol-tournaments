@@ -439,5 +439,142 @@
       "budgetSpent": "{spent} / {budget} pts",
       "captainTag": "Капитан"
     }
+  },
+  "adminRegistrations": {
+    "backToAdmin": "← Админ-панель",
+    "tournamentPage": "Страница турнира",
+    "draftRoom": "⚔️ Комната драфта →",
+    "eyebrow": "ROSTER & SEEDING CONTROL",
+    "loadingTournament": "Загрузка турнира...",
+    "kpi": {
+      "slots": "СЛОТЫ",
+      "captains": "КАПИТАНЫ",
+      "avgRank": "СРЕДНИЙ РАНГ",
+      "bots": "ТЕСТ-БОТЫ",
+      "budget": "БЮДЖЕТ",
+      "poolCost": "БЮДЖЕТ ПУЛА",
+      "poolCostHint": "Суммарная стоимость пула / общий бюджет всех команд ({teams} × {budget})",
+      "captainsRatio": "{current} / {needed}",
+      "avgCostSub": "~{avg} за игрока",
+      "slotsSub": "{humans} игр. · {bots} ботов"
+    },
+    "sandbox": {
+      "badge": "DEV SANDBOX",
+      "title": "Генератор тестового пула",
+      "presetMixed": "Пресет: Смешанный (Silver – Diamond)",
+      "presetHighElo": "Пресет: Высокий эло (Emerald – Challenger)",
+      "presetRandom": "Пресет: Полный разброс (Iron – Master)",
+      "addOne": "+1 игрок",
+      "addFive": "+5 игроков",
+      "addTen": "+10 игроков",
+      "poolFull": "Пул заполнен",
+      "fillTo": "Заполнить до {max}",
+      "randomizeRanks": "🎲 Перемешать ранги",
+      "clearBots": "Очистить ботов ({count})",
+      "seedError": "Ошибка генерации ботов",
+      "toggleExpand": "Настройки генератора",
+      "toggleCollapse": "Свернуть",
+      "expandBar": "Развернуть",
+      "collapseBar": "Свернуть"
+    },
+    "filters": {
+      "all": "Все ({count})",
+      "captains": "Капитаны ({count})",
+      "bots": "Боты ({count})",
+      "humans": "Живые ({count})",
+      "searchPlaceholder": "Поиск по Riot ID, нику, твинку или рангу...",
+      "attention": "Требуют внимания ({count})",
+      "showBotsToggle": "Показывать ботов"
+    },
+    "actions": {
+      "syncRiotAll": "↻ Синк Riot",
+      "syncingRiot": "Синхронизация...",
+      "syncRiotSelected": "↻ Синк Riot ({count})",
+      "setCaptain": "★ Назначить капитанами",
+      "unsetCaptain": "Снять капитанство",
+      "resetCost": "Сбросить цену",
+      "deleteSelected": "Удалить выбранных ({count})"
+    },
+    "bulk": {
+      "selected": "Выбрано участников: {count}",
+      "done": "Массовое действие выполнено"
+    },
+    "table": {
+      "playerHeader": "ИГРОК",
+      "rankHeader": "РАНГ И СТАТА",
+      "rolesHeader": "РОЛИ",
+      "costHeader": "ЦЕНА",
+      "captainHeader": "СТАТУС",
+      "profilesHeader": "Профили",
+      "actionsHeader": "КАРТОЧКА",
+      "editDiscordHint": "Нажмите, чтобы изменить Discord-ник",
+      "twinksBadge": "+{count} твинк",
+      "wrGames": "{wr}% WR · {games} игр",
+      "captainActive": "★ Капитан",
+      "playerRegular": "Игрок",
+      "customCostHint": "Ручная цена (нажмите ↺ для возврата к цене ранга)",
+      "resetCostHint": "Вернуть цену по рангу",
+      "deleteRowHint": "Удалить заявку",
+      "copyRiotIdHint": "Нажмите, чтобы скопировать Riot ID",
+      "smurfsPopoverTitle": "Привязанные твинки",
+      "syncOneHint": "Обновить статистику этого игрока через Riot API",
+      "wrShort": "{wr}% · {games}г",
+      "flagsHeader": "ПРОВЕРКА",
+      "clickRankHint": "Нажмите, чтобы изменить ранг",
+      "clickCostHint": "Нажмите, чтобы изменить цену",
+      "inspectHint": "Открыть карточку проверки игрока",
+      "customCostBadge": "ручн."
+    },
+    "states": {
+      "loading": "Загрузка списка участников...",
+      "empty": "Нет участников по текущему фильтру. Добавьте игроков через панель выше."
+    },
+    "toasts": {
+      "updated": "Обновлено: {name}",
+      "deleted": "Удалён: {name}",
+      "syncDone": "Riot API: обновлено {synced}, пропущено {skipped}",
+      "syncFailed": "Не удалось синхронизировать статистику Riot",
+      "copied": "Скопировано: {text}"
+    },
+    "health": {
+      "rolesTitle": "БАЛАНС РОЛЕЙ В ПУЛЕ",
+      "rolesFilterHint": "Нажмите на роль, чтобы отфильтровать игроков",
+      "clearRoleFilter": "Сбросить роль",
+      "captainsTitle": "КАПИТАНЫ КОМАНД",
+      "emptyCaptainSlot": "Свободный слот капитана",
+      "roleDeficit": "Мало игроков на линию (нужно минимум {needed})"
+    },
+    "flags": {
+      "higherSmurf": "Твинк выше ({tier})",
+      "higherSmurfDesc": "Привязанный твинк ({riotId}, {tier}) выше основного ранга заявки ({mainTier}).",
+      "highWinrate": "WR {wr}%",
+      "highWinrateDesc": "Винрейт {wr}% за {games} игр заметно выше среднего для ранга {tier}.",
+      "noRoles": "Нет ролей",
+      "noRolesDesc": "У игрока не определены основные линии в статистике.",
+      "unranked": "Без ранга",
+      "unrankedDesc": "Основной ранг Solo/Duo не определён (Unranked).",
+      "allClear": "Замечаний по профилю нет"
+    },
+    "drawer": {
+      "eyebrow": "КАРТОЧКА МОДЕРАЦИИ",
+      "prevPlayer": "Предыдущий игрок",
+      "nextPlayer": "Следующий игрок",
+      "flagsSection": "АВТОПРОВЕРКА ПРОФИЛЯ",
+      "controlsSection": "ПАРАМЕТРЫ В ТУРНИРЕ",
+      "rankLabel": "Ранг в турнире",
+      "costLabel": "Стоимость на драфте",
+      "resetCostBtn": "По рангу ({cost})",
+      "captainLabel": "Роль капитана",
+      "makeCaptain": "Назначить капитаном",
+      "removeCaptain": "Снять статус капитана",
+      "statsSection": "СТАТИСТИКА И РОЛИ",
+      "soloRecord": "{wins}W / {losses}L ({games} игр)",
+      "noStats": "Статистика матчей ещё не загружена",
+      "smurfsSection": "ПРИВЯЗАННЫЕ ТВИНКИ ({count})",
+      "trackersSection": "ВНЕШНИЕ ТРЕКЕРЫ",
+      "syncBtn": "Обновить из Riot API",
+      "syncingBtn": "Синхронизация...",
+      "deleteBtn": "Исключить из турнира"
+    }
   }
 }

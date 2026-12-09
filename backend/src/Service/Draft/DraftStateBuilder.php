@@ -97,7 +97,7 @@ final class DraftStateBuilder
                 ...$snapshot,
                 'id' => $regId,
                 'discordId' => $reg->getUser()?->getDiscordId() ?? '',
-                'cost' => $this->rankResolver->getRankCost($tournament, $reg->getLolRank()),
+                'cost' => $this->rankResolver->getRegistrationCost($tournament, $reg),
                 'canAfford' => true,
             ];
         }

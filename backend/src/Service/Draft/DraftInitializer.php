@@ -112,7 +112,7 @@ final class DraftInitializer
             $team->setName('Team ' . $shortName);
             $team->setSeedOrder($idx + 1);
             $team->setRollValue($item['roll']);
-            $team->setCaptainCost($this->rankResolver->getRankCost($tournament, $capReg->getLolRank()));
+            $team->setCaptainCost($this->rankResolver->getRegistrationCost($tournament, $capReg));
             $this->em->persist($team);
 
             $teams[] = $team;

@@ -439,5 +439,142 @@
       "budgetSpent": "{spent} / {budget} pts",
       "captainTag": "Captain"
     }
+  },
+  "adminRegistrations": {
+    "backToAdmin": "← Admin Panel",
+    "tournamentPage": "Tournament Page",
+    "draftRoom": "⚔️ Draft Room →",
+    "eyebrow": "ROSTER & SEEDING CONTROL",
+    "loadingTournament": "Loading tournament...",
+    "kpi": {
+      "slots": "SLOTS",
+      "captains": "CAPTAINS",
+      "avgRank": "AVG RANK",
+      "bots": "TEST BOTS",
+      "budget": "BUDGET",
+      "poolCost": "POOL BUDGET",
+      "poolCostHint": "Total pool cost / combined budget of all teams ({teams} × {budget})",
+      "captainsRatio": "{current} / {needed}",
+      "avgCostSub": "~{avg} per player",
+      "slotsSub": "{humans} real · {bots} bots"
+    },
+    "sandbox": {
+      "badge": "DEV SANDBOX",
+      "title": "Test Pool Generator",
+      "presetMixed": "Preset: Mixed (Silver – Diamond)",
+      "presetHighElo": "Preset: High Elo (Emerald – Challenger)",
+      "presetRandom": "Preset: Full Spread (Iron – Master)",
+      "addOne": "+1 player",
+      "addFive": "+5 players",
+      "addTen": "+10 players",
+      "poolFull": "Pool Full",
+      "fillTo": "Fill to {max}",
+      "randomizeRanks": "🎲 Shuffle Ranks",
+      "clearBots": "Clear Bots ({count})",
+      "seedError": "Failed to seed bots",
+      "toggleExpand": "Generator options",
+      "toggleCollapse": "Collapse",
+      "expandBar": "Expand",
+      "collapseBar": "Collapse"
+    },
+    "filters": {
+      "all": "All ({count})",
+      "captains": "Captains ({count})",
+      "bots": "Bots ({count})",
+      "humans": "Players ({count})",
+      "searchPlaceholder": "Search by Riot ID, username, smurf, or rank...",
+      "attention": "Needs attention ({count})",
+      "showBotsToggle": "Show test bots"
+    },
+    "actions": {
+      "syncRiotAll": "↻ Sync Riot",
+      "syncingRiot": "Syncing...",
+      "syncRiotSelected": "↻ Sync Riot ({count})",
+      "setCaptain": "★ Set Captains",
+      "unsetCaptain": "Remove Captain",
+      "resetCost": "Reset Price",
+      "deleteSelected": "Delete Selected ({count})"
+    },
+    "bulk": {
+      "selected": "Selected participants: {count}",
+      "done": "Bulk action completed"
+    },
+    "table": {
+      "playerHeader": "PLAYER",
+      "rankHeader": "RANK & STATS",
+      "rolesHeader": "ROLES",
+      "costHeader": "COST",
+      "captainHeader": "STATUS",
+      "profilesHeader": "Profiles",
+      "actionsHeader": "INSPECT",
+      "editDiscordHint": "Click to edit Discord handle",
+      "twinksBadge": "+{count} smurf",
+      "wrGames": "{wr}% WR · {games} games",
+      "captainActive": "★ Captain",
+      "playerRegular": "Player",
+      "customCostHint": "Custom price (click ↺ to reset to rank price)",
+      "resetCostHint": "Reset to rank price",
+      "deleteRowHint": "Delete registration",
+      "copyRiotIdHint": "Click to copy Riot ID",
+      "smurfsPopoverTitle": "Linked smurf accounts",
+      "syncOneHint": "Sync this player stats via Riot API",
+      "wrShort": "{wr}% · {games}g",
+      "flagsHeader": "AUDIT",
+      "clickRankHint": "Click to change rank",
+      "clickCostHint": "Click to edit cost",
+      "inspectHint": "Open player inspection drawer",
+      "customCostBadge": "custom"
+    },
+    "states": {
+      "loading": "Loading participants...",
+      "empty": "No participants match the current filter."
+    },
+    "toasts": {
+      "updated": "Updated: {name}",
+      "deleted": "Removed: {name}",
+      "syncDone": "Riot API: synced {synced}, skipped {skipped}",
+      "syncFailed": "Failed to sync Riot stats",
+      "copied": "Copied: {text}"
+    },
+    "health": {
+      "rolesTitle": "POOL ROLE BALANCE",
+      "rolesFilterHint": "Click a role to filter players",
+      "clearRoleFilter": "Clear role",
+      "captainsTitle": "TEAM CAPTAINS",
+      "emptyCaptainSlot": "Open captain slot",
+      "roleDeficit": "Low role coverage (need at least {needed})"
+    },
+    "flags": {
+      "higherSmurf": "Higher smurf ({tier})",
+      "higherSmurfDesc": "Linked smurf ({riotId}, {tier}) is higher than registered rank ({mainTier}).",
+      "highWinrate": "WR {wr}%",
+      "highWinrateDesc": "Winrate of {wr}% over {games} games is unusually high for {tier}.",
+      "noRoles": "No roles",
+      "noRolesDesc": "No main roles detected in player statistics.",
+      "unranked": "Unranked",
+      "unrankedDesc": "Primary Solo/Duo rank is Unranked.",
+      "allClear": "No profile flags detected"
+    },
+    "drawer": {
+      "eyebrow": "MODERATION DOSSIER",
+      "prevPlayer": "Previous player",
+      "nextPlayer": "Next player",
+      "flagsSection": "AUTOMATED AUDIT",
+      "controlsSection": "TOURNAMENT SETTINGS",
+      "rankLabel": "Tournament rank",
+      "costLabel": "Draft cost",
+      "resetCostBtn": "Default ({cost})",
+      "captainLabel": "Captain status",
+      "makeCaptain": "Assign as captain",
+      "removeCaptain": "Remove captain status",
+      "statsSection": "STATS & ROLES",
+      "soloRecord": "{wins}W / {losses}L ({games} games)",
+      "noStats": "Match statistics not synced yet",
+      "smurfsSection": "LINKED SMURF ACCOUNTS ({count})",
+      "trackersSection": "EXTERNAL TRACKERS",
+      "syncBtn": "Sync Riot API",
+      "syncingBtn": "Syncing...",
+      "deleteBtn": "Remove from tournament"
+    }
   }
 }
