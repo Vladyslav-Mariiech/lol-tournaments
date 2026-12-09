@@ -36,6 +36,11 @@ const router = createRouter({
           component: () => import('@/views/TournamentDraftView.vue'),
         },
         {
+          path: 'bracket',
+          name: 'tournament-bracket',
+          component: () => import('@/views/TournamentBracketView.vue'),
+        },
+        {
           path: '/admin/tournaments/:id/registrations',
           name: 'admin-registrations',
           component: () => import('@/views/AdminRegistrationsView.vue'),

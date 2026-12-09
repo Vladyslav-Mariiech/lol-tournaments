@@ -10,11 +10,13 @@ const props = withDefaults(
     tournamentId: number
     registrationsCount?: number | null
     isDraftLive?: boolean
+    isBracketLive?: boolean
     compact?: boolean
   }>(),
   {
     registrationsCount: null,
     isDraftLive: false,
+    isBracketLive: false,
     compact: false,
   },
 )
@@ -27,6 +29,7 @@ const { t } = useI18n()
 const activeSection = computed(() => {
   if (route.name === 'admin-registrations') return 'registrations'
   if (route.name === 'tournament-draft') return 'draft'
+  if (route.name === 'tournament-bracket') return 'bracket'
   return 'overview'
 })
 </script>
@@ -74,6 +77,16 @@ const activeSection = computed(() => {
       >
         <span v-if="props.isDraftLive" class="tsn-live-dot" aria-hidden="true"></span>
         <span>{{ t('tournamentNav.draftRoom') }}</span>
+      </router-link>
+
+      <router-link
+        :to="`/tournaments/${props.tournamentId}/bracket`"
+        class="tsn-tab"
+        @mouseenter="workspaceStore.fetchBracket(props.tournamentId)"
+        :class="{ active: activeSection === 'bracket' }"
+      >
+        <span v-if="props.isBracketLive" class="tsn-live-dot" aria-hidden="true"></span>
+        <span>{{ t('tournamentNav.bracket') }}</span>
       </router-link>
     </div>
   </nav>

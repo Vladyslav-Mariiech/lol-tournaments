@@ -2,6 +2,7 @@ import { reactive } from 'vue'
 import { defineStore } from 'pinia'
 import type { TournamentHub } from '@/types/tournament'
 import type { DraftState } from '@/types/draft'
+import type { BracketState } from '@/types/bracket'
 
 export interface WorkspaceTournamentInfo {
   id: number
@@ -62,6 +63,7 @@ export interface TournamentWorkspaceEntry {
   tournamentMeta: WorkspaceTournamentInfo | null
   registrations: WorkspaceRegistration[] | null
   draftState: DraftState | null
+  bracketState: BracketState | null
   draftPreviewTeamsCount: number | null
   draftPreviewBudget: number | null
   draftPreviewMode: 'budget' | 'free' | null
@@ -76,6 +78,7 @@ function createEmptyEntry(): TournamentWorkspaceEntry {
     tournamentMeta: null,
     registrations: null,
     draftState: null,
+    bracketState: null,
     draftPreviewTeamsCount: null,
     draftPreviewBudget: null,
     draftPreviewMode: null,
@@ -172,11 +175,41 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
     })
   }
 
+  async function fetchBracket(id: number, force = false): Promise<BracketState | null> {
+    const entry = ensure(id)
+    if (entry.bracketState !== null && !force) {
+      void fetchBracket(id, true)
+      return entry.bracketState
+    }
+    return dedupe(`bracket:${id}`, async () => {
+      const res = await fetch(`/api/tournaments/${id}/bracket`, {
+        credentials: 'include',
+        cache: 'no-store',
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        throw new Error(data?.error || 'BRACKET_LOAD_FAILED')
+      }
+      entry.bracketState = data
+      entry.error = null
+      return data
+    })
+  }
+
+  function setBracketState(id: number, next: BracketState | null) {
+    const entry = ensure(id)
+    entry.bracketState = next
+    if (next && entry.hub) {
+      entry.hub.status = next.tournament.status
+    }
+  }
+
   async function refreshAll(id: number, force = false): Promise<void> {
     await Promise.allSettled([
       fetchHub(id, force),
       fetchRegistrations(id, force),
       fetchDraft(id, force),
+      fetchBracket(id, force),
     ])
   }
 
@@ -202,8 +235,10 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
     fetchHub,
     fetchRegistrations,
     fetchDraft,
+    fetchBracket,
     refreshAll,
     setDraftState,
+    setBracketState,
     setRegistrations,
   }
 })

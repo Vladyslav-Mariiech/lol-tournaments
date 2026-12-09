@@ -132,7 +132,8 @@
       "autoPick": "Авто-пик",
       "completeAll": "Завершить",
       "reset": "Сброс",
-      "backShort": "Турнир"
+      "backShort": "Турнир",
+      "goToBracket": "К посеву и сетке →"
     },
     "setup": {
       "poolCount": "Участников в пуле:",
@@ -376,7 +377,15 @@
     "TOURNAMENT_DELETE_FAILED": "Не удалось удалить турнир",
     "USER_NOT_FOUND": "Пользователь не найден",
     "SELF_ADMIN_REVOKE_FORBIDDEN": "Нельзя снять права администратора с самого себя",
-    "RIOT_ACCOUNT_NOT_FOUND": "Riot-аккаунт не найден"
+    "RIOT_ACCOUNT_NOT_FOUND": "Riot-аккаунт не найден",
+    "BRACKET_NOT_ENOUGH_TEAMS": "Для формирования сетки необходимо минимум 2 сформированные команды.",
+    "DOUBLE_ELIM_MIN_3_TEAMS": "Для сетки Double Elimination необходимо минимум 3 команды.",
+    "BRACKET_ALREADY_GENERATED": "Сетка уже сгенерирована. Сначала сбросьте её к посеву.",
+    "MATCH_IS_BYE": "Матч с автопроходом (BYE) не требует ввода счёта.",
+    "MATCH_TEAMS_NOT_READY": "Оба участника матча ещё не определены.",
+    "MATCH_INVALID_SCORE": "Укажите корректный счёт без ничьей.",
+    "MATCH_DOWNSTREAM_ALREADY_COMPLETED": "Нельзя изменить победителя: следующий матч в сетке уже завершён.",
+    "BRACKET_ACTION_FAILED": "Не удалось выполнить операцию с турнирной сеткой."
   },
   "tournamentHub": {
     "backToAll": "← Все турниры",
@@ -605,6 +614,88 @@
     "allTournaments": "Все турниры",
     "overview": "Обзор турнира",
     "registrations": "Модерация заявок",
-    "draftRoom": "Комната драфта"
+    "draftRoom": "Комната драфта",
+    "bracket": "Сетка"
+  },
+  "bracket": {
+    "loading": "Загрузка турнирной сетки...",
+    "header": {
+      "eyebrow": "TOURNAMENT BRACKET · CHALLONGE STAGE"
+    },
+    "empty": {
+      "title": "Команды ещё не сформированы",
+      "desc": "Завершите драфт составов, после чего здесь откроется настройка посева и генерация турнирной сетки.",
+      "goToDraft": "Перейти в комнату драфта"
+    },
+    "seeding": {
+      "eyebrow": "ЭТАП ПОСЕВА (SEEDING)",
+      "title": "Посев команд перед стартом сетки",
+      "teamsCount": "{count} команд",
+      "draftIncompleteWarn": "Внимание: драфт ещё не завершён до конца, но вы уже можете предварительно настроить посев.",
+      "formatLabel": "Формат сетки",
+      "singleElim": "Single Elimination",
+      "doubleElim": "Double Elimination",
+      "defaultSeriesLabel": "Формат матчей",
+      "thirdPlaceOption": "Матч за 3-е место",
+      "presetsLabel": "Автопосев:",
+      "presetStrength": "По силе состава (очки)",
+      "presetDraftOrder": "По порядку драфта",
+      "presetRandom": "Случайный посев",
+      "moveUp": "Поднять выше в посеве",
+      "moveDown": "Опустить ниже в посеве",
+      "previewEyebrow": "ПРЕДПРОСМОТР 1-ГО РАУНДА",
+      "previewTitle": "Стартовые пары по посеву",
+      "matchLabel": "Матч #{num}",
+      "generateBtn": "Сформировать сетку турнира",
+      "generating": "Генерация сетки...",
+      "waitingAdmin": "Организатор настраивает посев команд. Сетка появится здесь сразу после публикации."
+    },
+    "match": {
+      "statusBye": "BYE",
+      "statusCompleted": "Завершён",
+      "statusReady": "Готов к игре",
+      "statusPending": "Ожидание",
+      "byeSlot": "Автопроход (BYE)",
+      "tbdSlot": "Ожидается соперник",
+      "reportScoreHint": "Нажмите, чтобы внести счёт",
+      "editScoreHint": "Нажмите, чтобы изменить счёт"
+    },
+    "rounds": {
+      "roundNum": "Раунд {round}",
+      "quarterfinals": "Четвертьфинал",
+      "semifinals": "Полуфинал",
+      "winnersFinal": "Финал верхней сетки",
+      "losersRound": "Нижняя сетка · Раунд {round}",
+      "losersFinal": "Финал нижней сетки",
+      "grandFinal": "Гранд-финал",
+      "thirdPlaceMatch": "Матч за 3-е место"
+    },
+    "sections": {
+      "winnersBracket": "Верхняя сетка (Winners Bracket)",
+      "losersBracket": "Нижняя сетка (Losers Bracket)"
+    },
+    "toolbar": {
+      "stageAll": "Все сетки",
+      "stageWinners": "Верхняя сетка",
+      "stageLosers": "Нижняя сетка",
+      "resetToSeeding": "Сбросить к посеву",
+      "confirmResetPrompt": "Все результаты матчей будут удалены. Продолжить?",
+      "confirmYes": "Да, сбросить"
+    },
+    "podium": {
+      "champion": "ЧЕМПИОН ТУРНИРА",
+      "runnerUp": "2-Е МЕСТО",
+      "thirdPlace": "3-Е МЕСТО"
+    },
+    "modal": {
+      "eyebrow": "СУДЕЙСТВО МАТЧА #{num}",
+      "title": "Результат серии",
+      "seriesFormat": "Серия:",
+      "applyToRound": "Применить ко всему раунду",
+      "setWinner": "Победа ({scoreA}:{scoreB})",
+      "cancel": "Отмена",
+      "saving": "Сохранение...",
+      "confirm": "Сохранить результат"
+    }
   }
 }

@@ -1,0 +1,198 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Service\Bracket;
+
+use App\Entity\DraftPick;
+use App\Entity\DraftTeam;
+use App\Entity\Tournament;
+use App\Entity\TournamentBracket;
+use App\Entity\TournamentMatch;
+use App\Entity\TournamentRegistration;
+use App\Service\League\RankTierResolver;
+use Doctrine\ORM\EntityManagerInterface;
+
+final class BracketStateBuilder
+{
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly RankTierResolver $rankResolver,
+        private readonly BracketGeneratorService $generatorService,
+    ) {}
+
+    /**
+     * @return array<string, mixed>
+     */
+    public function build(Tournament $tournament): array
+    {
+        $teams = $this->em->getRepository(DraftTeam::class)->findBy(
+            ['tournament' => $tournament],
+            ['seedOrder' => 'ASC', 'id' => 'ASC']
+        );
+
+        $picks = $this->em->getRepository(DraftPick::class)->findBy(
+            ['tournament' => $tournament],
+            ['pickNumber' => 'ASC']
+        );
+
+        $openPicksCount = 0;
+        $picksByTeam = [];
+        foreach ($picks as $p) {
+            if ($p->getRegistration() === null) {
+                $openPicksCount++;
+            } else {
+                $picksByTeam[$p->getTeam()->getId()][] = $p;
+            }
+        }
+
+        $bracket = $this->generatorService->getOrInitBracket($tournament);
+
+        $teamCardsById = [];
+        foreach ($teams as $team) {
+            $tid = (int) $team->getId();
+            $teamPicks = $picksByTeam[$tid] ?? [];
+            $totalCost = $team->getCaptainCost();
+            $tierSum = $this->rankResolver->getTierOrder($team->getCaptain()?->getLolRank());
+
+            $roster = [];
+            if ($team->getCaptain() !== null) {
+                $roster[] = $this->formatMember($team->getCaptain(), $team->getCaptainCost(), true);
+            }
+
+            foreach ($teamPicks as $p) {
+                $totalCost += $p->getCost();
+                $reg = $p->getRegistration();
+                if ($reg !== null) {
+                    $tierSum += $this->rankResolver->getTierOrder($reg->getLolRank());
+                    $roster[] = $this->formatMember($reg, $p->getCost(), false);
+                }
+            }
+
+            $memberCount = max(1, count($roster));
+            $teamCardsById[$tid] = [
+                'id' => $tid,
+                'name' => $team->getName(),
+                'draftSeedOrder' => $team->getSeedOrder(),
+                'captainCost' => $team->getCaptainCost(),
+                'totalCost' => $totalCost,
+                'avgTierOrder' => round($tierSum / $memberCount, 2),
+                'captain' => $team->getCaptain() !== null
+                    ? $this->formatMember($team->getCaptain(), $team->getCaptainCost(), true)
+                    : null,
+                'roster' => $roster,
+            ];
+        }
+
+        $seededTeams = [];
+        if ($bracket !== null) {
+            $seedIndex = 1;
+            foreach ($bracket->getSeedTeamIds() as $tid) {
+                if (isset($teamCardsById[$tid])) {
+                    $seededTeams[] = [
+                        ...$teamCardsById[$tid],
+                        'seed' => $seedIndex++,
+                    ];
+                }
+            }
+        }
+
+        $matchesData = [];
+        if ($bracket !== null && $bracket->getStatus() !== 'seeding') {
+            $matches = $this->em->getRepository(TournamentMatch::class)->findBy(
+                ['bracket' => $bracket],
+                ['displayOrder' => 'ASC']
+            );
+
+            foreach ($matches as $m) {
+                $teamA = $m->getTeamA();
+                $teamB = $m->getTeamB();
+                $winner = $m->getWinner();
+
+                $matchesData[] = [
+                    'id' => $m->getId(),
+                    'stage' => $m->getStage(),
+                    'roundNumber' => $m->getRoundNumber(),
+                    'matchNumber' => $m->getMatchNumber(),
+                    'displayOrder' => $m->getDisplayOrder(),
+                    'bestOf' => $m->getBestOf(),
+                    'status' => $m->getStatus(),
+                    'isBye' => $m->isBye(),
+                    'byeSlotA' => $m->isByeSlotA(),
+                    'byeSlotB' => $m->isByeSlotB(),
+                    'seedA' => $m->getSeedA(),
+                    'seedB' => $m->getSeedB(),
+                    'scoreA' => $m->getScoreA(),
+                    'scoreB' => $m->getScoreB(),
+                    'teamA' => $teamA ? ($teamCardsById[(int) $teamA->getId()] ?? null) : null,
+                    'teamB' => $teamB ? ($teamCardsById[(int) $teamB->getId()] ?? null) : null,
+                    'winnerId' => $winner?->getId(),
+                    'nextWinnerMatchId' => $m->getNextWinnerMatch()?->getId(),
+                    'nextWinnerSlot' => $m->getNextWinnerSlot(),
+                    'nextLoserMatchId' => $m->getNextLoserMatch()?->getId(),
+                    'nextLoserSlot' => $m->getNextLoserSlot(),
+                    'completedAt' => $m->getCompletedAt()?->format(\DateTimeInterface::ATOM),
+                ];
+            }
+        }
+
+        return [
+            'tournament' => [
+                'id' => $tournament->getId(),
+                'name' => $tournament->getName(),
+                'status' => $tournament->getStatus(),
+                'format' => $tournament->getFormat() ?? '5v5',
+                'draftMode' => $tournament->getDraftMode(),
+                'teamBudget' => $tournament->getTeamBudget() ?? 30,
+            ],
+            'draftReady' => count($teams) >= 2 && $openPicksCount === 0,
+            'hasTeams' => count($teams) >= 2,
+            'bracket' => $bracket !== null ? [
+                'id' => $bracket->getId(),
+                'format' => $bracket->getFormat(),
+                'thirdPlaceMatch' => $bracket->hasThirdPlaceMatch(),
+                'seedingMode' => $bracket->getSeedingMode(),
+                'status' => $bracket->getStatus(),
+                'champion' => $bracket->getChampionTeam()
+                    ? ($teamCardsById[(int) $bracket->getChampionTeam()->getId()] ?? null)
+                    : null,
+                'runnerUp' => $bracket->getRunnerUpTeam()
+                    ? ($teamCardsById[(int) $bracket->getRunnerUpTeam()->getId()] ?? null)
+                    : null,
+                'thirdPlace' => $bracket->getThirdPlaceTeam()
+                    ? ($teamCardsById[(int) $bracket->getThirdPlaceTeam()->getId()] ?? null)
+                    : null,
+            ] : null,
+            'seededTeams' => $seededTeams,
+            'matches' => $matchesData,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatMember(TournamentRegistration $reg, int $cost, bool $isCaptain): array
+    {
+        $user = $reg->getUser();
+        $avatar = $user?->getAvatar();
+        $discordId = $user?->getDiscordId() ?? '';
+        $avatarUrl = null;
+        if ($avatar !== null && $avatar !== '' && $discordId !== '' && !str_starts_with($discordId, 'dev_bot_')) {
+            $avatarUrl = sprintf('https://cdn.discordapp.com/avatars/%s/%s.png?size=64', $discordId, $avatar);
+        }
+
+        return [
+            'registrationId' => $reg->getId(),
+            'userId' => $user?->getId(),
+            'username' => $user?->getUsername() ?? '',
+            'riotId' => $reg->getRiotId(),
+            'region' => $reg->getRegion(),
+            'lolRank' => $reg->getLolRank(),
+            'tierSlug' => $this->rankResolver->getTierSlug($reg->getLolRank()),
+            'tierOrder' => $this->rankResolver->getTierOrder($reg->getLolRank()),
+            'avatarUrl' => $avatarUrl,
+            'cost' => $cost,
+            'isCaptain' => $isCaptain,
+        ];
+    }
+}

@@ -132,7 +132,8 @@
       "autoPick": "Auto-pick",
       "completeAll": "Complete",
       "reset": "Reset",
-      "backShort": "Tournament"
+      "backShort": "Tournament",
+      "goToBracket": "Seeding & Bracket →"
     },
     "setup": {
       "poolCount": "Players in pool:",
@@ -376,7 +377,15 @@
     "TOURNAMENT_DELETE_FAILED": "Failed to delete tournament",
     "USER_NOT_FOUND": "User not found",
     "SELF_ADMIN_REVOKE_FORBIDDEN": "Cannot revoke admin privileges from yourself",
-    "RIOT_ACCOUNT_NOT_FOUND": "Riot account not found"
+    "RIOT_ACCOUNT_NOT_FOUND": "Riot account not found",
+    "BRACKET_NOT_ENOUGH_TEAMS": "At least 2 drafted teams are required to build a bracket.",
+    "DOUBLE_ELIM_MIN_3_TEAMS": "Double Elimination requires at least 3 teams.",
+    "BRACKET_ALREADY_GENERATED": "Bracket is already generated. Reset it back to seeding first.",
+    "MATCH_IS_BYE": "BYE matches advance automatically and do not require score reporting.",
+    "MATCH_TEAMS_NOT_READY": "Both teams must be determined before reporting a score.",
+    "MATCH_INVALID_SCORE": "Enter a valid non-tied match score.",
+    "MATCH_DOWNSTREAM_ALREADY_COMPLETED": "Cannot change winner because a subsequent match is already completed.",
+    "BRACKET_ACTION_FAILED": "Failed to update tournament bracket."
   },
   "tournamentHub": {
     "backToAll": "← All Tournaments",
@@ -605,6 +614,88 @@
     "allTournaments": "All tournaments",
     "overview": "Tournament overview",
     "registrations": "Registrations",
-    "draftRoom": "Draft room"
+    "draftRoom": "Draft room",
+    "bracket": "Bracket"
+  },
+  "bracket": {
+    "loading": "Loading tournament bracket...",
+    "header": {
+      "eyebrow": "TOURNAMENT BRACKET · CHALLONGE STAGE"
+    },
+    "empty": {
+      "title": "No teams drafted yet",
+      "desc": "Complete the captain draft first to unlock team seeding and bracket generation.",
+      "goToDraft": "Go to draft room"
+    },
+    "seeding": {
+      "eyebrow": "SEEDING STAGE",
+      "title": "Seed teams before generating bracket",
+      "teamsCount": "{count} teams",
+      "draftIncompleteWarn": "Note: The draft is still in progress, though you can already preview seeding.",
+      "formatLabel": "Bracket format",
+      "singleElim": "Single Elimination",
+      "doubleElim": "Double Elimination",
+      "defaultSeriesLabel": "Default series",
+      "thirdPlaceOption": "3rd place match",
+      "presetsLabel": "Auto-seed:",
+      "presetStrength": "By roster strength (pts)",
+      "presetDraftOrder": "By draft order",
+      "presetRandom": "Random shuffle",
+      "moveUp": "Move seed up",
+      "moveDown": "Move seed down",
+      "previewEyebrow": "ROUND 1 PREVIEW",
+      "previewTitle": "Initial seeded matchups",
+      "matchLabel": "Match #{num}",
+      "generateBtn": "Generate Tournament Bracket",
+      "generating": "Generating bracket...",
+      "waitingAdmin": "The organizer is configuring team seeds. The bracket will appear here once published."
+    },
+    "match": {
+      "statusBye": "BYE",
+      "statusCompleted": "Final",
+      "statusReady": "Ready",
+      "statusPending": "Pending",
+      "byeSlot": "BYE",
+      "tbdSlot": "TBD",
+      "reportScoreHint": "Click to report score",
+      "editScoreHint": "Click to edit score"
+    },
+    "rounds": {
+      "roundNum": "Round {round}",
+      "quarterfinals": "Quarterfinals",
+      "semifinals": "Semifinals",
+      "winnersFinal": "Winners Final",
+      "losersRound": "Losers Round {round}",
+      "losersFinal": "Losers Final",
+      "grandFinal": "Grand Final",
+      "thirdPlaceMatch": "3rd Place Match"
+    },
+    "sections": {
+      "winnersBracket": "Winners Bracket",
+      "losersBracket": "Losers Bracket"
+    },
+    "toolbar": {
+      "stageAll": "All brackets",
+      "stageWinners": "Winners bracket",
+      "stageLosers": "Losers bracket",
+      "resetToSeeding": "Reset to seeding",
+      "confirmResetPrompt": "All match scores will be cleared. Continue?",
+      "confirmYes": "Yes, reset"
+    },
+    "podium": {
+      "champion": "TOURNAMENT CHAMPION",
+      "runnerUp": "RUNNER-UP",
+      "thirdPlace": "3RD PLACE"
+    },
+    "modal": {
+      "eyebrow": "MATCH #{num} CONTROL",
+      "title": "Report Series Score",
+      "seriesFormat": "Series:",
+      "applyToRound": "Apply to entire round",
+      "setWinner": "Win ({scoreA}:{scoreB})",
+      "cancel": "Cancel",
+      "saving": "Saving...",
+      "confirm": "Save result"
+    }
   }
 }

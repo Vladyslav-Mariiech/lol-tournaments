@@ -1,0 +1,1326 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '@/stores/auth'
+import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
+import { resolveApiError } from '@/utils/apiError'
+import BracketMatchCard from '@/components/bracket/BracketMatchCard.vue'
+import BracketReportModal from '@/components/bracket/BracketReportModal.vue'
+import type {
+  BracketFormat,
+  BracketMatch,
+  BracketState,
+  BracketTeamCard,
+  SeedingMode,
+} from '@/types/bracket'
+
+const route = useRoute()
+const { t, te } = useI18n({ useScope: 'global' })
+const authStore = useAuthStore()
+const workspaceStore = useTournamentWorkspaceStore()
+const tournamentId = Number(route.params.id || 1)
+const wsEntry = computed(() => workspaceStore.ensure(tournamentId))
+
+const state = computed<BracketState | null>({
+  get: () => wsEntry.value.bracketState,
+  set: (next) => workspaceStore.setBracketState(tournamentId, next),
+})
+
+const isLoading = computed(() => state.value === null)
+const isBusy = ref(false)
+const errorMsg = ref('')
+const modalErrorMsg = ref('')
+const selectedMatch = ref<BracketMatch | null>(null)
+const highlightedTeamId = ref<number | null>(null)
+const stageFilter = ref<'all' | 'winners' | 'losers'>('all')
+const confirmReset = ref(false)
+
+const formatDraft = ref<BracketFormat>('single_elimination')
+const thirdPlaceDraft = ref<boolean>(false)
+const defaultBestOfDraft = ref<1 | 3 | 5>(1)
+const localSeededTeams = ref<BracketTeamCard[]>([])
+
+watch(
+  () => state.value,
+  (s) => {
+    if (!s) return
+    if (s.bracket) {
+      formatDraft.value = s.bracket.format
+      thirdPlaceDraft.value = s.bracket.thirdPlaceMatch
+    }
+    localSeededTeams.value = [...s.seededTeams]
+  },
+  { immediate: true },
+)
+
+const myTeamId = computed<number | null>(() => {
+  const uid = authStore.user?.id
+  if (!uid || !state.value) return null
+  for (const team of state.value.seededTeams) {
+    if (team.roster.some((m) => m.userId === uid)) {
+      return team.id
+    }
+  }
+  return null
+})
+
+function buildStandardSeedOrder(bracketSize: number): number[] {
+  let order = [1, 2]
+  while (order.length < bracketSize) {
+    const nextSum = order.length * 2 + 1
+    const expanded: number[] = []
+    for (const seed of order) {
+      expanded.push(seed)
+      expanded.push(nextSum - seed)
+    }
+    order = expanded
+  }
+  return order
+}
+
+const roundOnePreview = computed(() => {
+  const teams = localSeededTeams.value
+  const n = teams.length
+  if (n < 2) return []
+  let size = 2
+  while (size < n) size *= 2
+  const order = buildStandardSeedOrder(size)
+  const pairs: Array<{
+    matchNum: number
+    seedA: number
+    teamA: BracketTeamCard | null
+    seedB: number
+    teamB: BracketTeamCard | null
+    isBye: boolean
+  }> = []
+
+  for (let i = 0; i < size / 2; i++) {
+    const sA = order[i * 2]!
+    const sB = order[i * 2 + 1]!
+    const tA = sA <= n ? (teams[sA - 1] ?? null) : null
+    const tB = sB <= n ? (teams[sB - 1] ?? null) : null
+    pairs.push({
+      matchNum: i + 1,
+      seedA: sA,
+      teamA: tA,
+      seedB: sB,
+      teamB: tB,
+      isBye: !tA || !tB,
+    })
+  }
+  return pairs
+})
+
+const winnersRounds = computed(() => {
+  const matches = (state.value?.matches ?? []).filter((m) => m.stage === 'winners')
+  const map = new Map<number, BracketMatch[]>()
+  for (const m of matches) {
+    const arr = map.get(m.roundNumber) ?? []
+    arr.push(m)
+    map.set(m.roundNumber, arr)
+  }
+  const totalRounds = map.size
+  return Array.from(map.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([roundNumber, roundMatches]) => ({
+      roundNumber,
+      title: getWinnersRoundTitle(roundNumber, totalRounds),
+      matches: roundMatches.sort((a, b) => a.matchNumber - b.matchNumber),
+    }))
+})
+
+const losersRounds = computed(() => {
+  const matches = (state.value?.matches ?? []).filter((m) => m.stage === 'losers')
+  const map = new Map<number, BracketMatch[]>()
+  for (const m of matches) {
+    const arr = map.get(m.roundNumber) ?? []
+    arr.push(m)
+    map.set(m.roundNumber, arr)
+  }
+  const totalRounds = map.size
+  return Array.from(map.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([roundNumber, roundMatches]) => ({
+      roundNumber,
+      title:
+        roundNumber === totalRounds
+          ? t('bracket.rounds.losersFinal')
+          : t('bracket.rounds.losersRound', { round: roundNumber }),
+      matches: roundMatches.sort((a, b) => a.matchNumber - b.matchNumber),
+    }))
+})
+
+const grandFinalMatch = computed<BracketMatch | null>(
+  () => (state.value?.matches ?? []).find((m) => m.stage === 'grand_final') ?? null,
+)
+
+const thirdPlaceMatch = computed<BracketMatch | null>(
+  () => (state.value?.matches ?? []).find((m) => m.stage === 'third_place') ?? null,
+)
+
+function getWinnersRoundTitle(round: number, total: number): string {
+  const remaining = total - round
+  if (remaining === 0) {
+    return state.value?.bracket?.format === 'double_elimination'
+      ? t('bracket.rounds.winnersFinal')
+      : t('bracket.rounds.grandFinal')
+  }
+  if (remaining === 1) return t('bracket.rounds.semifinals')
+  if (remaining === 2) return t('bracket.rounds.quarterfinals')
+  return t('bracket.rounds.roundNum', { round })
+}
+
+async function applySeedingPreset(mode: SeedingMode) {
+  try {
+    isBusy.value = true
+    errorMsg.value = ''
+    const res = await fetch(`/api/tournaments/${tournamentId}/bracket/seeding`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        format: formatDraft.value,
+        thirdPlaceMatch: thirdPlaceDraft.value,
+        seedingMode: mode,
+        teamIds: localSeededTeams.value.map((team) => team.id),
+      }),
+    })
+    const data = await res.json()
+    if (!res.ok) {
+      errorMsg.value = resolveApiError(data?.error, t, te, 'errors.BRACKET_ACTION_FAILED')
+      return
+    }
+    state.value = data
+  } finally {
+    isBusy.value = false
+  }
+}
+
+async function moveSeed(index: number, delta: -1 | 1) {
+  const target = index + delta
+  if (target < 0 || target >= localSeededTeams.value.length) return
+  const next = [...localSeededTeams.value]
+  const [moved] = next.splice(index, 1)
+  if (!moved) return
+  next.splice(target, 0, moved)
+  localSeededTeams.value = next.map((item, idx) => ({ ...item, seed: idx + 1 }))
+  await applySeedingPreset('manual')
+}
+
+async function generateBracket() {
+  try {
+    isBusy.value = true
+    errorMsg.value = ''
+    const res = await fetch(`/api/tournaments/${tournamentId}/bracket/generate`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        format: formatDraft.value,
+        thirdPlaceMatch: thirdPlaceDraft.value,
+        seedingMode: 'manual',
+        teamIds: localSeededTeams.value.map((team) => team.id),
+        defaultBestOf: defaultBestOfDraft.value,
+      }),
+    })
+    const data = await res.json()
+    if (!res.ok) {
+      errorMsg.value = resolveApiError(data?.error, t, te, 'errors.BRACKET_ACTION_FAILED')
+      return
+    }
+    state.value = data
+  } finally {
+    isBusy.value = false
+  }
+}
+
+async function handleReportScore(payload: {
+  matchId: number
+  scoreA: number
+  scoreB: number
+  bestOf: 1 | 3 | 5
+}) {
+  try {
+    isBusy.value = true
+    modalErrorMsg.value = ''
+    const res = await fetch(
+      `/api/tournaments/${tournamentId}/bracket/matches/${payload.matchId}/report`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scoreA: payload.scoreA,
+          scoreB: payload.scoreB,
+          bestOf: payload.bestOf,
+        }),
+      },
+    )
+    const data = await res.json()
+    if (!res.ok) {
+      modalErrorMsg.value = resolveApiError(data?.error, t, te, 'errors.BRACKET_ACTION_FAILED')
+      return
+    }
+    state.value = data
+    selectedMatch.value = null
+  } finally {
+    isBusy.value = false
+  }
+}
+
+async function handleUpdateBestOf(payload: {
+  matchId: number
+  bestOf: 1 | 3 | 5
+  applyToRound: boolean
+}) {
+  try {
+    isBusy.value = true
+    modalErrorMsg.value = ''
+    const res = await fetch(
+      `/api/tournaments/${tournamentId}/bracket/matches/${payload.matchId}`,
+      {
+        method: 'PATCH',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bestOf: payload.bestOf,
+          applyToRound: payload.applyToRound,
+        }),
+      },
+    )
+    const data = await res.json()
+    if (!res.ok) {
+      modalErrorMsg.value = resolveApiError(data?.error, t, te, 'errors.BRACKET_ACTION_FAILED')
+      return
+    }
+    state.value = data
+    if (selectedMatch.value) {
+      selectedMatch.value =
+        data.matches?.find((m: BracketMatch) => m.id === selectedMatch.value?.id) ?? null
+    }
+  } finally {
+    isBusy.value = false
+  }
+}
+
+async function handleResetBracket() {
+  try {
+    isBusy.value = true
+    errorMsg.value = ''
+    const res = await fetch(`/api/tournaments/${tournamentId}/bracket/reset`, {
+      method: 'POST',
+      credentials: 'include',
+    })
+    const data = await res.json()
+    if (!res.ok) {
+      errorMsg.value = resolveApiError(data?.error, t, te, 'errors.BRACKET_ACTION_FAILED')
+      return
+    }
+    state.value = data
+    confirmReset.value = false
+  } finally {
+    isBusy.value = false
+  }
+}
+
+onMounted(() => {
+  void workspaceStore.fetchBracket(tournamentId, state.value !== null)
+})
+</script>
+
+<template>
+  <main class="bracket-workspace">
+    <div v-if="isLoading" class="bk-state-card">{{ t('bracket.loading') }}</div>
+
+    <div v-else-if="state && !state.hasTeams" class="bk-empty-card">
+      <h2>{{ t('bracket.empty.title') }}</h2>
+      <p>{{ t('bracket.empty.desc') }}</p>
+      <router-link :to="`/tournaments/${tournamentId}/draft`" class="bk-cta-link">
+        {{ t('bracket.empty.goToDraft') }}
+      </router-link>
+    </div>
+
+    <section
+      v-else-if="state && state.bracket && state.bracket.status === 'seeding'"
+      class="seeding-studio"
+    >
+      <div class="ss-grid">
+        <div class="ss-panel">
+          <div class="ss-panel-head">
+            <div>
+              <span class="ss-eyebrow">{{ t('bracket.seeding.eyebrow') }}</span>
+              <h2>{{ t('bracket.seeding.title') }}</h2>
+            </div>
+            <span class="ss-count-pill">
+              {{ t('bracket.seeding.teamsCount', { count: localSeededTeams.length }) }}
+            </span>
+          </div>
+
+          <div v-if="!state.draftReady" class="ss-warn-banner">
+            {{ t('bracket.seeding.draftIncompleteWarn') }}
+          </div>
+
+          <div v-if="authStore.isAdmin" class="ss-controls-box">
+            <div class="ss-control-row">
+              <label>{{ t('bracket.seeding.formatLabel') }}</label>
+              <div class="ss-seg-group">
+                <button
+                  type="button"
+                  class="ss-seg-btn"
+                  :class="{ active: formatDraft === 'single_elimination' }"
+                  :disabled="isBusy"
+                  @click="
+                    formatDraft = 'single_elimination';
+                    applySeedingPreset('manual')
+                  "
+                >
+                  {{ t('bracket.seeding.singleElim') }}
+                </button>
+                <button
+                  type="button"
+                  class="ss-seg-btn"
+                  :class="{ active: formatDraft === 'double_elimination' }"
+                  :disabled="isBusy || localSeededTeams.length < 3"
+                  @click="
+                    formatDraft = 'double_elimination';
+                    thirdPlaceDraft = false;
+                    applySeedingPreset('manual')
+                  "
+                >
+                  {{ t('bracket.seeding.doubleElim') }}
+                </button>
+              </div>
+            </div>
+
+            <div class="ss-control-row">
+              <label>{{ t('bracket.seeding.defaultSeriesLabel') }}</label>
+              <div class="ss-seg-group">
+                <button
+                  v-for="bo in [1, 3, 5] as const"
+                  :key="bo"
+                  type="button"
+                  class="ss-seg-btn"
+                  :class="{ active: defaultBestOfDraft === bo }"
+                  @click="defaultBestOfDraft = bo"
+                >
+                  Bo{{ bo }}
+                </button>
+              </div>
+
+              <label
+                v-if="formatDraft === 'single_elimination' && localSeededTeams.length >= 4"
+                class="ss-checkbox"
+              >
+                <input
+                  v-model="thirdPlaceDraft"
+                  type="checkbox"
+                  :disabled="isBusy"
+                  @change="applySeedingPreset('manual')"
+                />
+                <span>{{ t('bracket.seeding.thirdPlaceOption') }}</span>
+              </label>
+            </div>
+
+            <div class="ss-presets-row">
+              <span class="ss-preset-label">{{ t('bracket.seeding.presetsLabel') }}</span>
+              <button
+                type="button"
+                class="ss-preset-btn"
+                :class="{ active: state.bracket.seedingMode === 'roster_strength' }"
+                :disabled="isBusy"
+                @click="applySeedingPreset('roster_strength')"
+              >
+                {{ t('bracket.seeding.presetStrength') }}
+              </button>
+              <button
+                type="button"
+                class="ss-preset-btn"
+                :class="{ active: state.bracket.seedingMode === 'draft_order' }"
+                :disabled="isBusy"
+                @click="applySeedingPreset('draft_order')"
+              >
+                {{ t('bracket.seeding.presetDraftOrder') }}
+              </button>
+              <button
+                type="button"
+                class="ss-preset-btn"
+                :disabled="isBusy"
+                @click="applySeedingPreset('random')"
+              >
+                {{ t('bracket.seeding.presetRandom') }}
+              </button>
+            </div>
+          </div>
+
+          <div class="ss-team-list">
+            <div
+              v-for="(team, idx) in localSeededTeams"
+              :key="team.id"
+              class="ss-team-row"
+              :class="{ 'is-mine': team.id === myTeamId }"
+            >
+              <span class="ss-seed-badge">#{{ idx + 1 }}</span>
+
+              <div class="ss-team-main">
+                <div class="ss-team-title-line">
+                  <strong>{{ team.name }}</strong>
+                  <span class="ss-team-pts">{{ team.totalCost }} pts</span>
+                </div>
+                <div class="ss-team-roster-line">
+                  <span
+                    v-for="m in team.roster"
+                    :key="m.registrationId"
+                    class="ss-member-chip"
+                    :class="{ cap: m.isCaptain }"
+                  >
+                    {{ m.riotId || m.username }}
+                    <em>{{ m.lolRank || 'Unranked' }}</em>
+                  </span>
+                </div>
+              </div>
+
+              <div v-if="authStore.isAdmin" class="ss-move-btns">
+                <button
+                  type="button"
+                  class="ss-move-btn"
+                  :disabled="isBusy || idx === 0"
+                  :title="t('bracket.seeding.moveUp')"
+                  @click="moveSeed(idx, -1)"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  class="ss-move-btn"
+                  :disabled="isBusy || idx === localSeededTeams.length - 1"
+                  :title="t('bracket.seeding.moveDown')"
+                  @click="moveSeed(idx, 1)"
+                >
+                  ↓
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ss-panel ss-preview-panel">
+          <div class="ss-panel-head">
+            <div>
+              <span class="ss-eyebrow">{{ t('bracket.seeding.previewEyebrow') }}</span>
+              <h3>{{ t('bracket.seeding.previewTitle') }}</h3>
+            </div>
+          </div>
+
+          <div class="ss-pairs-list">
+            <div
+              v-for="pair in roundOnePreview"
+              :key="pair.matchNum"
+              class="ss-pair-card"
+              :class="{ bye: pair.isBye }"
+            >
+              <div class="ss-pair-head">
+                <span>{{ t('bracket.seeding.matchLabel', { num: pair.matchNum }) }}</span>
+                <span v-if="pair.isBye" class="ss-bye-tag">{{ t('bracket.match.statusBye') }}</span>
+              </div>
+              <div class="ss-pair-slot">
+                <span class="ss-mini-seed">#{{ pair.seedA }}</span>
+                <span class="ss-mini-name">{{ pair.teamA?.name || t('bracket.match.byeSlot') }}</span>
+              </div>
+              <div class="ss-pair-slot">
+                <span class="ss-mini-seed">#{{ pair.seedB }}</span>
+                <span class="ss-mini-name">{{ pair.teamB?.name || t('bracket.match.byeSlot') }}</span>
+              </div>
+            </div>
+          </div>
+
+          <p v-if="errorMsg" class="ss-error">{{ errorMsg }}</p>
+
+          <button
+            v-if="authStore.isAdmin"
+            type="button"
+            class="ss-launch-btn"
+            :disabled="isBusy || localSeededTeams.length < 2"
+            @click="generateBracket"
+          >
+            {{ isBusy ? t('bracket.seeding.generating') : t('bracket.seeding.generateBtn') }}
+          </button>
+          <p v-else class="ss-viewer-note">
+            {{ t('bracket.seeding.waitingAdmin') }}
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section v-else-if="state && state.bracket" class="bracket-arena">
+      <div v-if="state.bracket.status === 'completed' && state.bracket.champion" class="podium-banner">
+        <div class="podium-item gold">
+          <span class="podium-place">1ST · {{ t('bracket.podium.champion') }}</span>
+          <strong>{{ state.bracket.champion.name }}</strong>
+          <span>{{ state.bracket.champion.captain?.riotId || state.bracket.champion.captain?.username }}</span>
+        </div>
+        <div v-if="state.bracket.runnerUp" class="podium-item silver">
+          <span class="podium-place">2ND · {{ t('bracket.podium.runnerUp') }}</span>
+          <strong>{{ state.bracket.runnerUp.name }}</strong>
+          <span>{{ state.bracket.runnerUp.captain?.riotId || state.bracket.runnerUp.captain?.username }}</span>
+        </div>
+        <div v-if="state.bracket.thirdPlace" class="podium-item bronze">
+          <span class="podium-place">3RD · {{ t('bracket.podium.thirdPlace') }}</span>
+          <strong>{{ state.bracket.thirdPlace.name }}</strong>
+          <span>{{ state.bracket.thirdPlace.captain?.riotId || state.bracket.thirdPlace.captain?.username }}</span>
+        </div>
+      </div>
+
+      <div class="ba-toolbar">
+        <div class="ba-toolbar-left">
+          <span class="ba-format-pill">
+            {{
+              state.bracket.format === 'double_elimination'
+                ? t('bracket.seeding.doubleElim')
+                : t('bracket.seeding.singleElim')
+            }}
+          </span>
+
+          <div
+            v-if="state.bracket.format === 'double_elimination'"
+            class="ba-stage-tabs"
+          >
+            <button
+              type="button"
+              class="ba-stage-btn"
+              :class="{ active: stageFilter === 'all' }"
+              @click="stageFilter = 'all'"
+            >
+              {{ t('bracket.toolbar.stageAll') }}
+            </button>
+            <button
+              type="button"
+              class="ba-stage-btn"
+              :class="{ active: stageFilter === 'winners' }"
+              @click="stageFilter = 'winners'"
+            >
+              {{ t('bracket.toolbar.stageWinners') }}
+            </button>
+            <button
+              type="button"
+              class="ba-stage-btn"
+              :class="{ active: stageFilter === 'losers' }"
+              @click="stageFilter = 'losers'"
+            >
+              {{ t('bracket.toolbar.stageLosers') }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="authStore.isAdmin" class="ba-toolbar-right">
+          <template v-if="!confirmReset">
+            <button type="button" class="ba-reset-btn" :disabled="isBusy" @click="confirmReset = true">
+              {{ t('bracket.toolbar.resetToSeeding') }}
+            </button>
+          </template>
+          <template v-else>
+            <span class="ba-confirm-label">{{ t('bracket.toolbar.confirmResetPrompt') }}</span>
+            <button type="button" class="ba-reset-btn danger" :disabled="isBusy" @click="handleResetBracket">
+              {{ t('bracket.toolbar.confirmYes') }}
+            </button>
+            <button type="button" class="ba-reset-btn" :disabled="isBusy" @click="confirmReset = false">
+              {{ t('bracket.modal.cancel') }}
+            </button>
+          </template>
+        </div>
+      </div>
+
+      <p v-if="errorMsg" class="ss-error">{{ errorMsg }}</p>
+
+      <div v-if="stageFilter !== 'losers'" class="bracket-section">
+        <h3 v-if="state.bracket.format === 'double_elimination'" class="bracket-section-title">
+          {{ t('bracket.sections.winnersBracket') }}
+        </h3>
+
+        <div class="bracket-scroll">
+          <div class="bracket-columns">
+            <div
+              v-for="round in winnersRounds"
+              :key="`w-${round.roundNumber}`"
+              class="bracket-col"
+            >
+              <div class="bracket-col-head">
+                <span>{{ round.title }}</span>
+              </div>
+              <div class="bracket-col-matches">
+                <BracketMatchCard
+                  v-for="m in round.matches"
+                  :key="m.id"
+                  :match="m"
+                  :is-admin="authStore.isAdmin"
+                  :my-team-id="myTeamId"
+                  :highlighted-team-id="highlightedTeamId"
+                  @select="
+                    modalErrorMsg = '';
+                    selectedMatch = $event
+                  "
+                  @hover-team="highlightedTeamId = $event"
+                />
+              </div>
+            </div>
+
+            <div v-if="grandFinalMatch" class="bracket-col">
+              <div class="bracket-col-head grand">
+                <span>{{ t('bracket.rounds.grandFinal') }}</span>
+              </div>
+              <div class="bracket-col-matches">
+                <BracketMatchCard
+                  :match="grandFinalMatch"
+                  :is-admin="authStore.isAdmin"
+                  :my-team-id="myTeamId"
+                  :highlighted-team-id="highlightedTeamId"
+                  @select="
+                    modalErrorMsg = '';
+                    selectedMatch = $event
+                  "
+                  @hover-team="highlightedTeamId = $event"
+                />
+              </div>
+            </div>
+
+            <div v-if="thirdPlaceMatch" class="bracket-col">
+              <div class="bracket-col-head">
+                <span>{{ t('bracket.rounds.thirdPlaceMatch') }}</span>
+              </div>
+              <div class="bracket-col-matches">
+                <BracketMatchCard
+                  :match="thirdPlaceMatch"
+                  :is-admin="authStore.isAdmin"
+                  :my-team-id="myTeamId"
+                  :highlighted-team-id="highlightedTeamId"
+                  @select="
+                    modalErrorMsg = '';
+                    selectedMatch = $event
+                  "
+                  @hover-team="highlightedTeamId = $event"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div
+        v-if="state.bracket.format === 'double_elimination' && losersRounds.length > 0 && stageFilter !== 'winners'"
+        class="bracket-section losers-sec"
+      >
+        <h3 class="bracket-section-title">{{ t('bracket.sections.losersBracket') }}</h3>
+
+        <div class="bracket-scroll">
+          <div class="bracket-columns">
+            <div
+              v-for="round in losersRounds"
+              :key="`l-${round.roundNumber}`"
+              class="bracket-col"
+            >
+              <div class="bracket-col-head">
+                <span>{{ round.title }}</span>
+              </div>
+              <div class="bracket-col-matches">
+                <BracketMatchCard
+                  v-for="m in round.matches"
+                  :key="m.id"
+                  :match="m"
+                  :is-admin="authStore.isAdmin"
+                  :my-team-id="myTeamId"
+                  :highlighted-team-id="highlightedTeamId"
+                  @select="
+                    modalErrorMsg = '';
+                    selectedMatch = $event
+                  "
+                  @hover-team="highlightedTeamId = $event"
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <BracketReportModal
+      :match="selectedMatch"
+      :is-busy="isBusy"
+      :error-msg="modalErrorMsg"
+      @close="selectedMatch = null"
+      @submit="handleReportScore"
+      @update-best-of="handleUpdateBestOf"
+    />
+  </main>
+</template>
+
+<style scoped>
+.bracket-workspace {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 24px 28px 64px;
+}
+
+.bk-state-card,
+.bk-empty-card {
+  padding: 44px 28px;
+  border-radius: 16px;
+  background: rgba(16, 14, 24, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: center;
+}
+
+.bk-empty-card h2 {
+  margin: 0 0 8px;
+  font-size: 20px;
+  color: #f4f1f8;
+}
+
+.bk-empty-card p {
+  margin: 0 0 18px;
+  font-size: 14px;
+  color: #9892a6;
+}
+
+.bk-cta-link {
+  display: inline-flex;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: #e11d48;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.ss-grid {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.ss-panel {
+  padding: 20px;
+  border-radius: 16px;
+  background: rgba(15, 13, 23, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ss-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ss-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #d8c3a5;
+}
+
+.ss-panel-head h2,
+.ss-panel-head h3 {
+  margin: 4px 0 0;
+  font-size: 18px;
+  color: #f4f1f8;
+}
+
+.ss-count-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(216, 195, 165, 0.14);
+  color: #d8c3a5;
+}
+
+.ss-warn-banner {
+  padding: 10px 12px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: rgba(251, 191, 36, 0.1);
+  border: 1px solid rgba(251, 191, 36, 0.3);
+  color: #fcd34d;
+  font-size: 12.5px;
+}
+
+.ss-controls-box {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.ss-control-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ss-control-row > label:first-child {
+  min-width: 130px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #9892a6;
+}
+
+.ss-seg-group {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(8, 7, 13, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ss-seg-btn {
+  padding: 5px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid transparent;
+  color: #9892a6;
+  cursor: pointer;
+}
+
+.ss-seg-btn.active {
+  background: rgba(216, 195, 165, 0.16);
+  border-color: rgba(216, 195, 165, 0.4);
+  color: #f4f1f8;
+}
+
+.ss-seg-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.ss-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: #c5bfd1;
+  cursor: pointer;
+}
+
+.ss-presets-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.ss-preset-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #9892a6;
+}
+
+.ss-preset-btn {
+  padding: 5px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #c5bfd1;
+  cursor: pointer;
+}
+
+.ss-preset-btn.active {
+  border-color: #d8c3a5;
+  color: #f4f1f8;
+  background: rgba(216, 195, 165, 0.14);
+}
+
+.ss-team-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ss-team-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.ss-team-row.is-mine {
+  border-color: rgba(52, 211, 153, 0.45);
+}
+
+.ss-seed-badge {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(216, 195, 165, 0.14);
+  color: #d8c3a5;
+}
+
+.ss-team-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.ss-team-title-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.ss-team-title-line strong {
+  font-size: 14px;
+  color: #f4f1f8;
+}
+
+.ss-team-pts {
+  padding: 1px 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.06);
+  color: #d8c3a5;
+}
+
+.ss-team-roster-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ss-member-chip {
+  padding: 2px 7px;
+  border-radius: 5px;
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.04);
+  color: #b5afc4;
+}
+
+.ss-member-chip.cap {
+  border: 1px solid rgba(216, 195, 165, 0.3);
+  color: #f4f1f8;
+}
+
+.ss-member-chip em {
+  font-style: normal;
+  color: #878196;
+  margin-left: 4px;
+}
+
+.ss-move-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.ss-move-btn {
+  width: 26px;
+  height: 22px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: #f4f1f8;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.ss-move-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.ss-pairs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.ss-pair-card {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.ss-pair-card.bye {
+  opacity: 0.65;
+}
+
+.ss-pair-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: #8f899e;
+  margin-bottom: 6px;
+}
+
+.ss-bye-tag {
+  color: #d8c3a5;
+}
+
+.ss-pair-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+  font-size: 12.5px;
+}
+
+.ss-mini-seed {
+  width: 24px;
+  font-weight: 800;
+  color: #d8c3a5;
+}
+
+.ss-mini-name {
+  color: #f4f1f8;
+}
+
+.ss-launch-btn {
+  width: 100%;
+  padding: 12px 18px;
+  border-radius: 11px;
+  border: none;
+  background: #e11d48;
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.ss-launch-btn:hover:not(:disabled) {
+  background: #be123c;
+}
+
+.ss-launch-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.ss-viewer-note {
+  margin: 0;
+  font-size: 12.5px;
+  color: #9892a6;
+  text-align: center;
+}
+
+.ss-error {
+  margin: 0 0 12px;
+  font-size: 12.5px;
+  color: #fb7185;
+}
+
+.podium-banner {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+
+.podium-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  background: rgba(18, 16, 27, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.podium-item.gold {
+  border-color: rgba(250, 204, 21, 0.5);
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.14), rgba(18, 16, 27, 0.95));
+}
+
+.podium-item.silver {
+  border-color: rgba(203, 213, 225, 0.4);
+}
+
+.podium-item.bronze {
+  border-color: rgba(217, 119, 6, 0.4);
+}
+
+.podium-place {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #d8c3a5;
+}
+
+.podium-item strong {
+  font-size: 18px;
+  color: #f4f1f8;
+}
+
+.podium-item span:last-child {
+  font-size: 12px;
+  color: #9892a6;
+}
+
+.ba-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px 16px;
+  margin-bottom: 20px;
+  border-radius: 12px;
+  background: rgba(15, 13, 23, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ba-toolbar-left,
+.ba-toolbar-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.ba-format-pill {
+  padding: 5px 11px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(216, 195, 165, 0.14);
+  color: #d8c3a5;
+}
+
+.ba-stage-tabs {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgba(8, 7, 13, 0.8);
+}
+
+.ba-stage-btn {
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  background: transparent;
+  border: none;
+  color: #9892a6;
+  cursor: pointer;
+}
+
+.ba-stage-btn.active {
+  background: rgba(255, 255, 255, 0.1);
+  color: #f4f1f8;
+}
+
+.ba-confirm-label {
+  font-size: 12px;
+  color: #fb7185;
+}
+
+.ba-reset-btn {
+  padding: 6px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #c5bfd1;
+  cursor: pointer;
+}
+
+.ba-reset-btn.danger {
+  background: rgba(225, 29, 72, 0.2);
+  border-color: #e11d48;
+  color: #fda4af;
+}
+
+.bracket-section {
+  margin-bottom: 28px;
+}
+
+.bracket-section-title {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #d8c3a5;
+}
+
+.bracket-scroll {
+  overflow-x: auto;
+  padding-bottom: 14px;
+}
+
+.bracket-columns {
+  display: flex;
+  align-items: stretch;
+  gap: 34px;
+  min-width: max-content;
+}
+
+.bracket-col {
+  display: flex;
+  flex-direction: column;
+  width: 268px;
+}
+
+.bracket-col-head {
+  padding: 8px 12px;
+  margin-bottom: 14px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #c5bfd1;
+}
+
+.bracket-col-head.grand {
+  border-color: rgba(216, 195, 165, 0.35);
+  color: #d8c3a5;
+}
+
+.bracket-col-matches {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 18px;
+}
+
+@media (max-width: 980px) {
+  .ss-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

@@ -1,0 +1,233 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controller;
+
+use App\Entity\Tournament;
+use App\Entity\TournamentMatch;
+use App\Entity\User;
+use App\Service\Bracket\BracketGeneratorService;
+use App\Service\Bracket\BracketStateBuilder;
+use App\Service\TournamentEventPublisher;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Security\Http\Attribute\CurrentUser;
+
+final class BracketController extends AbstractController
+{
+    public function __construct(
+        private readonly EntityManagerInterface $em,
+        private readonly BracketGeneratorService $generatorService,
+        private readonly BracketStateBuilder $stateBuilder,
+        private readonly TournamentEventPublisher $eventPublisher,
+    ) {}
+
+    #[Route('/api/tournaments/{id}/bracket', name: 'app_tournament_bracket_state', methods: ['GET'])]
+    public function getState(int $id): JsonResponse
+    {
+        $tournament = $this->em->getRepository(Tournament::class)->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'TOURNAMENT_NOT_FOUND'], 404);
+        }
+
+        return $this->json($this->stateBuilder->build($tournament));
+    }
+
+    #[Route('/api/tournaments/{id}/bracket/seeding', name: 'app_tournament_bracket_seeding', methods: ['POST'])]
+    public function updateSeeding(
+        int $id,
+        Request $request,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        if (!$this->isAdmin($user)) {
+            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
+        }
+
+        $tournament = $this->em->getRepository(Tournament::class)->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'TOURNAMENT_NOT_FOUND'], 404);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $format = (string) ($payload['format'] ?? 'single_elimination');
+        $thirdPlaceMatch = (bool) ($payload['thirdPlaceMatch'] ?? false);
+        $seedingMode = (string) ($payload['seedingMode'] ?? 'roster_strength');
+        $teamIds = isset($payload['teamIds']) && is_array($payload['teamIds'])
+            ? array_values(array_map('intval', $payload['teamIds']))
+            : [];
+
+        try {
+            $this->generatorService->updateSeedingConfig(
+                $tournament,
+                $format,
+                $thirdPlaceMatch,
+                $seedingMode,
+                $teamIds,
+            );
+            $state = $this->stateBuilder->build($tournament);
+            $this->publishBracketUpdate($id, 'bracket_seeding_updated');
+            return $this->json($state);
+        } catch (\Throwable $e) {
+            return $this->json(['error' => $e->getMessage()], 400);
+        }
+    }
+
+    #[Route('/api/tournaments/{id}/bracket/generate', name: 'app_tournament_bracket_generate', methods: ['POST'])]
+    public function generate(
+        int $id,
+        Request $request,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        if (!$this->isAdmin($user)) {
+            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
+        }
+
+        $tournament = $this->em->getRepository(Tournament::class)->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'TOURNAMENT_NOT_FOUND'], 404);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $defaultBestOf = (int) ($payload['defaultBestOf'] ?? 1);
+
+        try {
+            if (isset($payload['format']) || isset($payload['seedingMode']) || isset($payload['teamIds'])) {
+                $this->generatorService->updateSeedingConfig(
+                    $tournament,
+                    (string) ($payload['format'] ?? 'single_elimination'),
+                    (bool) ($payload['thirdPlaceMatch'] ?? false),
+                    (string) ($payload['seedingMode'] ?? 'manual'),
+                    isset($payload['teamIds']) && is_array($payload['teamIds'])
+                        ? array_values(array_map('intval', $payload['teamIds']))
+                        : [],
+                );
+            }
+
+            $this->generatorService->generateBracket($tournament, $defaultBestOf);
+            $state = $this->stateBuilder->build($tournament);
+            $this->publishBracketUpdate($id, 'bracket_generated');
+            return $this->json($state);
+        } catch (\Throwable $e) {
+            return $this->json(['error' => $e->getMessage()], 400);
+        }
+    }
+
+    #[Route('/api/tournaments/{id}/bracket/matches/{matchId}/report', name: 'app_tournament_bracket_report', methods: ['POST'])]
+    public function reportMatch(
+        int $id,
+        int $matchId,
+        Request $request,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        if (!$this->isAdmin($user)) {
+            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
+        }
+
+        $tournament = $this->em->getRepository(Tournament::class)->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'TOURNAMENT_NOT_FOUND'], 404);
+        }
+
+        $match = $this->em->getRepository(TournamentMatch::class)->find($matchId);
+        if (!$match || $match->getTournament()?->getId() !== $tournament->getId()) {
+            return $this->json(['error' => 'MATCH_NOT_FOUND'], 404);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $scoreA = (int) ($payload['scoreA'] ?? 0);
+        $scoreB = (int) ($payload['scoreB'] ?? 0);
+        $bestOf = isset($payload['bestOf']) ? (int) $payload['bestOf'] : null;
+
+        try {
+            $this->generatorService->reportMatchScore($match, $scoreA, $scoreB, $bestOf);
+            $state = $this->stateBuilder->build($tournament);
+            $this->publishBracketUpdate($id, 'bracket_match_reported');
+            return $this->json($state);
+        } catch (\Throwable $e) {
+            return $this->json(['error' => $e->getMessage()], 400);
+        }
+    }
+
+    #[Route('/api/tournaments/{id}/bracket/matches/{matchId}', name: 'app_tournament_bracket_match_config', methods: ['PATCH'])]
+    public function updateMatch(
+        int $id,
+        int $matchId,
+        Request $request,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        if (!$this->isAdmin($user)) {
+            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
+        }
+
+        $tournament = $this->em->getRepository(Tournament::class)->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'TOURNAMENT_NOT_FOUND'], 404);
+        }
+
+        $match = $this->em->getRepository(TournamentMatch::class)->find($matchId);
+        if (!$match || $match->getTournament()?->getId() !== $tournament->getId()) {
+            return $this->json(['error' => 'MATCH_NOT_FOUND'], 404);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $bestOf = (int) ($payload['bestOf'] ?? 1);
+        $applyToRound = (bool) ($payload['applyToRound'] ?? false);
+
+        try {
+            $this->generatorService->updateMatchBestOf($match, $bestOf, $applyToRound);
+            $state = $this->stateBuilder->build($tournament);
+            $this->publishBracketUpdate($id, 'bracket_match_updated');
+            return $this->json($state);
+        } catch (\Throwable $e) {
+            return $this->json(['error' => $e->getMessage()], 400);
+        }
+    }
+
+    #[Route('/api/tournaments/{id}/bracket/reset', name: 'app_tournament_bracket_reset', methods: ['POST'])]
+    public function reset(
+        int $id,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        if (!$this->isAdmin($user)) {
+            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
+        }
+
+        $tournament = $this->em->getRepository(Tournament::class)->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'TOURNAMENT_NOT_FOUND'], 404);
+        }
+
+        try {
+            $this->generatorService->resetBracketToSeeding($tournament);
+            $state = $this->stateBuilder->build($tournament);
+            $this->publishBracketUpdate($id, 'bracket_reset');
+            return $this->json($state);
+        } catch (\Throwable $e) {
+            return $this->json(['error' => $e->getMessage()], 400);
+        }
+    }
+
+    private function isAdmin(?User $user): bool
+    {
+        return $user !== null && in_array('ROLE_ADMIN', $user->getRoles(), true);
+    }
+
+    private function publishBracketUpdate(int $tournamentId, string $type): void
+    {
+        $this->eventPublisher->publish(
+            [
+                '/tournaments/events',
+                sprintf('/tournaments/%d', $tournamentId),
+                sprintf('/tournaments/%d/bracket', $tournamentId),
+            ],
+            [
+                'type' => $type,
+                'tournamentId' => $tournamentId,
+            ],
+        );
+    }
+}

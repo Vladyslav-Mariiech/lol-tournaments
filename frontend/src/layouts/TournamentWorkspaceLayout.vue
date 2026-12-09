@@ -77,11 +77,14 @@ const sectionTag = computed(() => {
   if (route.name === 'tournament-draft') {
     return `DRAFT STUDIO · ${t('draft.header.eyebrow')}`
   }
+  if (route.name === 'tournament-bracket') {
+    return t('bracket.header.eyebrow')
+  }
   return ''
 })
 
 const liveConnected = computed<boolean | null>(() => {
-  if (route.name === 'admin-registrations' || route.name === 'tournament-draft') {
+  if (route.name === 'admin-registrations' || route.name === 'tournament-draft' || route.name === 'tournament-bracket') {
     return entry.value.isRealtimeConnected
   }
   return null
@@ -106,6 +109,11 @@ const { connect: connectDraft } = useTopicRealtime(
   () => { void workspaceStore.fetchDraft(tournamentId.value, true) },
   0,
 )
+const { connect: connectBracket } = useTopicRealtime(
+  `/tournaments/${tournamentId.value}/bracket`,
+  () => { void workspaceStore.fetchBracket(tournamentId.value, true) },
+  0,
+)
 
 onMounted(async () => {
   const e = workspaceStore.ensure(tournamentId.value)
@@ -116,6 +124,7 @@ onMounted(async () => {
   connectGlobal()
   connectHub()
   connectDraft()
+  connectBracket()
   void workspaceStore.refreshAll(tournamentId.value, false)
 })
 
@@ -140,6 +149,7 @@ watch(tournamentId, (newId) => {
           :tournament-id="tournamentId"
           :registrations-count="registrationsCount"
           :is-draft-live="heroHub.status === 'drafting'"
+          :is-bracket-live="entry.bracketState?.bracket?.status === 'active'"
         />
       </template>
 
