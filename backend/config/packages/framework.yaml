@@ -2,8 +2,10 @@
 framework:
     secret: '%env(APP_SECRET)%'
 
-    # Note that the session will be started ONLY if you read or write from it.
-    session: true
+    session:
+        cookie_lifetime: 2592000
+        gc_maxlifetime: 2592000
+        cookie_samesite: lax
 
     #esi: true
     #fragments: true

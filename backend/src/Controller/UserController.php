@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\User;
 use App\Entity\UserRiotLeagueAccount;
 use App\Service\League\RankTierResolver;
+use App\Service\Riot\RiotAccountStatsSyncService;
 use App\Service\UserAccountService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -69,6 +70,14 @@ class UserController extends AbstractController
 
         try {
             $account = $accountService->linkAccount($user, $riotId, $region, $makePrimary);
+
+            if ($account->getId() !== null && ($statsSyncService === null || !$statsSyncService->hasPopulatedStats($account->getStatsJson()))) {
+                try {
+                    $statsSyncService?->syncAccountById($account->getId());
+                } catch (\Throwable) {
+                    // Не блокируем привязку аккаунта при временной недоступности Riot API
+                }
+            }
 
             return $this->json([
                 'message' => 'Аккаунт успешно привязан',

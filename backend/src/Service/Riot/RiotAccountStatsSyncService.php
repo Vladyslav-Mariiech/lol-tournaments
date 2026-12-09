@@ -9,6 +9,8 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class RiotAccountStatsSyncService
 {
+    private const MAX_CACHED_MATCHES = 80;
+
     private const PLATFORM_HOSTS = [
         'ru' => 'ru.api.riotgames.com',
         'ru1' => 'ru.api.riotgames.com',
@@ -50,10 +52,12 @@ final class RiotAccountStatsSyncService
     /**
      * @return array<string, mixed>|null
      */
-    public function syncAccountById(int $accountId, int $matchSampleSize = 12): ?array
+    public function syncAccountById(int $accountId, int $matchSampleSize = 40): ?array
     {
         $row = $this->connection->fetchAssociative(
-            'SELECT id, puuid, region, lol_rank FROM user_riot_league_accounts WHERE id = :id',
+            'SELECT id, user_id, puuid, game_name, tag_line, region, lol_rank, stats_json
+             FROM user_riot_league_accounts
+             WHERE id = :id',
             ['id' => $accountId],
         );
 
@@ -62,21 +66,83 @@ final class RiotAccountStatsSyncService
         }
 
         $puuid = (string) ($row['puuid'] ?? '');
+        $region = (string) ($row['region'] ?? 'euw1');
+        $gameName = trim((string) ($row['game_name'] ?? ''));
+        $tagLine = trim((string) ($row['tag_line'] ?? ''));
+
+        $existingStats = [];
+        if (!empty($row['stats_json'])) {
+            $decoded = is_string($row['stats_json'])
+                ? json_decode($row['stats_json'], true)
+                : $row['stats_json'];
+            if (is_array($decoded)) {
+                $existingStats = $decoded;
+            }
+        }
+
         if ($puuid === '' || str_starts_with($puuid, 'dev-puuid-')) {
             $stats = $this->buildDevMockStats($accountId, (string) ($row['lol_rank'] ?? ''));
         } else {
-            $stats = $this->fetchFromRiotApi($puuid, (string) ($row['region'] ?? 'euw1'), $matchSampleSize);
+            if ($gameName !== '' && $tagLine !== '') {
+                $freshPuuid = $this->resolvePuuidByRiotId($gameName, $tagLine, $region);
+                if ($freshPuuid !== null && $freshPuuid !== $puuid) {
+                    $puuid = $freshPuuid;
+                    $this->connection->executeStatement(
+                        'UPDATE user_riot_league_accounts SET puuid = :puuid WHERE id = :id',
+                        ['puuid' => $puuid, 'id' => $accountId],
+                    );
+                }
+            }
+
+            $stats = $this->fetchFromRiotApi($puuid, $region, $matchSampleSize, $existingStats);
         }
 
-        $this->connection->executeStatement(
-            'UPDATE user_riot_league_accounts
-             SET stats_json = :stats, stats_updated_at = NOW()
-             WHERE id = :id',
-            [
-                'id' => $accountId,
-                'stats' => json_encode($stats, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
-            ],
-        );
+        $freshRank = $this->resolveDisplayRank($stats);
+
+        if ($freshRank !== null) {
+            $this->connection->executeStatement(
+                'UPDATE user_riot_league_accounts
+                 SET stats_json = :stats, lol_rank = :lolRank, stats_updated_at = NOW()
+                 WHERE id = :id',
+                [
+                    'id' => $accountId,
+                    'lolRank' => $freshRank,
+                    'stats' => json_encode($stats, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                ],
+            );
+
+            if ($gameName !== '' && $tagLine !== '' && !empty($row['user_id'])) {
+                $riotId = $gameName . '#' . $tagLine;
+                try {
+                    $this->connection->executeStatement(
+                        "UPDATE tournament_registration r
+                         SET lol_rank = :lolRank
+                         FROM tournament t
+                         WHERE r.tournament_id = t.id
+                           AND t.status = 'registration'
+                           AND r.user_id = :userId
+                           AND LOWER(r.riot_id) = LOWER(:riotId)",
+                        [
+                            'lolRank' => $freshRank,
+                            'userId' => (int) $row['user_id'],
+                            'riotId' => $riotId,
+                        ],
+                    );
+                } catch (\Throwable) {
+                    // Игнорируем, если схема таблицы регистраций отличается
+                }
+            }
+        } else {
+            $this->connection->executeStatement(
+                'UPDATE user_riot_league_accounts
+                 SET stats_json = :stats, stats_updated_at = NOW()
+                 WHERE id = :id',
+                [
+                    'id' => $accountId,
+                    'stats' => json_encode($stats, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                ],
+            );
+        }
 
         return $stats;
     }
@@ -84,27 +150,11 @@ final class RiotAccountStatsSyncService
     public function syncAll(?int $tournamentId = null, int $sleepMs = 150): int
     {
         if ($tournamentId !== null) {
-            $fkColumn = $this->connection->fetchOne(
-                "SELECT kcu.column_name
-                 FROM information_schema.table_constraints tc
-                 JOIN information_schema.key_column_usage kcu
-                   ON tc.constraint_name = kcu.constraint_name
-                 JOIN information_schema.constraint_column_usage ccu
-                   ON ccu.constraint_name = tc.constraint_name
-                 WHERE tc.constraint_type = 'FOREIGN KEY'
-                   AND tc.table_name = 'tournament_registrations'
-                   AND ccu.table_name = 'user_riot_league_accounts'
-                 LIMIT 1",
-            );
-
-            if (!is_string($fkColumn) || $fkColumn === '') {
-                throw new \RuntimeException('Could not resolve FK column from tournament_registrations to user_riot_league_accounts.');
-            }
-
             $ids = $this->connection->fetchFirstColumn(
                 "SELECT DISTINCT a.id
                  FROM user_riot_league_accounts a
-                 INNER JOIN tournament_registrations r ON r.\"{$fkColumn}\" = a.id
+                 INNER JOIN tournament_registration r
+                   ON r.user_id = a.user_id AND LOWER(r.riot_id) = LOWER(CONCAT(a.game_name, '#', a.tag_line))
                  WHERE r.tournament_id = :tid AND a.is_unlinked = false",
                 ['tid' => $tournamentId],
             );
@@ -127,10 +177,28 @@ final class RiotAccountStatsSyncService
         return $synced;
     }
 
+    public function hasPopulatedStats(mixed $rawStats): bool
+    {
+        if (is_string($rawStats)) {
+            $rawStats = json_decode($rawStats, true);
+        }
+
+        if (!is_array($rawStats) || $rawStats === []) {
+            return false;
+        }
+
+        return !empty($rawStats['solo'])
+            || !empty($rawStats['flex'])
+            || !empty($rawStats['mainRoles'])
+            || !empty($rawStats['topChampions'])
+            || ((int) ($rawStats['summonerLevel'] ?? 0)) > 0;
+    }
+
     /**
+     * @param array<string, mixed> $existingStats
      * @return array<string, mixed>
      */
-    private function fetchFromRiotApi(string $puuid, string $rawRegion, int $matchSampleSize): array
+    private function fetchFromRiotApi(string $puuid, string $rawRegion, int $matchSampleSize, array $existingStats): array
     {
         $apiKey = $this->resolveApiKey();
         if ($apiKey === '') {
@@ -145,6 +213,9 @@ final class RiotAccountStatsSyncService
             "https://{$platformHost}/lol/summoner/v4/summoners/by-puuid/" . rawurlencode($puuid),
             $apiKey,
         );
+        if (!is_array($summoner)) {
+            throw new \RuntimeException("Failed to fetch summoner profile from Riot API for PUUID {$puuid}.");
+        }
 
         $entries = $this->riotGet(
             "https://{$platformHost}/lol/league/v4/entries/by-puuid/" . rawurlencode($puuid),
@@ -178,21 +249,31 @@ final class RiotAccountStatsSyncService
             }
         }
 
+        $cachedMatches = is_array($existingStats['cachedMatches'] ?? null)
+            ? $existingStats['cachedMatches']
+            : [];
+
         $matchIds = $this->riotGet(
-            "https://{$regionalHost}/lol/match/v5/matches/by-puuid/" . rawurlencode($puuid) . "/ids?queue=420&start=0&count={$matchSampleSize}",
+            "https://{$regionalHost}/lol/match/v5/matches/by-puuid/" . rawurlencode($puuid) . "/ids?type=ranked&start=0&count={$matchSampleSize}",
             $apiKey,
         );
 
-        $roleCounts = [];
-        $kills = 0;
-        $deaths = 0;
-        $assists = 0;
-        $parsedMatches = 0;
-
+        $orderedCache = [];
         if (is_array($matchIds)) {
-            foreach ($matchIds as $matchId) {
+            foreach ($matchIds as $rawMatchId) {
+                $matchId = (string) $rawMatchId;
+                if ($matchId === '') {
+                    continue;
+                }
+
+                if (isset($cachedMatches[$matchId]) && is_array($cachedMatches[$matchId])) {
+                    $orderedCache[$matchId] = $cachedMatches[$matchId];
+                    continue;
+                }
+
+                usleep(60000);
                 $match = $this->riotGet(
-                    "https://{$regionalHost}/lol/match/v5/matches/" . rawurlencode((string) $matchId),
+                    "https://{$regionalHost}/lol/match/v5/matches/" . rawurlencode($matchId),
                     $apiKey,
                 );
                 $participants = $match['info']['participants'] ?? null;
@@ -205,19 +286,53 @@ final class RiotAccountStatsSyncService
                         continue;
                     }
                     $pos = strtoupper((string) ($p['teamPosition'] ?? ''));
-                    if (in_array($pos, ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'], true)) {
-                        $roleCounts[$pos] = ($roleCounts[$pos] ?? 0) + 1;
-                    }
-                    $kills += (int) ($p['kills'] ?? 0);
-                    $deaths += (int) ($p['deaths'] ?? 0);
-                    $assists += (int) ($p['assists'] ?? 0);
-                    ++$parsedMatches;
+                    $orderedCache[$matchId] = [
+                        'pos' => in_array($pos, ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'], true) ? $pos : '',
+                        'k' => (int) ($p['kills'] ?? 0),
+                        'd' => (int) ($p['deaths'] ?? 0),
+                        'a' => (int) ($p['assists'] ?? 0),
+                    ];
                     break;
                 }
             }
         }
 
+        // Добавляем более ранние закэшированные матчи до лимита MAX_CACHED_MATCHES
+        foreach ($cachedMatches as $oldId => $oldEntry) {
+            if (count($orderedCache) >= self::MAX_CACHED_MATCHES) {
+                break;
+            }
+            if (!isset($orderedCache[$oldId]) && is_array($oldEntry)) {
+                $orderedCache[(string) $oldId] = $oldEntry;
+            }
+        }
+
+        $roleCounts = [];
+        $kills = 0;
+        $deaths = 0;
+        $assists = 0;
+        $parsedMatches = 0;
+
+        foreach ($orderedCache as $entry) {
+            $pos = (string) ($entry['pos'] ?? '');
+            if ($pos !== '') {
+                $roleCounts[$pos] = ($roleCounts[$pos] ?? 0) + 1;
+            }
+            $kills += (int) ($entry['k'] ?? 0);
+            $deaths += (int) ($entry['d'] ?? 0);
+            $assists += (int) ($entry['a'] ?? 0);
+            ++$parsedMatches;
+        }
+
         arsort($roleCounts);
+        $totalRoleGames = array_sum($roleCounts);
+        $rolePercentages = [];
+        if ($totalRoleGames > 0) {
+            foreach ($roleCounts as $role => $cnt) {
+                $rolePercentages[$role] = (int) round(($cnt / $totalRoleGames) * 100);
+            }
+        }
+
         $mainRoles = array_slice(array_keys($roleCounts), 0, 2);
 
         return [
@@ -227,12 +342,35 @@ final class RiotAccountStatsSyncService
             'flex' => $flex,
             'hotStreak' => (bool) ($solo['hotStreak'] ?? false),
             'mainRoles' => $mainRoles,
+            'rolePercentages' => $rolePercentages,
             'topChampions' => $topChampions,
             'recentKda' => $parsedMatches > 0
                 ? round(($kills + $assists) / max(1, $deaths), 2)
                 : null,
             'sampleGames' => $parsedMatches,
+            'cachedMatches' => $orderedCache,
         ];
+    }
+
+    /**
+     * @param array<string, mixed> $stats
+     */
+    private function resolveDisplayRank(array $stats): ?string
+    {
+        $entry = $stats['solo'] ?? $stats['flex'] ?? null;
+        if (!is_array($entry) || empty($entry['tier'])) {
+            return null;
+        }
+
+        $tier = (string) $entry['tier'];
+        $division = (string) ($entry['division'] ?? '');
+        $lp = (int) ($entry['lp'] ?? 0);
+
+        if (in_array(strtoupper($tier), ['MASTER', 'GRANDMASTER', 'CHALLENGER'], true) || $division === '') {
+            return sprintf('%s (%d LP)', $tier, $lp);
+        }
+
+        return sprintf('%s %s (%d LP)', $tier, $division, $lp);
     }
 
     /**
@@ -286,6 +424,8 @@ final class RiotAccountStatsSyncService
         $losses = 30 + (($seed * 13) % 95);
         $games = $wins + $losses;
         $champs = $championPools[$seed % count($championPools)];
+        $pair = $rolePairs[$seed % count($rolePairs)];
+        $primaryPct = 55 + ($seed % 22);
 
         return [
             'profileIconId' => 500 + ($seed % 60),
@@ -302,15 +442,42 @@ final class RiotAccountStatsSyncService
             ],
             'flex' => null,
             'hotStreak' => ($seed % 4) === 0,
-            'mainRoles' => $rolePairs[$seed % count($rolePairs)],
+            'mainRoles' => $pair,
+            'rolePercentages' => [
+                $pair[0] => $primaryPct,
+                $pair[1] => 100 - $primaryPct,
+            ],
             'topChampions' => [
                 ['championId' => $champs[0], 'masteryLevel' => 14 + ($seed % 18), 'masteryPoints' => 180000 + ($seed * 19000)],
                 ['championId' => $champs[1], 'masteryLevel' => 9 + ($seed % 11), 'masteryPoints' => 95000 + ($seed * 11000)],
                 ['championId' => $champs[2], 'masteryLevel' => 6 + ($seed % 8), 'masteryPoints' => 52000 + ($seed * 7000)],
             ],
             'recentKda' => round(2.1 + (($seed % 25) / 10), 2),
-            'sampleGames' => 12,
+            'sampleGames' => 40,
         ];
+    }
+
+    private function resolvePuuidByRiotId(string $gameName, string $tagLine, string $rawRegion): ?string
+    {
+        $apiKey = $this->resolveApiKey();
+        if ($apiKey === '') {
+            return null;
+        }
+
+        $regionKey = strtolower(trim($rawRegion));
+        $regionalHost = self::REGIONAL_HOSTS[$regionKey] ?? 'europe.api.riotgames.com';
+
+        $account = $this->riotGet(
+            sprintf(
+                'https://%s/riot/account/v1/accounts/by-riot-id/%s/%s',
+                $regionalHost,
+                rawurlencode($gameName),
+                rawurlencode($tagLine),
+            ),
+            $apiKey,
+        );
+
+        return is_array($account) && !empty($account['puuid']) ? (string) $account['puuid'] : null;
     }
 
     /**

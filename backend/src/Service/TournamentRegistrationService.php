@@ -141,7 +141,7 @@ class TournamentRegistrationService
         $this->em->persist($registration);
         $this->em->flush();
 
-        if ($primaryAccount->getStatsJson() === null && $primaryAccount->getId() !== null) {
+        if ($primaryAccount->getId() !== null && ($this->statsSyncService === null || !$this->statsSyncService->hasPopulatedStats($primaryAccount->getStatsJson()))) {
             try {
                 $this->statsSyncService?->syncAccountById($primaryAccount->getId());
             } catch (\Throwable) {

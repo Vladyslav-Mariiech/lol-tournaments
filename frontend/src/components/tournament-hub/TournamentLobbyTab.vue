@@ -114,7 +114,7 @@ const filteredParticipants = computed(() => {
     if (props.onlyCaptains && !p.isCaptainWilling) return false
     if (!q) return true
     return (
-      p.user.username.toLowerCase().includes(q) || (p.lolRank ?? '').toLowerCase().includes(q)
+      (p.riotId?.toLowerCase().includes(q) || p.user.username.toLowerCase().includes(q)) || (p.lolRank ?? '').toLowerCase().includes(q)
     )
   })
 })
@@ -150,6 +150,41 @@ function normalizeRoleKey(role: string): string {
 function getRoleIconUrl(role: string): string {
   const key = normalizeRoleKey(role)
   return `/ranked/roles/${key}.png`
+}
+
+function formatCleanRank(rawRank: string | null | undefined): string {
+  if (!rawRank) return 'Unranked'
+  return rawRank.replace(/\s*\[[A-Z0-9]+\]\s*$/i, '').trim() || 'Unranked'
+}
+
+function formatRegionLabel(rawRegion: string | null | undefined): string {
+  if (!rawRegion) return ''
+  const upper = rawRegion.trim().toUpperCase()
+  if (upper === 'EUW1') return 'EUW'
+  if (upper === 'EUN1') return 'EUNE'
+  if (upper === 'RU1') return 'RU'
+  if (upper === 'NA1') return 'NA'
+  if (upper === 'TR1') return 'TR'
+  return upper
+}
+
+function getDiscordTag(p: { riotId?: string | null; user?: { username?: string | null } | null }): string | null {
+  const discordName = p.user?.username?.trim()
+  if (!discordName) return null
+  if (p.riotId && discordName.toLowerCase() === p.riotId.trim().toLowerCase()) {
+    return null
+  }
+  return discordName
+}
+
+function getRoleBadgeTitle(p: any, role: string): string {
+  const baseTitle = t(`tournamentHub.lobby.roles.${role}`)
+  const percentages = p?.stats?.rolePercentages
+  if (!percentages || typeof percentages !== 'object') {
+    return baseTitle
+  }
+  const pct = percentages[role] ?? percentages[role.toUpperCase()]
+  return typeof pct === 'number' && pct > 0 ? `${baseTitle} (${pct}%)` : baseTitle
 }
 </script>
 
@@ -220,11 +255,20 @@ function getRoleIconUrl(role: string): string {
                   </span>
                 </div>
 
-                <div class="player-name-line">
-                  <strong>{{ p.user.username }}</strong>
-                  <span v-if="props.currentUserId === p.user.id" class="me-badge">
-                    {{ t('tournamentHub.lobby.meBadge') }}
-                  </span>
+                <div class="player-identity-stack">
+                  <div class="player-name-line">
+                    <strong>{{ p.riotId || p.user.username }}</strong>
+                    <span v-if="p.region" class="region-tag">{{ formatRegionLabel(p.region) }}</span>
+                    <span v-if="props.currentUserId === p.user.id" class="me-badge">
+                      {{ t('tournamentHub.lobby.meBadge') }}
+                    </span>
+                  </div>
+                  <div v-if="getDiscordTag(p)" class="discord-sub-row">
+                    <svg class="discord-mini-icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.45.87-.61 1.25a18.27 18.27 0 0 0-5.49 0 12.64 12.64 0 0 0-.62-1.25.08.08 0 0 0-.08-.04A19.74 19.74 0 0 0 3.68 4.37a.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.9.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.29a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.07 0a.08.08 0 0 1 .08.01c.12.1.25.2.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.9a.08.08 0 0 0-.04.11c.36.7.77 1.37 1.22 2a.08.08 0 0 0 .08.03 19.83 19.83 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z"/>
+                    </svg>
+                    <span>{{ getDiscordTag(p) }}</span>
+                  </div>
                 </div>
               </div>
             </td>
@@ -240,7 +284,7 @@ function getRoleIconUrl(role: string): string {
                 ></span>
 
                 <div class="rank-stack">
-                  <span class="rank-pill">{{ p.lolRank || 'Unranked' }}</span>
+                  <span class="rank-pill">{{ formatCleanRank(p.lolRank) }}</span>
 
                   <span v-if="p.stats?.solo && p.stats.solo.games > 0" class="rank-sub-meta">
                     <strong :class="{ 'good-wr': p.stats.solo.winrate >= 53 }">
@@ -260,11 +304,11 @@ function getRoleIconUrl(role: string): string {
               >
                 <div v-if="p.stats?.mainRoles?.length" class="role-icons-group">
                   <span
-                    v-for="(role, rIdx) in p.stats.mainRoles"
+                    v-for="(role, rIdx) in p.stats.mainRoles.slice(0, 2)"
                     :key="role"
                     class="role-badge"
                     :class="{ secondary: rIdx > 0 }"
-                    :title="t(`tournamentHub.lobby.roles.${role}`)"
+                    :title="getRoleBadgeTitle(p, role)"
                   >
                     <img
                       :src="getRoleIconUrl(role)"
@@ -273,6 +317,11 @@ function getRoleIconUrl(role: string): string {
                       loading="lazy"
                     />
                   </span>
+                  <span
+                    v-if="p.stats.mainRoles.length === 1"
+                    class="role-badge empty"
+                    aria-hidden="true"
+                  ></span>
                 </div>
 
                 <span
@@ -637,6 +686,11 @@ function getRoleIconUrl(role: string): string {
   filter: grayscale(0.35);
 }
 
+.role-badge.empty {
+  background: rgba(255, 255, 255, 0.015);
+  border: 1px dashed rgba(255, 255, 255, 0.12);
+}
+
 .role-icon-img {
   width: 17px;
   height: 17px;
@@ -747,5 +801,39 @@ function getRoleIconUrl(role: string): string {
   text-align: center;
   color: #9892a6;
   font-size: 13.5px;
+}
+
+.player-identity-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.region-tag {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  color: #a1a1aa;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.discord-sub-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #8b8fa3;
+  line-height: 1.2;
+}
+
+.discord-mini-icon {
+  width: 12px;
+  height: 12px;
+  color: #7289da;
+  flex-shrink: 0;
 }
 </style>

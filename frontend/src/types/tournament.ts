@@ -105,6 +105,8 @@ export interface LobbyParticipant {
   lolRank: string | null
   isCaptainWilling: boolean
   links: SocialStatLinks
+  riotId?: string | null
+  region?: string | null
 }
 
 export interface DraftTeamMember {

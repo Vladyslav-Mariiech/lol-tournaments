@@ -41,14 +41,12 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
-  if (!to.meta.requiresAdmin) return true
-
   const authStore = useAuthStore()
-  if (authStore.isLoading && !authStore.user) {
+  if (!authStore.isInitialized) {
     await authStore.fetchUser()
   }
 
-  if (!authStore.isAdmin) {
+  if (to.meta.requiresAdmin && !authStore.isAdmin) {
     return '/'
   }
 
