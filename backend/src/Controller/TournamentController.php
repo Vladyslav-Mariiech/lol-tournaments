@@ -518,6 +518,9 @@ class TournamentController extends AbstractController
             'tournament' => [
                 'id' => $tournament->getId(),
                 'name' => $tournament->getName(),
+                'format' => $tournament->getFormat() ?? '5v5',
+                'status' => $tournament->getStatus() ?? 'registration',
+                'bannerUrl' => $tournament->getBannerUrl(),
                 'maxTeams' => $tournament->getMaxTeams(),
                 'draftMode' => $tournament->getDraftMode(),
                 'teamBudget' => $tournament->getTeamBudget() ?? 30, 'rankCosts' => array_merge(RankTierResolver::DEFAULT_RANK_COSTS,$tournament->getRankCosts() ?? []),

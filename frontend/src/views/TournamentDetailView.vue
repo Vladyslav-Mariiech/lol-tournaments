@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import { resolveApiError } from '@/utils/apiError'
 import AppHeader from '@/components/AppHeader.vue'
+import TournamentSubNav from '@/components/TournamentSubNav.vue'
 import TournamentRegisterModal from '@/components/tournaments/TournamentRegisterModal.vue'
 import TournamentHubHero from '@/components/tournament-hub/TournamentHubHero.vue'
 import TournamentMyStatusBanner from '@/components/tournament-hub/TournamentMyStatusBanner.vue'
@@ -220,26 +221,11 @@ onMounted(async () => {
     <template v-else-if="hub">
       <TournamentHubHero :hub="hub" :captains-count="captainsCount">
         <template #nav>
-          <div class="top-nav-row">
-            <router-link to="/tournaments" class="back-link">
-              {{ t('tournamentHub.backToAll') }}
-            </router-link>
-
-            <div v-if="authStore.isAdmin" class="admin-links">
-              <router-link to="/admin" class="admin-chip">
-                {{ t('tournamentHub.adminPanel') }}
-              </router-link>
-              <router-link
-                :to="`/admin/tournaments/${tournamentId}/registrations`"
-                class="admin-chip"
-              >
-                {{ t('tournamentHub.moderateRoster') }}
-              </router-link>
-              <router-link :to="`/tournaments/${tournamentId}/draft`" class="admin-chip accent">
-                {{ t('tournamentHub.manageDraft') }}
-              </router-link>
-            </div>
-          </div>
+          <TournamentSubNav
+            :tournament-id="tournamentId"
+            :registrations-count="participants.length"
+            :is-draft-live="hub.status === 'drafting'"
+          />
         </template>
       </TournamentHubHero>
 

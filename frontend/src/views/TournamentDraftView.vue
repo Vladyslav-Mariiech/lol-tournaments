@@ -6,6 +6,8 @@ import { useAuthStore } from '@/stores/auth'
 import { useDraftRealtime } from '@/composables/useDraftRealtime'
 import { useDraftSounds } from '@/composables/useDraftSounds'
 import AppHeader from '@/components/AppHeader.vue'
+import TournamentSubNav from '@/components/TournamentSubNav.vue'
+import TournamentHubHero from '@/components/tournament-hub/TournamentHubHero.vue'
 import DraftTeamCard from '@/components/draft/DraftTeamCard.vue'
 import DraftPoolSidebar from '@/components/draft/DraftPoolSidebar.vue'
 import DraftPickSplash from '@/components/draft/DraftPickSplash.vue'
@@ -38,6 +40,171 @@ const editableCosts = ref<Record<string, number>>({
   Emerald: 3,
   Platinum: 2,
   Gold: 1,
+})
+const lobbyRosterFilter = ref<'all' | 'captains' | 'players'>('all')
+const lobbySearch = ref('')
+
+watch(
+  () => state.value,
+  (s) => {
+    if (!s || s.initialized) return
+    if (s.tournament.draftMode === 'budget' || s.tournament.draftMode === 'free') {
+      draftMode.value = s.tournament.draftMode
+    }
+    if (s.tournament.teamBudget) {
+      teamBudget.value = s.tournament.teamBudget
+    }
+    if (s.tournament.rankCosts) {
+      for (const tier of COST_TIERS) {
+        if (typeof s.tournament.rankCosts[tier] === 'number') {
+          editableCosts.value[tier] = s.tournament.rankCosts[tier]
+        }
+      }
+    }
+  },
+  { immediate: true },
+)
+
+function getLivePlayerCost(player: PoolPlayer): number {
+  const tier = player.tier
+  if (tier in editableCosts.value) {
+    return Number(editableCosts.value[tier] ?? 0)
+  }
+  return Number(editableCosts.value.Gold ?? 1)
+}
+
+const lobbyPlayersWithLiveCost = computed(() =>
+  (state.value?.pool ?? []).map((p) => ({
+    ...p,
+    liveCost: getLivePlayerCost(p),
+  })),
+)
+
+const lobbyHeroHub = computed(() => ({
+  id: tournamentId,
+  name: state.value?.tournament.name || t('draft.header.fallbackTitle'),
+  format: state.value?.tournament.format || '5v5',
+  status: state.value?.tournament.status || 'registration',
+  maxTeams: teamCount.value,
+  registeredTeams: state.value?.poolStats?.totalRegistrations ?? (state.value?.pool.length ?? 0),
+  draftMode: draftMode.value,
+  teamBudget: teamBudget.value,
+  bannerUrl: state.value?.tournament.bannerUrl ?? null,
+}))
+
+const lobbyWillingCaptains = computed(() =>
+  lobbyPlayersWithLiveCost.value.filter((p) => p.isCaptainWilling),
+)
+
+const selectedCaptainsPreview = computed(() => {
+  const ready = lobbyWillingCaptains.value.slice(0, teamCount.value)
+  const slots: Array<
+    | { filled: true; index: number; player: (typeof ready)[number]; remainingForPicks: number }
+    | { filled: false; index: number }
+  > = []
+  for (let i = 0; i < teamCount.value; i++) {
+    const cap = ready[i]
+    if (cap) {
+      slots.push({
+        filled: true,
+        index: i + 1,
+        player: cap,
+        remainingForPicks: Math.max(0, teamBudget.value - cap.liveCost),
+      })
+    } else {
+      slots.push({ filled: false, index: i + 1 })
+    }
+  }
+  return slots
+})
+
+const lobbyReadiness = computed(() => {
+  const totalPlayers = state.value?.poolStats?.totalRegistrations ?? lobbyPlayersWithLiveCost.value.length
+  const totalCaptains = state.value?.poolStats?.willingCaptains ?? lobbyWillingCaptains.value.length
+  const requiredPlayers = teamCount.value * 5
+  const requiredCaptains = teamCount.value
+  const blockers: string[] = []
+
+  if (totalPlayers < requiredPlayers) {
+    blockers.push(
+      t('draft.setup.readinessNotEnoughPlayers', {
+        needed: requiredPlayers,
+        current: totalPlayers,
+      }),
+    )
+  }
+
+  if (totalCaptains < requiredCaptains) {
+    blockers.push(
+      t('draft.setup.readinessNotEnoughCaptains', {
+        needed: requiredCaptains,
+        current: totalCaptains,
+      }),
+    )
+  }
+
+  const chosenCapIds = new Set(
+    lobbyWillingCaptains.value.slice(0, requiredCaptains).map((c) => c.id),
+  )
+  const nonCaptainsSorted = lobbyPlayersWithLiveCost.value
+    .filter((p) => !chosenCapIds.has(p.id))
+    .map((p) => p.liveCost)
+    .sort((a, b) => a - b)
+
+  const cheapestFourSum = nonCaptainsSorted.slice(0, 4).reduce((acc, v) => acc + v, 0)
+  const cheapestAllPicksSum = nonCaptainsSorted
+    .slice(0, requiredCaptains * 4)
+    .reduce((acc, v) => acc + v, 0)
+  const captainsCostSum = lobbyWillingCaptains.value
+    .slice(0, requiredCaptains)
+    .reduce((acc, c) => acc + c.liveCost, 0)
+
+  const totalCap = requiredCaptains * teamBudget.value
+  const minTotalCost = captainsCostSum + cheapestAllPicksSum
+
+  if (draftMode.value === 'budget' && totalPlayers >= requiredPlayers && totalCaptains >= requiredCaptains) {
+    if (minTotalCost > totalCap) {
+      blockers.push(
+        t('draft.setup.readinessBudgetDeficit', {
+          required: minTotalCost,
+          total: totalCap,
+        }),
+      )
+    } else {
+      for (const cap of lobbyWillingCaptains.value.slice(0, requiredCaptains)) {
+        const left = teamBudget.value - cap.liveCost
+        if (left < cheapestFourSum) {
+          blockers.push(
+            t('draft.setup.readinessCaptainTight', {
+              name: cap.riotId || cap.username,
+              left,
+              minNeed: cheapestFourSum,
+            }),
+          )
+          break
+        }
+      }
+    }
+  }
+
+  return {
+    canStart: blockers.length === 0,
+    blockers,
+    totalCap,
+    minTotalCost,
+  }
+})
+
+const filteredLobbyRoster = computed(() => {
+  const q = lobbySearch.value.trim().toLowerCase()
+  return lobbyPlayersWithLiveCost.value.filter((p) => {
+    if (lobbyRosterFilter.value === 'captains' && !p.isCaptainWilling) return false
+    if (lobbyRosterFilter.value === 'players' && p.isCaptainWilling) return false
+    if (!q) return true
+    const name = (p.riotId || p.username || '').toLowerCase()
+    const rank = (p.lolRank || '').toLowerCase()
+    return name.includes(q) || rank.includes(q)
+  })
 })
 
 const { isMuted, toggleMute, playPickLockSound, playYourTurnSound } = useDraftSounds()
@@ -269,30 +436,50 @@ onMounted(async () => {
 
 <template>
   <div class="draft-page" :class="{ 'is-setup': state && !state.initialized }">
-    <div class="ambient-backdrop" aria-hidden="true"></div>
+    <div v-if="state?.initialized" class="ambient-backdrop" aria-hidden="true"></div>
     <AppHeader />
 
     <!-- Эфирная вспышка при новом пике -->
     <DraftPickSplash v-if="state?.initialized" :picks="state.picks" @new-pick="playPickLockSound" />
 
+    <!-- FULL-BLEED HERO ДЛЯ ПРЕДДРАФТОВОГО ЛОББИ -->
+    <TournamentHubHero
+      v-if="state && !state.initialized"
+      :hub="lobbyHeroHub"
+      :captains-count="lobbyWillingCaptains.length"
+      :section-tag="`DRAFT STUDIO · ${t('draft.header.eyebrow')}`"
+      :live-connected="isRealtimeConnected"
+    >
+      <template #nav>
+        <TournamentSubNav
+          :tournament-id="tournamentId"
+          :registrations-count="state.poolStats?.totalRegistrations ?? 0"
+        />
+      </template>
+
+      <template #nav-right>
+        <button
+          type="button"
+          class="leh-sound-btn"
+          :title="isMuted ? t('draft.header.unmuteTitle') : t('draft.header.muteTitle')"
+          @click="toggleMute"
+        >
+          {{ isMuted ? t('draft.header.soundOff') : t('draft.header.soundOn') }}
+        </button>
+      </template>
+    </TournamentHubHero>
+
     <!-- ВЕРХНИЙ HUD СТУДИИ -->
-    <header class="studio-hud">
+    <header v-if="state?.initialized" class="studio-hud">
       <div class="hud-inner">
         <div class="hud-main-row">
           <div class="hud-title-group">
-            <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
-              <router-link :to="`/tournaments/${tournamentId}`" class="back-link">
-                ← {{ t('draft.header.backToTournament') }}
-              </router-link>
-              <router-link
-                v-if="authStore.isAdmin"
-                to="/admin"
-                class="back-link"
-                style="color: #fcd34d"
-              >
-                ⚙ {{ t('header.adminShort') }}
-              </router-link>
-            </div>
+            <TournamentSubNav
+              :tournament-id="tournamentId"
+              :is-draft-live="Boolean(state?.currentPick)"
+              compact
+            />
+            <span class="hud-v-divider" aria-hidden="true"></span>
             <div class="title-line">
               <h1>{{ state?.tournament.name || t('draft.header.fallbackTitle') }}</h1>
               <span class="eyebrow-tag">{{ t('draft.header.eyebrow') }}</span>
@@ -370,10 +557,6 @@ onMounted(async () => {
             </button>
 
             <template v-if="authStore.isAdmin">
-              <router-link :to="`/admin/tournaments/${tournamentId}/registrations`" class="hud-btn">
-                ⚙ {{ t('draft.header.registrations') }}
-              </router-link>
-
               <template v-if="state?.initialized">
                 <button
                   v-if="state.currentPick"
@@ -438,108 +621,289 @@ onMounted(async () => {
       <div v-if="isLoading" class="loading-box">{{ t('draft.loading') }}</div>
 
       <!-- ЭКРАН 1: НАСТРОЙКА И ЗАПУСК ЖЕРЕБЬЁВКИ -->
-      <section v-else-if="state && !state.initialized" class="setup-panel">
-        <div class="setup-stats">
-          <div class="stat-pill">
-            <span>{{ t('draft.setup.poolCount') }}</span>
-            <strong>{{ state.poolStats?.totalRegistrations ?? 0 }}</strong>
-          </div>
-          <div class="stat-pill">
-            <span>{{ t('draft.setup.captainsCount') }}</span>
-            <strong>{{ state.poolStats?.willingCaptains ?? 0 }}</strong>
+      <template v-else-if="state && !state.initialized">
+        <div class="lobby-stage">
+          <section class="setup-studio">
+        <div class="setup-panel">
+<template v-if="authStore.isAdmin">
+            <div class="setup-grid">
+              <div class="setup-group">
+                <label>{{ t('draft.setup.teamCountLabel') }}</label>
+                <div class="segmented-row">
+                  <button
+                    v-for="cnt in [4, 8, 12, 16] as const"
+                    :key="cnt"
+                    type="button"
+                    class="seg-btn"
+                    :class="{ active: teamCount === cnt }"
+                    @click="teamCount = cnt"
+                  >
+                    {{
+                    t(cnt === 4 ? 'draft.setup.teamOptionFew' : 'draft.setup.teamOption', {
+                      teams: cnt,
+                      players: cnt * 5,
+                    })
+                  }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="setup-group">
+                <label>{{ t('draft.setup.costSystemLabel') }}</label>
+                <div class="segmented-row">
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    :class="{ active: draftMode === 'budget' }"
+                    @click="draftMode = 'budget'"
+                  >
+                    {{ t('draft.setup.modeBudget') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="seg-btn"
+                    :class="{ active: draftMode === 'free' }"
+                    @click="draftMode = 'free'"
+                  >
+                    {{ t('draft.setup.modeFree') }}
+                  </button>
+                </div>
+              </div>
+
+              <div v-if="draftMode === 'budget'" class="setup-group">
+                <label>{{ t('draft.setup.teamBudgetLabel') }}</label>
+                <div class="segmented-row">
+                  <button
+                    v-for="b in [25, 30, 35, 40]"
+                    :key="b"
+                    type="button"
+                    class="seg-btn"
+                    :class="{ active: teamBudget === b }"
+                    @click="teamBudget = b"
+                  >
+                    {{ t('draft.setup.budgetPoints', { count: b }) }}
+                  </button>
+                  <input
+                    v-model.number="teamBudget"
+                    type="number"
+                    min="5"
+                    max="200"
+                    class="num-input"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div v-if="draftMode === 'budget'" class="costs-editor">
+              <div class="costs-head-row">
+                <div class="costs-title">{{ t('draft.setup.rankCostsTitle') }}</div>
+                <span class="costs-note">
+                  {{ t('draft.setup.lowTiersNote', { cost: editableCosts.Gold ?? 1 }) }}
+                </span>
+              </div>
+              <div class="costs-grid">
+                <div v-for="tier in COST_TIERS" :key="tier" class="cost-cell">
+                  <span>{{ tier }}</span>
+                  <input v-model.number="editableCosts[tier]" type="number" min="0" max="100" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Предпросмотр корзины капитанов -->
+            <div class="captains-preview-box">
+              <div class="box-subhead">
+                <span>
+                  {{
+                    t('draft.setup.captainsPreviewTitle', {
+                      ready: Math.min(lobbyWillingCaptains.length, teamCount),
+                      needed: teamCount,
+                    })
+                  }}
+                </span>
+                <span v-if="draftMode === 'budget'" class="econ-chip">
+                  {{
+                    t('draft.setup.economySummary', {
+                      total: lobbyReadiness.totalCap,
+                      minCost: lobbyReadiness.minTotalCost,
+                    })
+                  }}
+                </span>
+              </div>
+
+              <div class="captains-slots-grid">
+                <div
+                  v-for="slot in selectedCaptainsPreview"
+                  :key="slot.index"
+                  class="cap-slot-card"
+                  :class="{ empty: !slot.filled }"
+                >
+                  <template v-if="slot.filled">
+                    <RankedAvatar
+                      mode="ring"
+                      :avatar-url="slot.player.avatarUrl"
+                      :username="slot.player.riotId || slot.player.username"
+                      :tier-slug="slot.player.tierSlug"
+                      :lol-rank="slot.player.lolRank"
+                      :size="32"
+                    />
+                    <div class="cap-slot-info">
+                      <div class="cap-slot-name">
+                        {{ slot.player.riotId || slot.player.username }}
+                      </div>
+                      <div class="cap-slot-meta">
+                        <span>{{ slot.player.lolRank.split(' (')[0] }}</span>
+                      </div>
+                    </div>
+                    <div v-if="draftMode === 'budget'" class="cap-slot-budget">
+                      <span class="cap-cost-line">
+                        {{ t('draft.setup.captainCostShort', { cost: slot.player.liveCost }) }}
+                      </span>
+                      <strong
+                        class="cap-left-line"
+                        :class="{ danger: slot.remainingForPicks < 4 }"
+                      >
+                        {{ t('draft.setup.captainLeftShort', { left: slot.remainingForPicks }) }}
+                      </strong>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <span class="cap-empty-lbl">
+                      {{ t('draft.setup.captainEmptySlot', { index: slot.index }) }}
+                    </span>
+                  </template>
+                </div>
+              </div>
+            </div>
+
+            <!-- Статус готовности к запуску -->
+            <div class="readiness-banner" :class="lobbyReadiness.canStart ? 'ready' : 'blocked'">
+              <div class="readiness-main">
+                <template v-if="lobbyReadiness.canStart">
+                  <span>✓ {{ t('draft.setup.readinessReady') }}</span>
+                </template>
+                <template v-else>
+                  <ul class="blocker-list">
+                    <li v-for="(msg, idx) in lobbyReadiness.blockers" :key="idx">⚠ {{ msg }}</li>
+                  </ul>
+                </template>
+              </div>
+              <router-link
+                v-if="!lobbyReadiness.canStart"
+                :to="`/admin/tournaments/${tournamentId}/registrations`"
+                class="manage-pool-cta"
+              >
+                {{ t('draft.setup.managePoolLink') }}
+              </router-link>
+            </div>
+
+            <div class="setup-footer">
+              <button
+                type="button"
+                class="launch-btn"
+                :disabled="isBusy || !lobbyReadiness.canStart"
+                @click="startDraft"
+              >
+                🎲 {{ t('draft.setup.launchBtn') }}
+              </button>
+            </div>
+          </template>
+
+          <div v-else class="viewer-wait-box">
+            <span class="live-pill" :class="{ sse: isRealtimeConnected }">
+              <span class="live-dot"></span>
+              {{ t('draft.setup.waitingBadge') }}
+            </span>
+            <h3>{{ t('draft.setup.waitingTitle') }}</h3>
+            <p>{{ t('draft.setup.waitingDesc') }}</p>
           </div>
         </div>
 
-        <template v-if="authStore.isAdmin">
-          <div class="setup-grid">
-            <div class="setup-group">
-              <label>{{ t('draft.setup.teamCountLabel') }}</label>
-              <div class="segmented-row">
-                <button
-                  v-for="cnt in [4, 8, 12, 16] as const"
-                  :key="cnt"
-                  type="button"
-                  class="seg-btn"
-                  :class="{ active: teamCount === cnt }"
-                  @click="teamCount = cnt"
-                >
-                  {{ t('draft.setup.teamOption', { teams: cnt, players: cnt * 5 }) }}
-                </button>
-              </div>
-            </div>
-
-            <div class="setup-group">
-              <label>{{ t('draft.setup.costSystemLabel') }}</label>
-              <div class="segmented-row">
-                <button
-                  type="button"
-                  class="seg-btn"
-                  :class="{ active: draftMode === 'budget' }"
-                  @click="draftMode = 'budget'"
-                >
-                  {{ t('draft.setup.modeBudget') }}
-                </button>
-                <button
-                  type="button"
-                  class="seg-btn"
-                  :class="{ active: draftMode === 'free' }"
-                  @click="draftMode = 'free'"
-                >
-                  {{ t('draft.setup.modeFree') }}
-                </button>
-              </div>
-            </div>
-
-            <div v-if="draftMode === 'budget'" class="setup-group">
-              <label>{{ t('draft.setup.teamBudgetLabel') }}</label>
-              <div class="segmented-row">
-                <button
-                  v-for="b in [25, 30, 35, 40]"
-                  :key="b"
-                  type="button"
-                  class="seg-btn"
-                  :class="{ active: teamBudget === b }"
-                  @click="teamBudget = b"
-                >
-                  {{ t('draft.setup.budgetPoints', { count: b }) }}
-                </button>
-                <input
-                  v-model.number="teamBudget"
-                  type="number"
-                  min="5"
-                  max="200"
-                  class="num-input"
-                />
-              </div>
-            </div>
+        <!-- Правая колонка: живой пул участников -->
+        <aside class="lobby-pool-card">
+          <div class="lobby-pool-head">
+            <h3>{{ t('draft.setup.rosterTitle') }}</h3>
+            <span class="pool-count-badge">{{ lobbyPlayersWithLiveCost.length }}</span>
           </div>
 
-          <div v-if="draftMode === 'budget'" class="costs-editor">
-            <div class="costs-title">{{ t('draft.setup.rankCostsTitle') }}</div>
-            <div class="costs-grid">
-              <div v-for="tier in COST_TIERS" :key="tier" class="cost-cell">
-                <span>{{ tier }}</span>
-                <input v-model.number="editableCosts[tier]" type="number" min="0" max="100" />
-              </div>
-            </div>
-          </div>
-
-          <div class="setup-footer">
-            <button type="button" class="launch-btn" :disabled="isBusy" @click="startDraft">
-              🎲 {{ t('draft.setup.launchBtn') }}
+          <div class="lobby-pool-tabs">
+            <button
+              type="button"
+              class="lp-tab"
+              :class="{ active: lobbyRosterFilter === 'all' }"
+              @click="lobbyRosterFilter = 'all'"
+            >
+              {{ t('draft.setup.rosterFilterAll', { count: lobbyPlayersWithLiveCost.length }) }}
+            </button>
+            <button
+              type="button"
+              class="lp-tab"
+              :class="{ active: lobbyRosterFilter === 'captains' }"
+              @click="lobbyRosterFilter = 'captains'"
+            >
+              {{ t('draft.setup.rosterFilterCaptains', { count: lobbyWillingCaptains.length }) }}
+            </button>
+            <button
+              type="button"
+              class="lp-tab"
+              :class="{ active: lobbyRosterFilter === 'players' }"
+              @click="lobbyRosterFilter = 'players'"
+            >
+              {{
+                t('draft.setup.rosterFilterPlayers', {
+                  count: lobbyPlayersWithLiveCost.length - lobbyWillingCaptains.length,
+                })
+              }}
             </button>
           </div>
-        </template>
 
-        <div v-else class="viewer-wait-box">
-          <span class="live-pill" :class="{ sse: isRealtimeConnected }">
-            <span class="live-dot"></span>
-            {{ t('draft.setup.waitingBadge') }}
-          </span>
-          <h3>{{ t('draft.setup.waitingTitle') }}</h3>
-          <p>{{ t('draft.setup.waitingDesc') }}</p>
+          <input
+            v-model="lobbySearch"
+            type="search"
+            class="lobby-search-input"
+            :placeholder="t('draft.setup.rosterSearchPlaceholder')"
+          />
+
+          <div class="lobby-roster-list">
+            <div v-if="filteredLobbyRoster.length === 0" class="lobby-empty">
+              {{ t('draft.setup.rosterEmpty') }}
+            </div>
+
+            <div
+              v-for="player in filteredLobbyRoster"
+              :key="player.id"
+              class="lobby-player-row"
+              :class="{ captain: player.isCaptainWilling }"
+            >
+              <RankedAvatar
+                mode="ring"
+                :avatar-url="player.avatarUrl"
+                :username="player.riotId || player.username"
+                :tier-slug="player.tierSlug"
+                :lol-rank="player.lolRank"
+                :size="30"
+              />
+              <div class="lp-main">
+                <div class="lp-name-line">
+                  <span class="lp-name">{{ player.riotId || player.username }}</span>
+                  <span v-if="player.isCaptainWilling" class="lp-cap-tag">
+                    ★ {{ t('draft.setup.captainChip') }}
+                  </span>
+                  <span v-if="player.isBot" class="lp-bot-tag">BOT</span>
+                </div>
+                <div class="lp-sub">
+                  <span>{{ player.lolRank.split(' (')[0] }}</span>
+                  <span v-if="player.region">· {{ player.region }}</span>
+                </div>
+              </div>
+              <div v-if="draftMode === 'budget'" class="lp-cost-pill">
+                {{ player.liveCost }} {{ t('draft.setup.ptsUnit') }}
+              </div>
+            </div>
+          </div>
+        </aside>
+          </section>
         </div>
-      </section>
+      </template>
 
       <!-- ЭКРАН 2: АКТИВНЫЙ ДРАФТ (5 РАВНЫХ СЛОТОВ + ПУЛ БЕЗ СКРОЛЛА СТРАНИЦЫ) -->
       <div v-else-if="state && state.initialized" class="arena-workspace">
@@ -570,7 +934,7 @@ onMounted(async () => {
     </main>
 
     <!-- НИЖНЯЯ ПОЛОСА АКТИВНОСТИ (FOOTER TICKER) -->
-    <footer class="studio-footer-ticker">
+    <footer v-if="state?.initialized" class="studio-footer-ticker">
       <div class="ticker-inner">
         <div class="ticker-left">
           <template v-if="state?.initialized">
@@ -1435,4 +1799,596 @@ onMounted(async () => {
     display: none;
   }
 }
+
+/* ПРЕДДРАФТОВОЕ ЛОББИ (2-КОЛОНОЧНАЯ СТУДИЯ) */
+.setup-studio {
+  position: relative;
+  z-index: 2;
+  width: 95%;
+  max-width: 1520px;
+  margin: 22px auto 34px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(340px, 0.85fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.setup-studio .setup-panel {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+.stat-pill.ok {
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.stat-pill.ok strong {
+  color: #6ee7b7;
+}
+
+.stat-pill.warn {
+  border-color: rgba(251, 191, 36, 0.45);
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.stat-pill.warn strong {
+  color: #fcd34d;
+}
+
+.costs-head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.costs-head-row .costs-title {
+  margin-bottom: 0;
+}
+
+.costs-note {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.captains-preview-box {
+  margin-top: 16px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(12, 11, 19, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.box-subhead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--pearl);
+  margin-bottom: 10px;
+}
+
+.econ-chip {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--champagne);
+  background: rgba(216, 195, 165, 0.09);
+  border: 1px solid rgba(216, 195, 165, 0.22);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.captains-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cap-slot-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(52, 211, 153, 0.25);
+}
+
+.cap-slot-card.empty {
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.015);
+  min-height: 50px;
+}
+
+.cap-empty-lbl {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cap-slot-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.cap-slot-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--pearl);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cap-slot-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+.cap-slot-meta strong {
+  color: #6ee7b7;
+}
+
+.cap-slot-meta strong.danger {
+  color: #fda4af;
+}
+
+.readiness-banner {
+  margin-top: 16px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12.5px;
+}
+
+.readiness-banner.ready {
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: #6ee7b7;
+  font-weight: 600;
+}
+
+.readiness-banner.blocked {
+  background: rgba(225, 29, 72, 0.1);
+  border: 1px solid rgba(251, 113, 133, 0.38);
+  color: #fecdd3;
+}
+
+.blocker-list {
+  margin: 0;
+  padding-left: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.manage-pool-cta {
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: rgba(225, 29, 72, 0.22);
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.manage-pool-cta:hover {
+  background: rgba(225, 29, 72, 0.35);
+}
+
+.launch-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* ПРАВАЯ КАРТОЧКА ПУЛА В ЛОББИ */
+.lobby-pool-card {
+  background: rgba(16, 14, 24, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  border-radius: 16px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: calc(100vh - 140px);
+}
+
+.lobby-pool-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lobby-pool-head h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--pearl);
+}
+
+.pool-count-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: rgba(216, 195, 165, 0.14);
+  color: var(--champagne);
+}
+
+.lobby-pool-tabs {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.lp-tab {
+  padding: 5px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.lp-tab.active {
+  background: rgba(225, 29, 72, 0.18);
+  border-color: rgba(225, 29, 72, 0.48);
+  color: var(--pearl);
+}
+
+.lobby-search-input {
+  width: 100%;
+  padding: 8px 11px;
+  border-radius: 9px;
+  background: rgba(8, 7, 13, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: var(--pearl);
+  font-size: 12.5px;
+}
+
+.lobby-roster-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.lobby-empty {
+  text-align: center;
+  padding: 24px 12px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.lobby-player-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.lobby-player-row.captain {
+  border-color: rgba(52, 211, 153, 0.28);
+  background: rgba(16, 185, 129, 0.05);
+}
+
+.lp-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.lp-name-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lp-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--pearl);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lp-cap-tag {
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  flex-shrink: 0;
+}
+
+.lp-bot-tag {
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(147, 51, 234, 0.22);
+  color: #d8b4fe;
+  flex-shrink: 0;
+}
+
+.lp-sub {
+  font-size: 11px;
+  color: var(--muted);
+  display: flex;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.lp-cost-pill {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--champagne);
+  background: rgba(216, 195, 165, 0.1);
+  border: 1px solid rgba(216, 195, 165, 0.24);
+  padding: 3px 8px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 1080px) {
+  .setup-studio {
+    grid-template-columns: 1fr;
+  }
+  .lobby-pool-card {
+    max-height: 520px;
+  }
+}
+
+/* ОДНОСТРОЧНЫЙ ЗАГОЛОВОК СТУДИИ */
+.hud-title-group {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.hud-back-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  transition: all 0.16s ease;
+}
+
+.hud-back-pill:hover {
+  color: var(--pearl);
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(216, 195, 165, 0.35);
+}
+
+.hud-back-arrow {
+  font-size: 13px;
+  color: var(--champagne);
+}
+
+.hud-v-divider {
+  width: 1px;
+  height: 22px;
+  background: rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
+}
+
+.hud-title-group .title-line {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.hud-title-group .title-line h1 {
+  margin: 0;
+  line-height: 1.1;
+}
+
+.hud-title-group .eyebrow-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: rgba(216, 195, 165, 0.08);
+  border: 1px solid rgba(216, 195, 165, 0.22);
+  color: var(--champagne);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1;
+}
+
+.cap-slot-budget {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  flex-shrink: 0;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.cap-cost-line {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.cap-left-line {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #6ee7b7;
+}
+
+.cap-left-line.danger {
+  color: #fda4af;
+}
+
+@media (max-width: 680px) {
+  .captains-slots-grid {
+    grid-template-columns: 1fr;
+  }
+  .hud-v-divider {
+    display: none;
+  }
+}
+
+/* РЕДАКЦИОННЫЙ ЗАГОЛОВОК ПРЕДДРАФТОВОГО ЛОББИ */
+.draft-page.is-setup {
+  padding-top: 0 !important;
+  padding-bottom: 0 !important;
+  height: auto !important;
+  min-height: 100vh;
+  overflow: visible !important;
+}
+
+.draft-page.is-setup .arena-shell {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 24px 5% 56px;
+}
+
+.lobby-stage {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  padding: 0;
+  margin: 0;
+}
+
+.lobby-stage .setup-studio {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+}
+
+.lobby-editorial-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 18px;
+  padding-bottom: 18px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.leh-nav-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.leh-nav-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 11px;
+  border-radius: 6px;
+  text-decoration: none;
+  font-size: 12px;
+  color: var(--muted);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: all 0.16s ease;
+}
+
+.leh-nav-pill:hover {
+  color: var(--champagne);
+  border-color: rgba(216, 195, 165, 0.35);
+}
+
+.leh-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--champagne);
+  margin: 0 0 6px;
+}
+
+.leh-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #6b7280;
+}
+
+.leh-live-dot.connected {
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.65);
+}
+
+.lobby-editorial-header h1 {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(30px, 3.6vw, 42px);
+  font-weight: 400;
+  margin: 0;
+  color: var(--pearl);
+  line-height: 1.08;
+}
+
+.leh-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.leh-sound-btn {
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: rgba(16, 14, 24, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--pearl);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.leh-sound-btn:hover {
+  border-color: rgba(216, 195, 165, 0.4);
+  color: var(--champagne);
+}
 </style>
+
+
+

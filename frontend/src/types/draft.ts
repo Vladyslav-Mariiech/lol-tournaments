@@ -65,6 +65,8 @@ export interface PoolPlayer extends DraftPlayerSnapshot {
   discordId: string
   cost: number
   canAfford: boolean
+  isCaptainWilling?: boolean
+  isBot?: boolean
 }
 
 export interface DraftState {
@@ -72,7 +74,10 @@ export interface DraftState {
   tournament: {
     id: number
     name: string
+    format?: string
     status: string
+    maxTeams?: number
+    bannerUrl?: string | null
     draftMode: 'budget' | 'free'
     teamBudget: number
     rankCosts: Record<string, number>

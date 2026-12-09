@@ -131,7 +131,8 @@
       "registrations": "Заявки",
       "autoPick": "Авто-пик",
       "completeAll": "Завершить",
-      "reset": "Сброс"
+      "reset": "Сброс",
+      "backShort": "Турнир"
     },
     "setup": {
       "poolCount": "Участников в пуле:",
@@ -147,7 +148,30 @@
       "launchBtn": "Посеять капитанов (Roll) и начать драфт",
       "waitingBadge": "ОЖИДАНИЕ СТАРТА",
       "waitingTitle": "Жеребьёвка капитанов ещё не запущена",
-      "waitingDesc": "Как только организатор запустит распределение, эта страница обновится автоматически."
+      "waitingDesc": "Как только организатор запустит распределение, эта страница обновится автоматически.",
+      "lowTiersNote": "Silver, Bronze, Iron и Unranked оцениваются как Gold ({cost} очк.)",
+      "captainsPreviewTitle": "Корзина капитанов на жеребьёвку ({ready} / {needed})",
+      "captainEmptySlot": "Свободный слот капитана #{index}",
+      "captainDraftBudget": "На 4 пика: {left} очк.",
+      "captainCostTag": "Капитан: {cost} очк.",
+      "readinessReady": "Пул и экономика готовы к запуску жеребьёвки",
+      "readinessNotEnoughPlayers": "Не хватает участников: нужно {needed}, в пуле {current}",
+      "readinessNotEnoughCaptains": "Не хватает капитанов: нужно {needed}, готовы {current}",
+      "readinessBudgetDeficit": "Дефицит бюджета: минимальная стоимость составов {required} очк. при общем банке {total} очк.",
+      "readinessCaptainTight": "У капитана {name} остаётся слишком мало очков ({left}) на 4 слота (нужно минимум {minNeed})",
+      "managePoolLink": "Открыть модерацию пула →",
+      "economySummary": "Банк драфта: {total} очк. · Мин. порог составов: {minCost} очк.",
+      "rosterTitle": "Участники в пуле ожидания",
+      "rosterFilterAll": "Все ({count})",
+      "rosterFilterCaptains": "Капитаны ({count})",
+      "rosterFilterPlayers": "Игроки ({count})",
+      "rosterSearchPlaceholder": "Поиск по Riot ID или рангу...",
+      "rosterEmpty": "Нет участников по выбранному фильтру",
+      "captainChip": "Капитан",
+      "teamOptionFew": "{teams} команды ({players} чел.)",
+      "ptsUnit": "очк.",
+      "captainCostShort": "Цена: {cost}",
+      "captainLeftShort": "Остаток: {left} очк."
     },
     "command": {
       "roundProgress": "РАУНД {current}/{total}",
@@ -576,5 +600,11 @@
       "syncingBtn": "Синхронизация...",
       "deleteBtn": "Исключить из турнира"
     }
+  },
+  "tournamentNav": {
+    "allTournaments": "Все турниры",
+    "overview": "Обзор турнира",
+    "registrations": "Модерация заявок",
+    "draftRoom": "Комната драфта"
   }
 }

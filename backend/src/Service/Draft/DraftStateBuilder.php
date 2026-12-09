@@ -45,6 +45,22 @@ final class DraftStateBuilder
         $rankCosts = array_merge(RankTierResolver::DEFAULT_RANK_COSTS, $tournament->getRankCosts() ?? []);
 
         if ($teams === []) {
+            $lobbyPool = [];
+            foreach ($registrations as $reg) {
+                $snapshot = $this->formatPlayer($reg);
+                $discordId = $reg->getUser()?->getDiscordId() ?? '';
+                $lobbyPool[] = [
+                    ...$snapshot,
+                    'id' => $reg->getId(),
+                    'discordId' => $discordId,
+                    'cost' => $this->rankResolver->getRegistrationCost($tournament, $reg),
+                    'canAfford' => true,
+                    'isCaptainWilling' => $reg->isCaptainWilling(),
+                    'isBot' => str_starts_with($discordId, 'dev_bot_'),
+                ];
+            }
+            usort($lobbyPool, static fn (array $a, array $b): int => $b['tierOrder'] <=> $a['tierOrder']);
+
             return [
                 'initialized' => false,
                 'tournament' => [
@@ -62,7 +78,7 @@ final class DraftStateBuilder
                 'teams' => [],
                 'picks' => [],
                 'currentPick' => null,
-                'pool' => [],
+                'pool' => $lobbyPool,
             ];
         }
 
@@ -200,7 +216,10 @@ final class DraftStateBuilder
             'tournament' => [
                 'id' => $tournament->getId(),
                 'name' => $tournament->getName(),
+                'format' => $tournament->getFormat() ?? '5v5',
                 'status' => $tournament->getStatus(),
+                'maxTeams' => $tournament->getMaxTeams() ?? 4,
+                'bannerUrl' => $tournament->getBannerUrl(),
                 'draftMode' => $tournament->getDraftMode(),
                 'teamBudget' => $teamBudget,
                 'rankCosts' => $rankCosts,
