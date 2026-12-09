@@ -452,10 +452,11 @@
       "avgRank": "AVG RANK",
       "bots": "TEST BOTS",
       "budget": "BUDGET",
-      "poolCost": "POOL COST",
+      "poolCost": "POOL BUDGET",
       "poolCostHint": "Total pool cost / combined budget of all teams ({teams} × {budget})",
       "captainsRatio": "{current} / {needed}",
-      "avgCostSub": "~{avg} per player"
+      "avgCostSub": "~{avg} per player",
+      "slotsSub": "{humans} real · {bots} bots"
     },
     "sandbox": {
       "badge": "DEV SANDBOX",
@@ -481,9 +482,10 @@
       "captains": "Captains ({count})",
       "bots": "Bots ({count})",
       "humans": "Players ({count})",
-      "searchPlaceholder": "Search by Riot ID, username, region, or rank...",
-      "hideBots": "Hide bots ({count})",
-      "showBots": "Show bots ({count})"
+      "searchPlaceholder": "Search by Riot ID, username, smurf, or rank...",
+      "hideBots": "Hide bots",
+      "showBots": "Show bots ({count})",
+      "attention": "Needs attention ({count})"
     },
     "actions": {
       "syncRiotAll": "↻ Sync Riot",
@@ -499,13 +501,13 @@
       "done": "Bulk action completed"
     },
     "table": {
-      "playerHeader": "Player (click Discord handle to edit)",
-      "rankHeader": "LoL Rank & Stats",
-      "rolesHeader": "Roles",
-      "costHeader": "Cost",
-      "captainHeader": "Captain Status",
+      "playerHeader": "PLAYER",
+      "rankHeader": "RANK & STATS",
+      "rolesHeader": "ROLES",
+      "costHeader": "COST",
+      "captainHeader": "STATUS",
       "profilesHeader": "Profiles",
-      "actionsHeader": "Actions",
+      "actionsHeader": "INSPECT",
       "editDiscordHint": "Click to edit Discord handle",
       "twinksBadge": "+{count} smurf",
       "wrGames": "{wr}% WR · {games} games",
@@ -517,7 +519,12 @@
       "copyRiotIdHint": "Click to copy Riot ID",
       "smurfsPopoverTitle": "Linked smurf accounts",
       "syncOneHint": "Sync this player stats via Riot API",
-      "wrShort": "{wr}% · {games}g"
+      "wrShort": "{wr}% · {games}g",
+      "flagsHeader": "AUDIT",
+      "clickRankHint": "Click to change rank",
+      "clickCostHint": "Click to edit cost",
+      "inspectHint": "Open player inspection drawer",
+      "customCostBadge": "custom"
     },
     "states": {
       "loading": "Loading participants...",
@@ -529,6 +536,46 @@
       "syncDone": "Riot API: synced {synced}, skipped {skipped}",
       "syncFailed": "Failed to sync Riot stats",
       "copied": "Copied: {text}"
+    },
+    "health": {
+      "rolesTitle": "POOL ROLE BALANCE",
+      "rolesFilterHint": "Click a role to filter players",
+      "clearRoleFilter": "Clear role",
+      "captainsTitle": "TEAM CAPTAINS",
+      "emptyCaptainSlot": "Open captain slot",
+      "roleDeficit": "Low role coverage (need at least {needed})"
+    },
+    "flags": {
+      "higherSmurf": "Higher smurf ({tier})",
+      "higherSmurfDesc": "Linked smurf ({riotId}, {tier}) is higher than registered rank ({mainTier}).",
+      "highWinrate": "WR {wr}%",
+      "highWinrateDesc": "Winrate of {wr}% over {games} games is unusually high for {tier}.",
+      "noRoles": "No roles",
+      "noRolesDesc": "No main roles detected in player statistics.",
+      "unranked": "Unranked",
+      "unrankedDesc": "Primary Solo/Duo rank is Unranked.",
+      "allClear": "No profile flags detected"
+    },
+    "drawer": {
+      "eyebrow": "MODERATION DOSSIER",
+      "prevPlayer": "Previous player",
+      "nextPlayer": "Next player",
+      "flagsSection": "AUTOMATED AUDIT",
+      "controlsSection": "TOURNAMENT SETTINGS",
+      "rankLabel": "Tournament rank",
+      "costLabel": "Draft cost",
+      "resetCostBtn": "Default ({cost})",
+      "captainLabel": "Captain status",
+      "makeCaptain": "Assign as captain",
+      "removeCaptain": "Remove captain status",
+      "statsSection": "STATS & ROLES",
+      "soloRecord": "{wins}W / {losses}L ({games} games)",
+      "noStats": "Match statistics not synced yet",
+      "smurfsSection": "LINKED SMURF ACCOUNTS ({count})",
+      "trackersSection": "EXTERNAL TRACKERS",
+      "syncBtn": "Sync Riot API",
+      "syncingBtn": "Syncing...",
+      "deleteBtn": "Remove from tournament"
     }
   }
 }

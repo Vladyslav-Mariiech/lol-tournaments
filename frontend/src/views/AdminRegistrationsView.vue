@@ -10,7 +10,9 @@ import {
   LOL_RANK_OPTIONS,
   LOL_TIER_SCORE,
   LOL_SCORE_TO_TIER,
+  LOL_ROLES,
   LOL_ROLE_ICONS,
+  type LolRole,
   normalizeLolRole,
   extractLolTier,
 } from '@/constants/lol'
@@ -74,8 +76,16 @@ interface TournamentInfo {
   rankCosts?: Record<string, number>
 }
 
+interface AuditFlag {
+  code: 'higherSmurf' | 'highWinrate' | 'noRoles' | 'unranked'
+  severity: 'danger' | 'warn' | 'muted'
+  label: string
+  description: string
+}
+
 type SortField = 'default' | 'rank' | 'cost' | 'captain'
 type SortDir = 'desc' | 'asc'
+type FilterTab = 'all' | 'attention' | 'captains' | 'humans' | 'bots'
 
 const DEFAULT_DISCORD_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png'
 
@@ -93,41 +103,42 @@ const syncingRowId = ref<number | null>(null)
 const errorMsg = ref('')
 const toastMsg = ref('')
 const brokenAvatars = ref<Record<number, boolean>>({})
-const openTwinksRegId = ref<number | null>(null)
 
-// Dev sandbox state (collapsed by default for clean roster view)
+// Dev sandbox state
 const showSandbox = ref(localStorage.getItem('admin_reg_show_sandbox') !== 'false')
 const sandboxExpanded = ref(false)
-const hideBots = ref(false)
-
-function toggleSandboxPanel() {
-  showSandbox.value = !showSandbox.value
-  localStorage.setItem('admin_reg_show_sandbox', String(showSandbox.value))
-}
-
-function toggleHideBots() {
-  hideBots.value = !hideBots.value
-  if (hideBots.value && activeFilter.value === 'bots') {
-    activeFilter.value = 'all'
-  }
-}
 const seedPreset = ref<'mixed' | 'high_elo' | 'random'>('mixed')
 
 // Filter, sort & selection state
 const searchQuery = ref('')
-const activeFilter = ref<'all' | 'captains' | 'bots' | 'humans'>('all')
+const activeFilter = ref<FilterTab>('all')
+const roleFilter = ref<LolRole | null>(null)
+const hideBots = ref(false)
 const sortField = ref<SortField>('default')
 const sortDir = ref<SortDir>('desc')
 const selectedIds = ref<number[]>([])
 
-// Inline nickname editing
+// Read-first inline editors
+const editingRankRowId = ref<number | null>(null)
+const editingCostRowId = ref<number | null>(null)
+const costDraft = ref<number>(0)
+
+// Inline Discord name editing (inside drawer)
 const editingNameId = ref<number | null>(null)
 const editingNameDraft = ref('')
+
+// Slide-over inspection drawer
+const inspectedRegId = ref<number | null>(null)
 
 const realtime = useTopicRealtime(
   `/tournaments/${tournamentId}`,
   async () => {
-    if (editingNameId.value === null && !isMutating.value) {
+    if (
+      editingNameId.value === null &&
+      editingRankRowId.value === null &&
+      editingCostRowId.value === null &&
+      !isMutating.value
+    ) {
       await fetchRegistrations(true)
     }
   },
@@ -183,12 +194,112 @@ function roleTooltip(reg: Registration, role: string): string {
   return typeof pct === 'number' && pct > 0 ? `${label} (${pct}%)` : label
 }
 
-function toggleTwinksPopover(regId: number) {
-  openTwinksRegId.value = openTwinksRegId.value === regId ? null : regId
+function getAuditFlags(reg: Registration): AuditFlag[] {
+  const flags: AuditFlag[] = []
+  const mainTier = extractLolTier(reg.lolRank)
+  const mainScore = LOL_TIER_SCORE[mainTier] ?? 0
+
+  if (mainTier === 'Unranked') {
+    flags.push({
+      code: 'unranked',
+      severity: 'muted',
+      label: t('adminRegistrations.flags.unranked'),
+      description: t('adminRegistrations.flags.unrankedDesc'),
+    })
+  }
+
+  let highestSmurf: { tier: string; score: number; riotId: string } | null = null
+  for (const acc of reg.secondaryAccounts ?? []) {
+    const sTier = extractLolTier(acc.lolRank)
+    const sScore = LOL_TIER_SCORE[sTier] ?? 0
+    if (sScore > mainScore && (!highestSmurf || sScore > highestSmurf.score)) {
+      highestSmurf = {
+        tier: sTier,
+        score: sScore,
+        riotId: acc.riotId || 'Smurf',
+      }
+    }
+  }
+  if (highestSmurf) {
+    flags.push({
+      code: 'higherSmurf',
+      severity: 'danger',
+      label: t('adminRegistrations.flags.higherSmurf', { tier: highestSmurf.tier }),
+      description: t('adminRegistrations.flags.higherSmurfDesc', {
+        riotId: highestSmurf.riotId,
+        tier: highestSmurf.tier,
+        mainTier,
+      }),
+    })
+  }
+
+  const solo = reg.stats?.solo
+  if (solo && (solo.games ?? 0) >= 20 && (solo.winrate ?? 0) >= 60 && mainScore <= 7) {
+    flags.push({
+      code: 'highWinrate',
+      severity: 'warn',
+      label: t('adminRegistrations.flags.highWinrate', { wr: solo.winrate }),
+      description: t('adminRegistrations.flags.highWinrateDesc', {
+        wr: solo.winrate,
+        games: solo.games,
+        tier: mainTier,
+      }),
+    })
+  }
+
+  if (!reg.stats?.mainRoles?.length) {
+    flags.push({
+      code: 'noRoles',
+      severity: 'muted',
+      label: t('adminRegistrations.flags.noRoles'),
+      description: t('adminRegistrations.flags.noRolesDesc'),
+    })
+  }
+
+  return flags
 }
 
-function closePopovers() {
-  openTwinksRegId.value = null
+function hasAttentionFlags(reg: Registration): boolean {
+  return getAuditFlags(reg).length > 0
+}
+
+function showDiscordSubline(reg: Registration): boolean {
+  const fullRiot = (reg.riotId ?? '').trim().toLowerCase()
+  const riotBase = fullRiot.split('#')[0] ?? ''
+  const discordName = reg.user.username.trim().toLowerCase()
+  return discordName !== '' && discordName !== fullRiot && discordName !== riotBase
+}
+
+function toggleSandboxPanel() {
+  showSandbox.value = !showSandbox.value
+  localStorage.setItem('admin_reg_show_sandbox', String(showSandbox.value))
+}
+
+function toggleHideBots() {
+  hideBots.value = !hideBots.value
+  if (hideBots.value && activeFilter.value === 'bots') {
+    activeFilter.value = 'all'
+  }
+}
+
+function toggleRoleFilter(role: LolRole) {
+  roleFilter.value = roleFilter.value === role ? null : role
+}
+
+function closeInlineEditors() {
+  editingRankRowId.value = null
+  editingCostRowId.value = null
+}
+
+function openInlineRank(reg: Registration) {
+  editingCostRowId.value = null
+  editingRankRowId.value = reg.id
+}
+
+function openInlineCost(reg: Registration) {
+  editingRankRowId.value = null
+  editingCostRowId.value = reg.id
+  costDraft.value = Number(reg.cost) || 0
 }
 
 async function copyText(raw: string | null | undefined) {
@@ -209,7 +320,7 @@ async function copyText(raw: string | null | undefined) {
     }
     showToast(t('adminRegistrations.toasts.copied', { text }))
   } catch {
-    // ignore clipboard restrictions
+    // ignore clipboard block
   }
 }
 
@@ -228,28 +339,60 @@ const playersPerTeam = computed(() =>
 )
 const requiredTeams = computed(() => tournament.value?.maxTeams ?? 4)
 const maxPlayerSlots = computed(() => requiredTeams.value * playersPerTeam.value)
+
+const visiblePool = computed(() =>
+  hideBots.value ? registrations.value.filter((r) => !isBot(r)) : registrations.value,
+)
+
 const botCount = computed(() => registrations.value.filter(isBot).length)
 const humanCount = computed(() => registrations.value.length - botCount.value)
-const captainCount = computed(() => registrations.value.filter((r) => r.isCaptainWilling).length)
+const attentionCount = computed(() => visiblePool.value.filter(hasAttentionFlags).length)
+const captainList = computed(() => visiblePool.value.filter((r) => r.isCaptainWilling))
+const captainCount = computed(() => captainList.value.length)
 const hasEnoughCaptains = computed(() => captainCount.value >= requiredTeams.value)
 const isPoolFull = computed(() => registrations.value.length >= maxPlayerSlots.value)
 
+const emptyCaptainSlots = computed(() =>
+  Math.max(0, requiredTeams.value - captainList.value.length),
+)
+
+const roleDistribution = computed(() => {
+  const counts: Record<LolRole, number> = {
+    TOP: 0,
+    JUNGLE: 0,
+    MIDDLE: 0,
+    BOTTOM: 0,
+    UTILITY: 0,
+  }
+  for (const reg of visiblePool.value) {
+    const primary = normalizeLolRole(reg.stats?.mainRoles?.[0])
+    if (primary) {
+      counts[primary]++
+    }
+  }
+  return LOL_ROLES.map((role) => ({
+    role,
+    count: counts[role],
+    isDeficit: visiblePool.value.length >= requiredTeams.value && counts[role] < requiredTeams.value,
+  }))
+})
+
 const totalPoolCost = computed(() =>
-  registrations.value.reduce((acc, r) => acc + (Number(r.cost) || 0), 0),
+  visiblePool.value.reduce((acc, r) => acc + (Number(r.cost) || 0), 0),
 )
 const totalTeamsBudget = computed(
   () => requiredTeams.value * (tournament.value?.teamBudget ?? 30),
 )
 const averagePlayerCost = computed(() => {
-  if (registrations.value.length === 0) return '0'
-  return (totalPoolCost.value / registrations.value.length).toFixed(1)
+  if (visiblePool.value.length === 0) return '0'
+  return (totalPoolCost.value / visiblePool.value.length).toFixed(1)
 })
 const isPoolOverBudget = computed(() => totalPoolCost.value > totalTeamsBudget.value)
 
 const averageRankLabel = computed(() => {
   let sum = 0
   let counted = 0
-  for (const reg of registrations.value) {
+  for (const reg of visiblePool.value) {
     const tier = extractLolTier(reg.lolRank)
     const score = LOL_TIER_SCORE[tier]
     if (score !== undefined) {
@@ -261,6 +404,12 @@ const averageRankLabel = computed(() => {
   const avgIdx = Math.max(1, Math.min(10, Math.round(sum / counted)))
   return LOL_SCORE_TO_TIER[avgIdx] ?? 'Gold'
 })
+
+function defaultTierCost(lolRank: string | null): number {
+  const tier = extractLolTier(lolRank)
+  const costs = tournament.value?.rankCosts ?? {}
+  return costs[tier] ?? 1
+}
 
 function cycleSort(field: Exclude<SortField, 'default'>) {
   if (sortField.value !== field) {
@@ -282,11 +431,16 @@ function sortIndicator(field: Exclude<SortField, 'default'>): string {
 
 const filteredRegistrations = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
-  const list = registrations.value.filter((reg) => {
+  const list = visiblePool.value.filter((reg) => {
+    if (activeFilter.value === 'attention' && !hasAttentionFlags(reg)) return false
     if (activeFilter.value === 'captains' && !reg.isCaptainWilling) return false
-    if (hideBots.value && isBot(reg)) return false
     if (activeFilter.value === 'bots' && !isBot(reg)) return false
     if (activeFilter.value === 'humans' && isBot(reg)) return false
+
+    if (roleFilter.value) {
+      const roles = (reg.stats?.mainRoles ?? []).map(normalizeLolRole)
+      if (!roles.includes(roleFilter.value)) return false
+    }
 
     if (!q) return true
     const inSmurfs = (reg.secondaryAccounts ?? []).some(
@@ -327,6 +481,31 @@ const filteredRegistrations = computed(() => {
     return 0
   })
 })
+
+const inspectedReg = computed(() =>
+  inspectedRegId.value === null
+    ? null
+    : registrations.value.find((r) => r.id === inspectedRegId.value) ?? null,
+)
+
+const inspectedIndex = computed(() => {
+  if (!inspectedReg.value) return -1
+  return filteredRegistrations.value.findIndex((r) => r.id === inspectedReg.value!.id)
+})
+
+function stepInspected(delta: number) {
+  if (filteredRegistrations.value.length === 0) return
+  const current = inspectedIndex.value
+  const nextIdx =
+    current === -1
+      ? 0
+      : (current + delta + filteredRegistrations.value.length) % filteredRegistrations.value.length
+  const target = filteredRegistrations.value[nextIdx]
+  if (target) {
+    inspectedRegId.value = target.id
+    editingNameId.value = null
+  }
+}
 
 const allFilteredSelected = computed(() => {
   if (filteredRegistrations.value.length === 0) return false
@@ -376,6 +555,12 @@ async function fetchRegistrations(silent = false) {
     selectedIds.value = selectedIds.value.filter((id) =>
       data.registrations.some((r: Registration) => r.id === id),
     )
+    if (
+      inspectedRegId.value !== null &&
+      !data.registrations.some((r: Registration) => r.id === inspectedRegId.value)
+    ) {
+      inspectedRegId.value = null
+    }
   } catch (e: unknown) {
     if (!silent) {
       errorMsg.value = e instanceof Error ? e.message : t('errors.REGISTRATIONS_LOAD_FAILED')
@@ -510,21 +695,14 @@ async function patchRegistration(
 
 function handleRankChange(reg: Registration, e: Event) {
   const val = (e.target as HTMLSelectElement).value
+  editingRankRowId.value = null
   patchRegistration(reg, { lolRank: val === 'Unranked' ? null : val })
 }
 
-function handleCostChange(reg: Registration, e: Event) {
-  const raw = (e.target as HTMLInputElement).value.trim()
-  if (raw === '') {
-    if (reg.customCost !== null) {
-      patchRegistration(reg, { customCost: null })
-    }
-    return
-  }
-  const parsed = Math.max(0, Math.min(999, Math.floor(Number(raw))))
-  if (Number.isNaN(parsed) || parsed === reg.cost) {
-    return
-  }
+function commitInlineCost(reg: Registration) {
+  const parsed = Math.max(0, Math.min(999, Math.floor(Number(costDraft.value))))
+  editingCostRowId.value = null
+  if (Number.isNaN(parsed) || parsed === reg.cost) return
   patchRegistration(reg, { customCost: parsed })
 }
 
@@ -532,6 +710,7 @@ function stepCost(reg: Registration, delta: number) {
   const current = Number(reg.cost) || 0
   const next = Math.max(0, Math.min(999, current + delta))
   if (next === current) return
+  costDraft.value = next
   patchRegistration(reg, { customCost: next })
 }
 
@@ -553,6 +732,9 @@ async function removeSingle(reg: Registration) {
     credentials: 'include',
   })
   if (res.ok) {
+    if (inspectedRegId.value === reg.id) {
+      inspectedRegId.value = null
+    }
     registrations.value = registrations.value.filter((r) => r.id !== reg.id)
     selectedIds.value = selectedIds.value.filter((id) => id !== reg.id)
     showToast(
@@ -588,8 +770,18 @@ async function runBulkAction(action: 'delete' | 'set_captain' | 'unset_captain' 
   }
 }
 
+function handleKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    closeInlineEditors()
+    if (inspectedRegId.value !== null) {
+      inspectedRegId.value = null
+    }
+  }
+}
+
 onMounted(async () => {
-  document.addEventListener('click', closePopovers)
+  document.addEventListener('click', closeInlineEditors)
+  document.addEventListener('keydown', handleKeydown)
   if (!authStore.user && !authStore.isLoading) {
     await authStore.fetchUser()
   }
@@ -598,7 +790,8 @@ onMounted(async () => {
 })
 
 onUnmounted(() => {
-  document.removeEventListener('click', closePopovers)
+  document.removeEventListener('click', closeInlineEditors)
+  document.removeEventListener('keydown', handleKeydown)
   realtime.disconnect()
 })
 </script>
@@ -645,7 +838,14 @@ onUnmounted(() => {
             <strong class="kpi-value" :class="{ emerald: isPoolFull }">
               {{ registrations.length }} / {{ maxPlayerSlots }}
             </strong>
-            <span class="kpi-sub">{{ humanCount }} + {{ botCount }} BOT</span>
+            <span class="kpi-sub">
+              {{
+                t('adminRegistrations.kpi.slotsSub', {
+                  humans: humanCount,
+                  bots: botCount,
+                })
+              }}
+            </span>
           </div>
 
           <div class="kpi-card">
@@ -682,6 +882,81 @@ onUnmounted(() => {
         </div>
       </header>
 
+      <!-- Pool Health & Captain Readiness Bar -->
+      <section v-if="tournament && !isLoading" class="pool-health-grid">
+        <div class="health-card">
+          <div class="health-head">
+            <span class="health-title">{{ t('adminRegistrations.health.rolesTitle') }}</span>
+            <button
+              v-if="roleFilter"
+              type="button"
+              class="clear-link-btn"
+              @click="roleFilter = null"
+            >
+              {{ t('adminRegistrations.health.clearRoleFilter') }} ×
+            </button>
+            <span v-else class="health-hint">{{ t('adminRegistrations.health.rolesFilterHint') }}</span>
+          </div>
+
+          <div class="role-balance-row">
+            <button
+              v-for="item in roleDistribution"
+              :key="item.role"
+              type="button"
+              class="role-balance-pill"
+              :class="{
+                active: roleFilter === item.role,
+                deficit: item.isDeficit,
+              }"
+              :title="
+                item.isDeficit
+                  ? t('adminRegistrations.health.roleDeficit', { needed: requiredTeams })
+                  : getRoleLabel(item.role)
+              "
+              @click="toggleRoleFilter(item.role)"
+            >
+              <img :src="LOL_ROLE_ICONS[item.role]" :alt="getRoleLabel(item.role)" />
+              <span class="rb-name">{{ getRoleLabel(item.role) }}</span>
+              <strong class="rb-count">{{ item.count }}</strong>
+            </button>
+          </div>
+        </div>
+
+        <div class="health-card">
+          <div class="health-head">
+            <span class="health-title">
+              {{ t('adminRegistrations.health.captainsTitle') }} ({{ captainCount }}/{{ requiredTeams }})
+            </span>
+          </div>
+
+          <div class="captains-strip">
+            <button
+              v-for="cap in captainList"
+              :key="cap.id"
+              type="button"
+              class="captain-chip"
+              @click="inspectedRegId = cap.id"
+            >
+              <span class="cap-star">★</span>
+              <span class="cap-name">{{ cap.riotId || cap.user.username }}</span>
+              <span class="cap-meta">
+                {{ cleanRankLabel(cap.lolRank) }}
+                <template v-if="isBudgetMode"> · {{ cap.cost }}</template>
+              </span>
+            </button>
+
+            <span
+              v-for="slotIdx in emptyCaptainSlots"
+              :key="'empty-' + slotIdx"
+              class="captain-chip empty"
+            >
+              {{ t('adminRegistrations.health.emptyCaptainSlot') }}
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Collapsible Dev Sandbox -->
       <section v-if="authStore.isAdmin && showSandbox" class="dev-sandbox-bar">
         <div class="sandbox-row">
           <div class="sandbox-title">
@@ -782,6 +1057,7 @@ onUnmounted(() => {
         </div>
       </section>
 
+      <!-- Filter Toolbar -->
       <div class="filter-toolbar">
         <div class="filter-tabs">
           <button
@@ -790,8 +1066,18 @@ onUnmounted(() => {
             :class="{ active: activeFilter === 'all' }"
             @click="activeFilter = 'all'"
           >
-            {{ t('adminRegistrations.filters.all', { count: registrations.length }) }}
+            {{ t('adminRegistrations.filters.all', { count: visiblePool.length }) }}
           </button>
+
+          <button
+            type="button"
+            class="filter-chip attention-chip"
+            :class="{ active: activeFilter === 'attention', 'has-items': attentionCount > 0 }"
+            @click="activeFilter = 'attention'"
+          >
+            {{ t('adminRegistrations.filters.attention', { count: attentionCount }) }}
+          </button>
+
           <button
             type="button"
             class="filter-chip"
@@ -800,14 +1086,7 @@ onUnmounted(() => {
           >
             {{ t('adminRegistrations.filters.captains', { count: captainCount }) }}
           </button>
-          <button
-            type="button"
-            class="filter-chip"
-            :class="{ active: activeFilter === 'bots' }"
-            @click="hideBots = false; activeFilter = 'bots'"
-          >
-            {{ t('adminRegistrations.filters.bots', { count: botCount }) }}
-          </button>
+
           <button
             type="button"
             class="filter-chip"
@@ -818,21 +1097,31 @@ onUnmounted(() => {
           </button>
 
           <button
+            v-if="botCount > 0 && !hideBots"
+            type="button"
+            class="filter-chip"
+            :class="{ active: activeFilter === 'bots' }"
+            @click="activeFilter = 'bots'"
+          >
+            {{ t('adminRegistrations.filters.bots', { count: botCount }) }}
+          </button>
+        </div>
+
+        <div class="toolbar-right">
+          <button
             v-if="botCount > 0"
             type="button"
-            class="filter-chip bot-hide-chip"
-            :class="{ active: hideBots }"
+            class="tool-btn compact ghost"
+            :class="{ 'active-outline': hideBots }"
             @click="toggleHideBots"
           >
             {{
               hideBots
                 ? t('adminRegistrations.filters.showBots', { count: botCount })
-                : t('adminRegistrations.filters.hideBots', { count: botCount })
+                : t('adminRegistrations.filters.hideBots')
             }}
           </button>
-        </div>
 
-        <div class="toolbar-right">
           <button
             v-if="authStore.isAdmin && !showSandbox"
             type="button"
@@ -841,6 +1130,7 @@ onUnmounted(() => {
           >
             {{ t('adminRegistrations.sandbox.showPanel', { count: botCount }) }}
           </button>
+
           <button
             type="button"
             class="tool-btn compact sync-btn"
@@ -863,6 +1153,7 @@ onUnmounted(() => {
         </div>
       </div>
 
+      <!-- Bulk Action Bar -->
       <div v-if="selectedIds.length > 0" class="bulk-bar">
         <span>{{ t('adminRegistrations.bulk.selected', { count: selectedIds.length }) }}</span>
         <div class="bulk-actions">
@@ -916,6 +1207,7 @@ onUnmounted(() => {
         {{ t('adminRegistrations.states.empty') }}
       </div>
 
+      <!-- Calm Read-First Table -->
       <div v-else class="table-wrapper">
         <table class="registrations-table">
           <thead>
@@ -924,6 +1216,7 @@ onUnmounted(() => {
                 <input type="checkbox" :checked="allFilteredSelected" @change="toggleSelectAll" />
               </th>
               <th>{{ t('adminRegistrations.table.playerHeader') }}</th>
+              <th>{{ t('adminRegistrations.table.flagsHeader') }}</th>
               <th>{{ t('adminRegistrations.table.rolesHeader') }}</th>
               <th class="sortable-th" @click="cycleSort('rank')">
                 {{ t('adminRegistrations.table.rankHeader') }}
@@ -937,16 +1230,21 @@ onUnmounted(() => {
                 {{ t('adminRegistrations.table.captainHeader') }}
                 <span class="sort-arrow">{{ sortIndicator('captain') }}</span>
               </th>
-              <th class="col-actions">{{ t('adminRegistrations.table.profilesHeader') }}</th>
+              <th class="col-actions">{{ t('adminRegistrations.table.actionsHeader') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr
               v-for="reg in filteredRegistrations"
               :key="reg.id"
-              :class="{ 'row-selected': selectedIds.includes(reg.id) }"
+              class="roster-row"
+              :class="{
+                'row-selected': selectedIds.includes(reg.id),
+                'row-inspected': inspectedRegId === reg.id,
+              }"
+              @click="inspectedRegId = reg.id"
             >
-              <td class="col-check">
+              <td class="col-check" @click.stop>
                 <input
                   type="checkbox"
                   :checked="selectedIds.includes(reg.id)"
@@ -971,77 +1269,48 @@ onUnmounted(() => {
                         type="button"
                         class="riot-id-copy-btn"
                         :title="t('adminRegistrations.table.copyRiotIdHint')"
-                        @click="copyText(reg.riotId || reg.user.username)"
+                        @click.stop="copyText(reg.riotId || reg.user.username)"
                       >
                         {{ reg.riotId || reg.user.username }}
                       </button>
                       <span v-if="reg.region" class="region-pill">
                         {{ formatRegionBadge(reg.region) }}
                       </span>
-                      <span v-if="isBot(reg)" class="bot-tag">TEST</span>
-
-                      <div
+                      <span v-if="isBot(reg)" class="bot-tag">BOT</span>
+                      <span
                         v-if="(reg.secondaryAccounts?.length ?? 0) > 0"
-                        class="twink-wrap"
-                        @click.stop
+                        class="twink-pill"
                       >
-                        <button
-                          type="button"
-                          class="twink-pill"
-                          @click="toggleTwinksPopover(reg.id)"
-                        >
-                          {{
-                            t('adminRegistrations.table.twinksBadge', {
-                              count: reg.secondaryAccounts!.length,
-                            })
-                          }}
-                        </button>
-
-                        <div v-if="openTwinksRegId === reg.id" class="twinks-popover">
-                          <div class="twinks-popover-head">
-                            {{ t('adminRegistrations.table.smurfsPopoverTitle') }}
-                          </div>
-                          <button
-                            v-for="(acc, idx) in reg.secondaryAccounts"
-                            :key="idx"
-                            type="button"
-                            class="twink-item-row"
-                            :title="t('adminRegistrations.table.copyRiotIdHint')"
-                            @click="copyText(acc.riotId)"
-                          >
-                            <span class="twink-name">{{ acc.riotId || '—' }}</span>
-                            <span v-if="acc.region" class="region-pill">
-                              {{ formatRegionBadge(acc.region) }}
-                            </span>
-                            <span class="twink-rank">{{ cleanRankLabel(acc.lolRank) }}</span>
-                          </button>
-                        </div>
-                      </div>
+                        {{
+                          t('adminRegistrations.table.twinksBadge', {
+                            count: reg.secondaryAccounts!.length,
+                          })
+                        }}
+                      </span>
                     </div>
 
-                    <div class="discord-sub-line">
-                      <input
-                        v-if="editingNameId === reg.id"
-                        v-model="editingNameDraft"
-                        type="text"
-                        class="inline-name-input"
-                        @blur="commitEditName(reg)"
-                        @keyup.enter="commitEditName(reg)"
-                        @keyup.esc="editingNameId = null"
-                      />
-                      <button
-                        v-else
-                        type="button"
-                        class="discord-edit-btn"
-                        :title="t('adminRegistrations.table.editDiscordHint')"
-                        @click="startEditName(reg)"
-                      >
-                        @{{ reg.user.username }}
-                      </button>
-                      <span class="discord-id">· {{ reg.user.discordId }}</span>
+                    <div v-if="showDiscordSubline(reg)" class="discord-sub-line">
+                      @{{ reg.user.username }}
                     </div>
                   </div>
                 </div>
+              </td>
+
+              <td>
+                <div v-if="getAuditFlags(reg).length > 0" class="flags-cluster">
+                  <span
+                    v-for="flag in getAuditFlags(reg)"
+                    :key="flag.code"
+                    class="audit-pill"
+                    :class="flag.severity"
+                    :title="flag.description"
+                  >
+                    {{ flag.label }}
+                  </span>
+                </div>
+                <span v-else class="clean-check" :title="t('adminRegistrations.flags.allClear')">
+                  ✓
+                </span>
               </td>
 
               <td>
@@ -1060,50 +1329,45 @@ onUnmounted(() => {
                       class="role-icon"
                       loading="lazy"
                     />
-                    <span v-else>{{ getRoleLabel(role) }}</span>
                   </span>
-                  <span
-                    v-if="reg.stats.mainRoles.length === 1"
-                    class="role-slot empty"
-                    aria-hidden="true"
-                  ></span>
                 </div>
                 <span v-else class="muted-dash">—</span>
               </td>
 
-              <td>
-                <div class="rank-inline">
-                  <select
-                    class="rank-select"
-                    :value="cleanRankLabel(reg.lolRank)"
-                    @change="handleRankChange(reg, $event)"
-                  >
-                    <option v-for="opt in rankSelectOptions(reg.lolRank)" :key="opt" :value="opt">
-                      {{ opt }}
-                    </option>
-                  </select>
+              <td @click.stop>
+                <select
+                  v-if="editingRankRowId === reg.id"
+                  class="rank-select"
+                  :value="cleanRankLabel(reg.lolRank)"
+                  @change="handleRankChange(reg, $event)"
+                  @blur="editingRankRowId = null"
+                >
+                  <option v-for="opt in rankSelectOptions(reg.lolRank)" :key="opt" :value="opt">
+                    {{ opt }}
+                  </option>
+                </select>
+
+                <button
+                  v-else
+                  type="button"
+                  class="rank-pill-btn"
+                  :title="t('adminRegistrations.table.clickRankHint')"
+                  @click="openInlineRank(reg)"
+                >
+                  <span class="rank-tier-text">{{ cleanRankLabel(reg.lolRank) }}</span>
                   <span
                     v-if="reg.stats?.solo && (reg.stats.solo.games ?? 0) > 0"
-                    class="wr-pill"
+                    class="rank-wr-text"
                     :class="{ 'good-wr': (reg.stats.solo.winrate ?? 0) >= 53 }"
                   >
-                    {{
-                      t('adminRegistrations.table.wrShort', {
-                        wr: reg.stats.solo.winrate,
-                        games: reg.stats.solo.games,
-                      })
-                    }}
+                    {{ reg.stats.solo.winrate }}%
                   </span>
-                </div>
+                  <span class="edit-caret">▾</span>
+                </button>
               </td>
 
-              <td v-if="isBudgetMode">
-                <div
-                  class="cost-stepper"
-                  :title="
-                    reg.customCost !== null ? t('adminRegistrations.table.customCostHint') : ''
-                  "
-                >
+              <td v-if="isBudgetMode" @click.stop>
+                <div v-if="editingCostRowId === reg.id" class="cost-inline-editor">
                   <button
                     type="button"
                     class="step-btn"
@@ -1113,13 +1377,13 @@ onUnmounted(() => {
                     −
                   </button>
                   <input
+                    v-model.number="costDraft"
                     type="number"
                     min="0"
                     max="999"
                     class="cost-input"
-                    :class="{ custom: reg.customCost !== null }"
-                    :value="reg.cost ?? 0"
-                    @change="handleCostChange(reg, $event)"
+                    @keyup.enter="commitInlineCost(reg)"
+                    @blur="commitInlineCost(reg)"
                   />
                   <button type="button" class="step-btn" @click="stepCost(reg, 1)">+</button>
                   <button
@@ -1127,14 +1391,29 @@ onUnmounted(() => {
                     type="button"
                     class="cost-reset-btn"
                     :title="t('adminRegistrations.table.resetCostHint')"
-                    @click="patchRegistration(reg, { customCost: null })"
+                    @click="
+                      editingCostRowId = null;
+                      patchRegistration(reg, { customCost: null })
+                    "
                   >
                     ↺
                   </button>
                 </div>
+
+                <button
+                  v-else
+                  type="button"
+                  class="cost-pill-btn"
+                  :class="{ custom: reg.customCost !== null }"
+                  :title="t('adminRegistrations.table.clickCostHint')"
+                  @click="openInlineCost(reg)"
+                >
+                  <span>{{ reg.cost ?? 0 }}</span>
+                  <span v-if="reg.customCost !== null" class="custom-dot">•</span>
+                </button>
               </td>
 
-              <td>
+              <td @click.stop>
                 <button
                   type="button"
                   :class="['captain-toggle', reg.isCaptainWilling ? 'is-willing' : 'not-willing']"
@@ -1148,42 +1427,22 @@ onUnmounted(() => {
                 </button>
               </td>
 
-              <td class="col-actions">
-                <div class="actions-cluster">
-                  <div class="links-group">
-                    <a
-                      v-if="reg.links.opgg"
-                      :href="reg.links.opgg"
-                      target="_blank"
-                      rel="noopener"
-                      class="tracker-pill"
-                    >
-                      OP.GG
-                    </a>
-                    <a
-                      v-if="reg.links.leagueOfGraphs"
-                      :href="reg.links.leagueOfGraphs"
-                      target="_blank"
-                      rel="noopener"
-                      class="tracker-pill"
-                    >
-                      LoG
-                    </a>
-                    <a
-                      v-if="reg.links.dpm"
-                      :href="reg.links.dpm"
-                      target="_blank"
-                      rel="noopener"
-                      class="tracker-pill"
-                    >
-                      DPM
-                    </a>
-                  </div>
+              <td class="col-actions" @click.stop>
+                <div class="row-actions-group">
+                  <a
+                    v-if="reg.links.opgg"
+                    :href="reg.links.opgg"
+                    target="_blank"
+                    rel="noopener"
+                    class="hover-action-pill"
+                  >
+                    OP.GG
+                  </a>
 
                   <button
                     v-if="!isBot(reg)"
                     type="button"
-                    class="icon-row-btn sync"
+                    class="hover-action-btn"
                     :disabled="isSyncingRiot"
                     :title="t('adminRegistrations.table.syncOneHint')"
                     @click="syncRiotStats([reg.id])"
@@ -1193,11 +1452,11 @@ onUnmounted(() => {
 
                   <button
                     type="button"
-                    class="icon-row-btn danger"
-                    :title="t('adminRegistrations.table.deleteRowHint')"
-                    @click="removeSingle(reg)"
+                    class="inspect-btn"
+                    :title="t('adminRegistrations.table.inspectHint')"
+                    @click="inspectedRegId = reg.id"
                   >
-                    ✕
+                    ›
                   </button>
                 </div>
               </td>
@@ -1206,6 +1465,347 @@ onUnmounted(() => {
         </table>
       </div>
     </div>
+
+    <!-- Slide-Over Player Inspection Drawer -->
+    <Transition name="drawer-fade">
+      <div v-if="inspectedReg" class="drawer-backdrop" @click="inspectedRegId = null">
+        <aside class="inspection-drawer" @click.stop>
+          <div class="drawer-top-bar">
+            <span class="drawer-eyebrow">{{ t('adminRegistrations.drawer.eyebrow') }}</span>
+            <div class="drawer-nav-btns">
+              <button
+                type="button"
+                class="drawer-icon-btn"
+                :title="t('adminRegistrations.drawer.prevPlayer')"
+                @click="stepInspected(-1)"
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                class="drawer-icon-btn"
+                :title="t('adminRegistrations.drawer.nextPlayer')"
+                @click="stepInspected(1)"
+              >
+                ↓
+              </button>
+              <button
+                type="button"
+                class="drawer-icon-btn close"
+                @click="inspectedRegId = null"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <!-- Player Identity Header -->
+          <div class="drawer-profile-card">
+            <div v-if="isBot(inspectedReg)" class="bot-avatar large">BOT</div>
+            <img
+              v-else
+              :src="getAvatarSrc(inspectedReg)"
+              :alt="inspectedReg.user.username"
+              class="avatar large"
+              @error="handleAvatarError(inspectedReg.id)"
+            />
+
+            <div class="drawer-identity">
+              <div class="drawer-riot-row">
+                <button
+                  type="button"
+                  class="drawer-riot-btn"
+                  :title="t('adminRegistrations.table.copyRiotIdHint')"
+                  @click="copyText(inspectedReg.riotId || inspectedReg.user.username)"
+                >
+                  {{ inspectedReg.riotId || inspectedReg.user.username }}
+                </button>
+                <span v-if="inspectedReg.region" class="region-pill">
+                  {{ formatRegionBadge(inspectedReg.region) }}
+                </span>
+              </div>
+
+              <div class="drawer-discord-row">
+                <input
+                  v-if="editingNameId === inspectedReg.id"
+                  v-model="editingNameDraft"
+                  type="text"
+                  class="inline-name-input"
+                  @blur="commitEditName(inspectedReg)"
+                  @keyup.enter="commitEditName(inspectedReg)"
+                  @keyup.esc="editingNameId = null"
+                />
+                <button
+                  v-else
+                  type="button"
+                  v-if="!isBot(inspectedReg)"
+                  class="discord-edit-btn"
+                  :title="t('adminRegistrations.table.editDiscordHint')"
+                  @click="startEditName(inspectedReg)"
+                >
+                  @{{ inspectedReg.user.username }}
+                </button>
+                <button
+                  type="button"
+                  class="discord-id-copy"
+                  @click="copyText(inspectedReg.user.discordId)"
+                >
+                  ID: {{ inspectedReg.user.discordId }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Automated Audit Section -->
+          <div class="drawer-section">
+            <h3 class="drawer-section-title">
+              {{ t('adminRegistrations.drawer.flagsSection') }}
+            </h3>
+            <div v-if="getAuditFlags(inspectedReg).length > 0" class="drawer-flags-list">
+              <div
+                v-for="flag in getAuditFlags(inspectedReg)"
+                :key="flag.code"
+                class="drawer-flag-item"
+                :class="flag.severity"
+              >
+                <strong>{{ flag.label }}</strong>
+                <p>{{ flag.description }}</p>
+              </div>
+            </div>
+            <div v-else class="drawer-ok-box">
+              ✓ {{ t('adminRegistrations.flags.allClear') }}
+            </div>
+          </div>
+
+          <!-- Moderation Controls -->
+          <div class="drawer-section">
+            <h3 class="drawer-section-title">
+              {{ t('adminRegistrations.drawer.controlsSection') }}
+            </h3>
+
+            <div class="drawer-control-row">
+              <span>{{ t('adminRegistrations.drawer.rankLabel') }}</span>
+              <select
+                class="rank-select"
+                :value="cleanRankLabel(inspectedReg.lolRank)"
+                @change="handleRankChange(inspectedReg, $event)"
+              >
+                <option
+                  v-for="opt in rankSelectOptions(inspectedReg.lolRank)"
+                  :key="opt"
+                  :value="opt"
+                >
+                  {{ opt }}
+                </option>
+              </select>
+            </div>
+
+            <div v-if="isBudgetMode" class="drawer-control-row">
+              <span>{{ t('adminRegistrations.drawer.costLabel') }}</span>
+              <div class="cost-inline-editor">
+                <button
+                  type="button"
+                  class="step-btn"
+                  :disabled="(Number(inspectedReg.cost) || 0) <= 0"
+                  @click="stepCost(inspectedReg, -1)"
+                >
+                  −
+                </button>
+                <input
+                  type="number"
+                  min="0"
+                  max="999"
+                  class="cost-input"
+                  :class="{ custom: inspectedReg.customCost !== null }"
+                  :value="inspectedReg.cost ?? 0"
+                  @change="
+                    costDraft = Number(($event.target as HTMLInputElement).value);
+                    commitInlineCost(inspectedReg)
+                  "
+                />
+                <button type="button" class="step-btn" @click="stepCost(inspectedReg, 1)">+</button>
+                <button
+                  v-if="inspectedReg.customCost !== null"
+                  type="button"
+                  class="tool-btn compact ghost"
+                  @click="patchRegistration(inspectedReg, { customCost: null })"
+                >
+                  {{
+                    t('adminRegistrations.drawer.resetCostBtn', {
+                      cost: defaultTierCost(inspectedReg.lolRank),
+                    })
+                  }}
+                </button>
+              </div>
+            </div>
+
+            <div class="drawer-control-row">
+              <span>{{ t('adminRegistrations.drawer.captainLabel') }}</span>
+              <button
+                type="button"
+                :class="[
+                  'captain-toggle',
+                  inspectedReg.isCaptainWilling ? 'is-willing' : 'not-willing',
+                ]"
+                @click="
+                  patchRegistration(inspectedReg, {
+                    isCaptainWilling: !inspectedReg.isCaptainWilling,
+                  })
+                "
+              >
+                {{
+                  inspectedReg.isCaptainWilling
+                    ? t('adminRegistrations.drawer.removeCaptain')
+                    : t('adminRegistrations.drawer.makeCaptain')
+                }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Stats & Roles -->
+          <div class="drawer-section">
+            <h3 class="drawer-section-title">
+              {{ t('adminRegistrations.drawer.statsSection') }}
+            </h3>
+            <div v-if="inspectedReg.stats?.solo && (inspectedReg.stats.solo.games ?? 0) > 0" class="drawer-stats-card">
+              <div class="stat-main-line">
+                <strong>
+                  {{ inspectedReg.stats.solo.tier || cleanRankLabel(inspectedReg.lolRank) }}
+                  {{ inspectedReg.stats.solo.division || '' }}
+                </strong>
+                <span v-if="typeof inspectedReg.stats.solo.lp === 'number'">
+                  · {{ inspectedReg.stats.solo.lp }} LP
+                </span>
+              </div>
+              <div class="stat-sub-line">
+                <span>
+                  {{
+                    t('adminRegistrations.drawer.soloRecord', {
+                      wins: inspectedReg.stats.solo.wins ?? 0,
+                      losses: inspectedReg.stats.solo.losses ?? 0,
+                      games: inspectedReg.stats.solo.games ?? 0,
+                    })
+                  }}
+                </span>
+                <strong :class="{ 'good-wr': (inspectedReg.stats.solo.winrate ?? 0) >= 53 }">
+                  {{ inspectedReg.stats.solo.winrate }}% WR
+                </strong>
+              </div>
+            </div>
+            <p v-else class="drawer-muted-note">{{ t('adminRegistrations.drawer.noStats') }}</p>
+
+            <div v-if="inspectedReg.stats?.mainRoles?.length" class="drawer-roles-list">
+              <div
+                v-for="role in inspectedReg.stats.mainRoles"
+                :key="role"
+                class="drawer-role-item"
+              >
+                <img
+                  v-if="getRoleIcon(role)"
+                  :src="getRoleIcon(role)!"
+                  :alt="getRoleLabel(role)"
+                  class="role-icon"
+                />
+                <span class="dr-name">{{ getRoleLabel(role) }}</span>
+                <span
+                  v-if="typeof inspectedReg.stats?.rolePercentages?.[role] === 'number'"
+                  class="dr-pct"
+                >
+                  {{ inspectedReg.stats.rolePercentages[role] }}%
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Linked Smurfs -->
+          <div v-if="(inspectedReg.secondaryAccounts?.length ?? 0) > 0" class="drawer-section">
+            <h3 class="drawer-section-title">
+              {{
+                t('adminRegistrations.drawer.smurfsSection', {
+                  count: inspectedReg.secondaryAccounts!.length,
+                })
+              }}
+            </h3>
+            <div class="drawer-smurfs-list">
+              <button
+                v-for="(acc, idx) in inspectedReg.secondaryAccounts"
+                :key="idx"
+                type="button"
+                class="drawer-smurf-row"
+                :title="t('adminRegistrations.table.copyRiotIdHint')"
+                @click="copyText(acc.riotId)"
+              >
+                <span class="smurf-riot">{{ acc.riotId || '—' }}</span>
+                <span v-if="acc.region" class="region-pill">
+                  {{ formatRegionBadge(acc.region) }}
+                </span>
+                <span class="smurf-rank">{{ cleanRankLabel(acc.lolRank) }}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Trackers & Footer Actions -->
+          <div class="drawer-section">
+            <h3 class="drawer-section-title">
+              {{ t('adminRegistrations.drawer.trackersSection') }}
+            </h3>
+            <div class="drawer-trackers">
+              <a
+                v-if="inspectedReg.links.opgg"
+                :href="inspectedReg.links.opgg"
+                target="_blank"
+                rel="noopener"
+                class="tracker-pill"
+              >
+                OP.GG ↗
+              </a>
+              <a
+                v-if="inspectedReg.links.leagueOfGraphs"
+                :href="inspectedReg.links.leagueOfGraphs"
+                target="_blank"
+                rel="noopener"
+                class="tracker-pill"
+              >
+                LeagueOfGraphs ↗
+              </a>
+              <a
+                v-if="inspectedReg.links.dpm"
+                :href="inspectedReg.links.dpm"
+                target="_blank"
+                rel="noopener"
+                class="tracker-pill"
+              >
+                DPM.LOL ↗
+              </a>
+            </div>
+          </div>
+
+          <div class="drawer-footer">
+            <button
+              v-if="!isBot(inspectedReg)"
+              type="button"
+              class="tool-btn sync-btn"
+              :disabled="isSyncingRiot"
+              @click="syncRiotStats([inspectedReg.id])"
+            >
+              {{
+                syncingRowId === inspectedReg.id
+                  ? t('adminRegistrations.drawer.syncingBtn')
+                  : t('adminRegistrations.drawer.syncBtn')
+              }}
+            </button>
+
+            <button
+              type="button"
+              class="tool-btn danger"
+              @click="removeSingle(inspectedReg)"
+            >
+              {{ t('adminRegistrations.drawer.deleteBtn') }}
+            </button>
+          </div>
+        </aside>
+      </div>
+    </Transition>
   </div>
 </template>
 
@@ -1225,7 +1825,7 @@ onUnmounted(() => {
 }
 
 .admin-shell {
-  max-width: 1360px;
+  max-width: 1340px;
   margin: 0 auto;
   position: relative;
 }
@@ -1234,7 +1834,7 @@ onUnmounted(() => {
   position: fixed;
   right: 24px;
   bottom: 24px;
-  z-index: 90;
+  z-index: 120;
   background: rgba(16, 14, 26, 0.96);
   border: 1px solid rgba(216, 195, 165, 0.45);
   color: var(--champagne);
@@ -1339,7 +1939,7 @@ onUnmounted(() => {
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 10px;
   padding: 10px 16px;
-  min-width: 122px;
+  min-width: 126px;
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1379,11 +1979,162 @@ onUnmounted(() => {
   color: #fb7185;
 }
 
+/* Pool Health & Captains Strip */
+.pool-health-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 960px) {
+  .pool-health-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.health-card {
+  background: var(--bg-surface);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.health-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.health-title {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+}
+
+.health-hint {
+  font-size: 11px;
+  color: #6f6a7d;
+}
+
+.clear-link-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: 11px;
+  color: var(--champagne);
+  cursor: pointer;
+}
+
+.role-balance-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.role-balance-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--pearl);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.role-balance-pill img {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+}
+
+.role-balance-pill .rb-name {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.role-balance-pill .rb-count {
+  font-size: 12px;
+  color: var(--pearl);
+}
+
+.role-balance-pill.deficit {
+  border-color: rgba(251, 191, 36, 0.35);
+  background: rgba(251, 191, 36, 0.07);
+}
+
+.role-balance-pill.deficit .rb-count {
+  color: #fbbf24;
+}
+
+.role-balance-pill.active,
+.role-balance-pill:hover {
+  border-color: rgba(216, 195, 165, 0.5);
+  background: rgba(216, 195, 165, 0.12);
+}
+
+.captains-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.captain-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: rgba(52, 211, 153, 0.1);
+  border: 1px solid rgba(52, 211, 153, 0.32);
+  color: var(--pearl);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.captain-chip:hover {
+  background: rgba(52, 211, 153, 0.18);
+  border-color: rgba(52, 211, 153, 0.55);
+}
+
+.cap-star {
+  color: #34d399;
+  font-size: 11px;
+}
+
+.cap-name {
+  font-weight: 600;
+}
+
+.cap-meta {
+  font-size: 11px;
+  color: #a7f3d0;
+}
+
+.captain-chip.empty {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px dashed rgba(255, 255, 255, 0.14);
+  color: #6f6a7d;
+  font-size: 11px;
+  cursor: default;
+}
+
+/* Dev Sandbox */
 .dev-sandbox-bar {
   background: linear-gradient(135deg, rgba(225, 29, 72, 0.07), rgba(147, 51, 234, 0.07));
   border: 1px solid rgba(225, 29, 72, 0.25);
   border-radius: 10px;
-  padding: 10px 14px;
+  padding: 9px 14px;
   margin-bottom: 14px;
   display: flex;
   flex-direction: column;
@@ -1483,6 +2234,12 @@ onUnmounted(() => {
   color: var(--muted);
 }
 
+.tool-btn.ghost.active-outline {
+  color: #d8b4fe;
+  border-color: rgba(168, 85, 247, 0.5);
+  background: rgba(147, 51, 234, 0.14);
+}
+
 .tool-btn.sync-btn {
   border-color: rgba(56, 189, 248, 0.35);
   color: #bae6fd;
@@ -1513,6 +2270,7 @@ onUnmounted(() => {
   background: rgba(239, 68, 68, 0.2);
 }
 
+/* Filter Toolbar */
 .filter-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -1546,15 +2304,9 @@ onUnmounted(() => {
   color: var(--pearl);
 }
 
-.filter-chip.bot-hide-chip {
-  border-color: rgba(147, 51, 234, 0.35);
-  color: #d8b4fe;
-}
-
-.filter-chip.bot-hide-chip.active {
-  background: rgba(147, 51, 234, 0.22);
-  border-color: rgba(168, 85, 247, 0.65);
-  color: #f3e8ff;
+.filter-chip.attention-chip.has-items {
+  border-color: rgba(251, 191, 36, 0.35);
+  color: #fde68a;
 }
 
 .filter-chip.active {
@@ -1564,7 +2316,7 @@ onUnmounted(() => {
 }
 
 .search-input {
-  min-width: 250px;
+  min-width: 245px;
 }
 
 .bulk-bar {
@@ -1601,6 +2353,7 @@ onUnmounted(() => {
   border-color: rgba(239, 68, 68, 0.35);
 }
 
+/* Calm Read-First Table */
 .table-wrapper {
   background: var(--bg-surface);
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -1616,7 +2369,7 @@ onUnmounted(() => {
 
 .registrations-table th,
 .registrations-table td {
-  padding: 9px 12px;
+  padding: 10px 12px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   vertical-align: middle;
 }
@@ -1647,12 +2400,21 @@ onUnmounted(() => {
   opacity: 0.8;
 }
 
-.registrations-table tbody tr:hover {
-  background: rgba(255, 255, 255, 0.025);
+.roster-row {
+  cursor: pointer;
+  transition: background 0.14s;
 }
 
-.registrations-table tbody tr.row-selected {
+.roster-row:hover {
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.roster-row.row-selected {
   background: rgba(225, 29, 72, 0.08);
+}
+
+.roster-row.row-inspected {
+  background: rgba(216, 195, 165, 0.08);
 }
 
 .col-check {
@@ -1673,11 +2435,17 @@ onUnmounted(() => {
 
 .avatar,
 .bot-avatar {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-radius: 50%;
   object-fit: cover;
   flex-shrink: 0;
+}
+
+.avatar.large,
+.bot-avatar.large {
+  width: 44px;
+  height: 44px;
 }
 
 .bot-avatar {
@@ -1687,9 +2455,9 @@ onUnmounted(() => {
   font-size: 9px;
   font-weight: 800;
   letter-spacing: 0.06em;
-  background: rgba(147, 51, 234, 0.22);
+  background: rgba(147, 51, 234, 0.2);
   color: #d8b4fe;
-  border: 1px solid rgba(147, 51, 234, 0.45);
+  border: 1px solid rgba(147, 51, 234, 0.4);
 }
 
 .user-info {
@@ -1727,13 +2495,18 @@ onUnmounted(() => {
   padding: 1px 5px;
   border-radius: 4px;
   color: var(--champagne);
-  background: rgba(216, 195, 165, 0.12);
-  border: 1px solid rgba(216, 195, 165, 0.25);
+  background: rgba(216, 195, 165, 0.1);
+  border: 1px solid rgba(216, 195, 165, 0.24);
 }
 
-.twink-wrap {
-  position: relative;
-  display: inline-flex;
+.bot-tag {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(147, 51, 234, 0.18);
+  color: #d8b4fe;
 }
 
 .twink-pill {
@@ -1743,119 +2516,52 @@ onUnmounted(() => {
   border-radius: 4px;
   color: #93c5fd;
   background: rgba(59, 130, 246, 0.14);
-  border: 1px solid rgba(59, 130, 246, 0.32);
-  cursor: pointer;
-  transition: all 0.15s;
-}
-
-.twink-pill:hover {
-  background: rgba(59, 130, 246, 0.24);
-  border-color: rgba(147, 197, 253, 0.55);
-}
-
-.twinks-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  z-index: 40;
-  min-width: 245px;
-  background: rgba(13, 11, 22, 0.98);
-  border: 1px solid rgba(216, 195, 165, 0.35);
-  border-radius: 8px;
-  padding: 8px;
-  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.85);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.twinks-popover-head {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--muted);
-  padding: 2px 6px 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.twink-item-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: transparent;
-  border: 0;
-  border-radius: 5px;
-  padding: 5px 6px;
-  color: var(--pearl);
-  font-size: 12px;
-  cursor: pointer;
-  text-align: left;
-}
-
-.twink-item-row:hover {
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.twink-name {
-  font-weight: 600;
-  flex: 1;
-}
-
-.twink-rank {
-  font-size: 11px;
-  color: var(--champagne);
 }
 
 .discord-sub-line {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+/* Audit Flags */
+.flags-cluster {
   display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  color: var(--muted);
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
-.discord-edit-btn {
-  background: transparent;
-  border: 0;
-  padding: 0;
-  color: var(--muted);
-  font-size: 11px;
-  cursor: pointer;
-}
-
-.discord-edit-btn:hover {
-  color: var(--champagne);
-  text-decoration: underline;
-}
-
-.inline-name-input {
-  background: rgba(7, 6, 11, 0.95);
-  border: 1px solid var(--champagne);
-  color: var(--pearl);
-  font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  outline: none;
-}
-
-.bot-tag {
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: rgba(147, 51, 234, 0.2);
-  color: #d8b4fe;
-  border: 1px solid rgba(147, 51, 234, 0.35);
-}
-
-.discord-id {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+.audit-pill {
   font-size: 10px;
-  color: #6f6a7d;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 5px;
+  white-space: nowrap;
 }
 
+.audit-pill.danger {
+  background: rgba(225, 29, 72, 0.18);
+  color: #fda4af;
+  border: 1px solid rgba(225, 29, 72, 0.4);
+}
+
+.audit-pill.warn {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.38);
+}
+
+.audit-pill.muted {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.clean-check {
+  color: rgba(52, 211, 153, 0.65);
+  font-size: 12px;
+}
+
+/* Roles */
 .role-pair {
   display: inline-flex;
   align-items: center;
@@ -1869,21 +2575,15 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(216, 195, 165, 0.11);
-  border: 1px solid rgba(216, 195, 165, 0.28);
-  overflow: hidden;
+  background: rgba(216, 195, 165, 0.1);
+  border: 1px solid rgba(216, 195, 165, 0.25);
 }
 
 .role-slot.secondary {
-  opacity: 0.56;
+  opacity: 0.55;
   background: rgba(255, 255, 255, 0.03);
-  border-color: rgba(255, 255, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.08);
   filter: grayscale(0.35);
-}
-
-.role-slot.empty {
-  background: rgba(255, 255, 255, 0.015);
-  border: 1px dashed rgba(255, 255, 255, 0.12);
 }
 
 .role-icon {
@@ -1897,44 +2597,97 @@ onUnmounted(() => {
   color: var(--muted);
 }
 
-.rank-inline {
+/* Click-to-edit Rank Pill */
+.rank-pill-btn {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid transparent;
+  color: var(--pearl);
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 12px;
+  cursor: pointer;
   white-space: nowrap;
+  transition: all 0.15s;
+}
+
+.rank-pill-btn:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: rgba(216, 195, 165, 0.35);
+}
+
+.rank-tier-text {
+  font-weight: 600;
+}
+
+.rank-wr-text {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.rank-wr-text.good-wr {
+  color: #6ee7b7;
+}
+
+.edit-caret {
+  font-size: 10px;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.roster-row:hover .edit-caret {
+  opacity: 1;
 }
 
 .rank-select {
-  background: rgba(7, 6, 11, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(7, 6, 11, 0.95);
+  border: 1px solid var(--champagne);
   color: var(--pearl);
-  padding: 5px 8px;
+  padding: 4px 8px;
   border-radius: 6px;
   font-size: 12px;
   cursor: pointer;
 }
 
-.rank-select:hover {
-  border-color: var(--champagne);
-}
-
-.wr-pill {
-  font-size: 11px;
-  font-weight: 600;
-  color: #b4aec2;
+/* Click-to-edit Cost Pill */
+.cost-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 38px;
+  justify-content: center;
+  padding: 4px 9px;
+  border-radius: 6px;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  padding: 3px 7px;
-  border-radius: 5px;
+  border: 1px solid transparent;
+  color: var(--pearl);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s;
 }
 
-.wr-pill.good-wr {
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.1);
-  border-color: rgba(16, 185, 129, 0.25);
+.cost-pill-btn:hover {
+  border-color: rgba(216, 195, 165, 0.4);
+  background: rgba(255, 255, 255, 0.08);
 }
 
-.cost-stepper {
+.cost-pill-btn.custom {
+  color: var(--champagne);
+  background: rgba(216, 195, 165, 0.12);
+  border-color: rgba(216, 195, 165, 0.35);
+}
+
+.custom-dot {
+  color: var(--champagne);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.cost-inline-editor {
   display: inline-flex;
   align-items: center;
   gap: 3px;
@@ -1944,8 +2697,8 @@ onUnmounted(() => {
   width: 24px;
   height: 26px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
   color: var(--pearl);
   font-size: 13px;
   font-weight: 700;
@@ -1953,7 +2706,6 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: all 0.14s;
 }
 
 .step-btn:hover:not(:disabled) {
@@ -1967,10 +2719,10 @@ onUnmounted(() => {
 }
 
 .cost-input {
-  width: 42px;
+  width: 44px;
   height: 26px;
-  background: rgba(7, 6, 11, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(7, 6, 11, 0.95);
+  border: 1px solid var(--champagne);
   color: var(--pearl);
   padding: 0 4px;
   border-radius: 5px;
@@ -1988,17 +2740,6 @@ onUnmounted(() => {
   margin: 0;
 }
 
-.cost-input:focus,
-.cost-input:hover {
-  border-color: var(--champagne);
-}
-
-.cost-input.custom {
-  border-color: rgba(216, 195, 165, 0.55);
-  color: var(--champagne);
-  background: rgba(216, 195, 165, 0.1);
-}
-
 .cost-reset-btn {
   background: transparent;
   border: 1px solid rgba(216, 195, 165, 0.35);
@@ -2008,18 +2749,11 @@ onUnmounted(() => {
   border-radius: 5px;
   font-size: 12px;
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s;
 }
 
-.cost-reset-btn:hover {
-  background: rgba(216, 195, 165, 0.16);
-}
-
+/* Captain Toggle */
 .captain-toggle {
-  padding: 5px 11px;
+  padding: 4px 10px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
@@ -2035,86 +2769,421 @@ onUnmounted(() => {
 }
 
 .captain-toggle.not-willing {
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(255, 255, 255, 0.03);
   color: var(--muted);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.09);
 }
 
 .captain-toggle:hover {
   border-color: var(--champagne);
 }
 
-.actions-cluster {
+/* Row Actions */
+.row-actions-group {
   display: inline-flex;
   align-items: center;
   justify-content: flex-end;
   gap: 6px;
 }
 
-.links-group {
-  display: inline-flex;
-  gap: 4px;
-  margin-right: 4px;
+.hover-action-pill,
+.hover-action-btn {
+  opacity: 0;
+  transition: opacity 0.15s, border-color 0.15s, color 0.15s;
 }
 
-.tracker-pill {
-  padding: 4px 7px;
+.roster-row:hover .hover-action-pill,
+.roster-row:hover .hover-action-btn {
+  opacity: 1;
+}
+
+.hover-action-pill {
+  padding: 3px 7px;
   border-radius: 5px;
   text-decoration: none;
   font-weight: 700;
   font-size: 10px;
-  letter-spacing: 0.04em;
   color: #c4bed0;
   background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.11);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.hover-action-pill:hover {
+  color: var(--champagne);
+  border-color: rgba(216, 195, 165, 0.4);
+}
+
+.hover-action-btn {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #bae6fd;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.inspect-btn {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.roster-row:hover .inspect-btn {
+  color: var(--champagne);
+  border-color: rgba(216, 195, 165, 0.35);
+}
+
+/* Slide-Over Inspection Drawer */
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: rgba(4, 3, 8, 0.68);
+  backdrop-filter: blur(4px);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.inspection-drawer {
+  width: min(440px, 100vw);
+  height: 100%;
+  background: #0d0b16;
+  border-left: 1px solid rgba(216, 195, 165, 0.22);
+  padding: 22px 22px 28px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-shadow: -20px 0 50px rgba(0, 0, 0, 0.85);
+}
+
+.drawer-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.drawer-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--champagne);
+}
+
+.drawer-nav-btns {
+  display: flex;
+  gap: 6px;
+}
+
+.drawer-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--pearl);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.drawer-icon-btn:hover {
+  border-color: var(--champagne);
+  color: var(--champagne);
+}
+
+.drawer-profile-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.drawer-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.drawer-riot-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.drawer-riot-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--pearl);
+  cursor: pointer;
+  text-align: left;
+}
+
+.drawer-riot-btn:hover {
+  color: var(--champagne);
+}
+
+.drawer-discord-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.discord-edit-btn {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.discord-edit-btn:hover {
+  color: var(--champagne);
+  text-decoration: underline;
+}
+
+.discord-id-copy {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.discord-id-copy:hover {
+  color: var(--pearl);
+}
+
+.inline-name-input {
+  background: rgba(7, 6, 11, 0.95);
+  border: 1px solid var(--champagne);
+  color: var(--pearl);
+  font-size: 12px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  outline: none;
+}
+
+.drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.drawer-section-title {
+  margin: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: var(--muted);
+}
+
+.drawer-flags-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.drawer-flag-item {
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.drawer-flag-item p {
+  margin: 4px 0 0;
+  font-size: 11px;
+  opacity: 0.9;
+}
+
+.drawer-flag-item.danger {
+  background: rgba(225, 29, 72, 0.14);
+  border: 1px solid rgba(225, 29, 72, 0.35);
+  color: #fda4af;
+}
+
+.drawer-flag-item.warn {
+  background: rgba(245, 158, 11, 0.13);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fde68a;
+}
+
+.drawer-flag-item.muted {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--muted);
+}
+
+.drawer-ok-box {
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: rgba(52, 211, 153, 0.09);
+  border: 1px solid rgba(52, 211, 153, 0.25);
+  color: #6ee7b7;
+  font-size: 12px;
+}
+
+.drawer-control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.drawer-stats-card {
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.stat-main-line {
+  font-size: 14px;
+  color: var(--champagne);
+}
+
+.stat-sub-line {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.stat-sub-line strong.good-wr {
+  color: #6ee7b7;
+}
+
+.drawer-muted-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.drawer-roles-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.drawer-role-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+}
+
+.dr-pct {
+  color: var(--champagne);
+  font-weight: 600;
+}
+
+.drawer-smurfs-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.drawer-smurf-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: var(--pearl);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+}
+
+.drawer-smurf-row:hover {
+  border-color: rgba(216, 195, 165, 0.4);
+}
+
+.smurf-riot {
+  font-weight: 600;
+  flex: 1;
+}
+
+.smurf-rank {
+  color: var(--champagne);
+  font-weight: 600;
+}
+
+.drawer-trackers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.tracker-pill {
+  padding: 6px 11px;
+  border-radius: 6px;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 11px;
+  color: #c4bed0;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   transition: all 0.15s;
 }
 
 .tracker-pill:hover {
   color: var(--champagne);
-  border-color: rgba(216, 195, 165, 0.4);
-  background: rgba(216, 195, 165, 0.08);
+  border-color: rgba(216, 195, 165, 0.45);
 }
 
-.icon-row-btn {
-  background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--muted);
-  width: 26px;
-  height: 26px;
-  border-radius: 6px;
-  font-size: 12px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s;
-}
-
-.icon-row-btn.sync:hover:not(:disabled) {
-  background: rgba(56, 189, 248, 0.16);
-  border-color: rgba(56, 189, 248, 0.5);
-  color: #bae6fd;
-}
-
-.icon-row-btn.danger:hover {
-  background: rgba(239, 68, 68, 0.2);
-  border-color: rgba(239, 68, 68, 0.5);
-  color: #fca5a5;
-}
-
-.icon-row-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
+.drawer-footer {
+  margin-top: auto;
+  padding-top: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .fade-enter-active,
-.fade-leave-active {
+.fade-leave-active,
+.drawer-fade-enter-active,
+.drawer-fade-leave-active {
   transition: opacity 0.2s ease;
 }
 
 .fade-enter-from,
-.fade-leave-to {
+.fade-leave-to,
+.drawer-fade-enter-from,
+.drawer-fade-leave-to {
   opacity: 0;
 }
 </style>
