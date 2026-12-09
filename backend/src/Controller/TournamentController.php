@@ -504,6 +504,8 @@ class TournamentController extends AbstractController
                 'tierSlug' => $rankResolver->getTierSlug($lolRank),
                 'secondaryAccounts' => $reg->getSecondaryAccounts(),
                 'isCaptainWilling' => $reg->isCaptainWilling(),
+                'cost' => $rankResolver->getRegistrationCost($tournament, $reg),
+                'customCost' => $reg->getCustomCost(),
                 'links' => [
                     'opgg' => $reg->getOpggUrl(),
                     'leagueOfGraphs' => $reg->getLeagueofgraphsUrl(),

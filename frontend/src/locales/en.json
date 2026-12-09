@@ -496,10 +496,10 @@
       "randomizeRanks": "🎲 Shuffle Ranks",
       "clearBots": "Clear Bots ({count})",
       "seedError": "Failed to seed bots",
-      "toggleExpand": "Generator options",
-      "toggleCollapse": "Collapse",
-      "expandBar": "Expand",
-      "collapseBar": "Collapse"
+      "toggleExpand": "More options",
+      "toggleCollapse": "More options",
+      "expandBar": "Expand generator",
+      "collapseBar": "Collapse bar"
     },
     "filters": {
       "all": "All ({count})",

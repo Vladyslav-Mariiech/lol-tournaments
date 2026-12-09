@@ -496,10 +496,10 @@
       "randomizeRanks": "🎲 Перемешать ранги",
       "clearBots": "Очистить ботов ({count})",
       "seedError": "Ошибка генерации ботов",
-      "toggleExpand": "Настройки генератора",
-      "toggleCollapse": "Свернуть",
-      "expandBar": "Развернуть",
-      "collapseBar": "Свернуть"
+      "toggleExpand": "Доп. опции",
+      "toggleCollapse": "Доп. опции",
+      "expandBar": "Открыть генератор",
+      "collapseBar": "Свернуть панель"
     },
     "filters": {
       "all": "Все ({count})",
