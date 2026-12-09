@@ -1,16 +1,36 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { TournamentHub } from '@/types/tournament'
 
-const props = defineProps<{
-  hub: TournamentHub
-  captainsCount: number
-}>()
+export interface TournamentHeroInfo {
+  id: number
+  name: string
+  format?: string
+  status?: string
+  maxTeams: number
+  registeredTeams: number
+  draftMode?: 'budget' | 'free'
+  teamBudget?: number | null
+  bannerUrl?: string | null
+}
+
+const props = withDefaults(
+  defineProps<{
+    hub: TournamentHeroInfo
+    captainsCount: number
+    sectionTag?: string
+    liveConnected?: boolean | null
+  }>(),
+  {
+    sectionTag: '',
+    liveConnected: null,
+  },
+)
 
 const { t } = useI18n({ useScope: 'global' })
 
 const localizedStatus = computed(() => {
+  const status = props.hub.status || 'registration'
   const map: Record<string, string> = {
     registration: t('tournaments.statuses.registration'),
     closed: t('tournaments.statuses.closed'),
@@ -20,7 +40,7 @@ const localizedStatus = computed(() => {
     completed: t('tournaments.statuses.completed'),
     cancelled: t('tournaments.statuses.cancelled'),
   }
-  return map[props.hub.status] || props.hub.status
+  return map[status] || status
 })
 
 const targetPlayersCount = computed(() =>
@@ -43,24 +63,38 @@ const fillPercent = computed(() => {
     ></div>
 
     <div class="hero-inner">
-      <div v-if="$slots.nav" class="hero-nav-slot">
-        <slot name="nav" />
+      <div v-if="$slots.nav || $slots['nav-right']" class="hero-nav-slot">
+        <div class="hero-nav-left">
+          <slot name="nav" />
+        </div>
+        <div v-if="$slots['nav-right']" class="hero-nav-right">
+          <slot name="nav-right" />
+        </div>
       </div>
 
       <div class="hero-header-row">
         <div class="hero-title-group">
           <div class="hero-badges">
-            <span class="status-pill" :class="hub.status">
+            <span class="status-pill" :class="hub.status || 'registration'">
               <span class="status-dot"></span>
               <span>{{ localizedStatus }}</span>
             </span>
-            <span class="pill-format">{{ hub.format }}</span>
-            <span class="pill-mode">
+            <span v-if="hub.format" class="pill-format">{{ hub.format }}</span>
+            <span v-if="hub.draftMode" class="pill-mode">
               {{
                 hub.draftMode === 'budget'
                   ? t('tournamentHub.draftModeBudget', { budget: hub.teamBudget ?? 30 })
                   : t('tournamentHub.draftModeFree')
               }}
+            </span>
+            <span v-if="sectionTag" class="pill-section">
+              <span
+                v-if="typeof liveConnected === 'boolean'"
+                class="live-sync-dot"
+                :class="{ connected: liveConnected }"
+                title="Live sync"
+              ></span>
+              <span>{{ sectionTag }}</span>
             </span>
           </div>
 
@@ -68,18 +102,20 @@ const fillPercent = computed(() => {
         </div>
 
         <div class="hero-counters">
-          <div class="counter-box">
-            <span class="counter-label">{{ t('tournamentHub.meta.poolSlots') }}</span>
-            <strong class="counter-value">{{ hub.registeredTeams }} / {{ targetPlayersCount }}</strong>
-            <div class="progress-track">
-              <div class="progress-fill" :style="{ width: `${fillPercent}%` }"></div>
+          <slot name="counters">
+            <div class="counter-box">
+              <span class="counter-label">{{ t('tournamentHub.meta.poolSlots') }}</span>
+              <strong class="counter-value">{{ hub.registeredTeams }} / {{ targetPlayersCount }}</strong>
+              <div class="progress-track">
+                <div class="progress-fill" :style="{ width: `${fillPercent}%` }"></div>
+              </div>
             </div>
-          </div>
 
-          <div class="counter-box">
-            <span class="counter-label">{{ t('tournamentHub.meta.readyCaptains') }}</span>
-            <strong class="counter-value">{{ captainsCount }} / {{ hub.maxTeams }}</strong>
-          </div>
+            <div class="counter-box">
+              <span class="counter-label">{{ t('tournamentHub.meta.readyCaptains') }}</span>
+              <strong class="counter-value">{{ captainsCount }} / {{ hub.maxTeams }}</strong>
+            </div>
+          </slot>
         </div>
       </div>
     </div>
@@ -127,7 +163,16 @@ const fillPercent = computed(() => {
 }
 
 .hero-nav-slot {
-  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.hero-nav-left :deep(.tournament-subnav) {
+  margin-bottom: 0;
 }
 
 .hero-header-row {
@@ -153,7 +198,8 @@ const fillPercent = computed(() => {
 
 .status-pill,
 .pill-format,
-.pill-mode {
+.pill-mode,
+.pill-section {
   display: inline-flex;
   align-items: center;
   gap: 7px;
@@ -205,6 +251,24 @@ const fillPercent = computed(() => {
   border: 1px solid rgba(216, 195, 165, 0.26);
 }
 
+.pill-section {
+  background: rgba(255, 255, 255, 0.04);
+  color: #b7b1c6;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.live-sync-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #6b7280;
+}
+
+.live-sync-dot.connected {
+  background: #34d399;
+  box-shadow: 0 0 7px rgba(52, 211, 153, 0.75);
+}
+
 .hero-title {
   font-family: 'Manrope', 'Cormorant Garamond', sans-serif;
   font-size: clamp(30px, 3.6vw, 44px);
@@ -222,8 +286,9 @@ const fillPercent = computed(() => {
   gap: 12px;
 }
 
+.hero-counters :deep(.counter-box),
 .counter-box {
-  min-width: 175px;
+  min-width: 170px;
   background: rgba(7, 6, 11, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 10px;
@@ -234,6 +299,7 @@ const fillPercent = computed(() => {
   backdrop-filter: blur(8px);
 }
 
+.hero-counters :deep(.counter-label),
 .counter-label {
   font-size: 10px;
   font-weight: 700;
@@ -242,10 +308,17 @@ const fillPercent = computed(() => {
   color: #9892a6;
 }
 
+.hero-counters :deep(.counter-value),
 .counter-value {
   font-size: 18px;
   font-weight: 700;
   color: #f4f1f8;
+}
+
+.hero-counters :deep(.counter-sub),
+.counter-sub {
+  font-size: 11px;
+  color: #9892a6;
 }
 
 .progress-track {

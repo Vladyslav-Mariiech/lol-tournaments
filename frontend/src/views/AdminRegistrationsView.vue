@@ -4,6 +4,8 @@ import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
 import AppHeader from '@/components/AppHeader.vue'
+import TournamentSubNav from '@/components/TournamentSubNav.vue'
+import TournamentHubHero from '@/components/tournament-hub/TournamentHubHero.vue'
 import { resolveApiError } from '@/utils/apiError'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import {
@@ -70,11 +72,25 @@ interface TournamentInfo {
   id: number
   name: string
   format?: string
+  status?: string
+  bannerUrl?: string | null
   maxTeams: number
   draftMode?: 'budget' | 'free'
   teamBudget?: number
   rankCosts?: Record<string, number>
 }
+
+const heroHub = computed(() => ({
+  id: tournamentId,
+  name: tournament.value?.name || t('adminRegistrations.loadingTournament'),
+  format: tournament.value?.format || '5v5',
+  status: tournament.value?.status || 'registration',
+  maxTeams: tournament.value?.maxTeams || 4,
+  registeredTeams: registrations.value.length,
+  draftMode: tournament.value?.draftMode || 'budget',
+  teamBudget: tournament.value?.teamBudget ?? 30,
+  bannerUrl: tournament.value?.bannerUrl ?? null,
+}))
 
 interface AuditFlag {
   code: 'higherSmurf' | 'highWinrate' | 'noRoles' | 'unranked'
@@ -800,87 +816,71 @@ onUnmounted(() => {
   <div class="admin-page">
     <AppHeader />
 
-    <div class="admin-shell">
-      <Transition name="fade">
-        <div v-if="toastMsg" class="toast-pill">{{ toastMsg }}</div>
-      </Transition>
+    <Transition name="fade">
+      <div v-if="toastMsg" class="toast-pill">{{ toastMsg }}</div>
+    </Transition>
 
-      <header class="admin-header">
-        <div class="header-left">
-          <div class="nav-strip">
-            <router-link to="/admin" class="nav-pill">
-              {{ t('adminRegistrations.backToAdmin') }}
-            </router-link>
-            <router-link :to="`/tournaments/${tournamentId}`" class="nav-pill">
-              {{ t('adminRegistrations.tournamentPage') }}
-            </router-link>
-            <router-link :to="`/tournaments/${tournamentId}/draft`" class="nav-pill accent">
-              {{ t('adminRegistrations.draftRoom') }}
-            </router-link>
-          </div>
-          <p class="eyebrow">
-            <span
-              class="live-dot"
-              :class="{ connected: realtime.isConnected.value }"
-              title="Live sync"
-            ></span>
-            {{ t('adminRegistrations.eyebrow') }}
-            <span v-if="tournament?.format" class="meta-badge">
-              {{ tournament.format.toUpperCase() }}
-            </span>
-          </p>
-          <h1>{{ tournament?.name || t('adminRegistrations.loadingTournament') }}</h1>
-        </div>
+    <TournamentHubHero
+      :hub="heroHub"
+      :captains-count="captainCount"
+      :section-tag="t('adminRegistrations.eyebrow')"
+      :live-connected="realtime.isConnected.value"
+    >
+      <template #nav>
+        <TournamentSubNav
+          :tournament-id="tournamentId"
+          :registrations-count="registrations.length"
+        />
+      </template>
 
-        <div v-if="tournament" class="kpi-strip">
-          <div class="kpi-card">
-            <span class="kpi-label">{{ t('adminRegistrations.kpi.slots') }}</span>
-            <strong class="kpi-value" :class="{ emerald: isPoolFull }">
-              {{ registrations.length }} / {{ maxPlayerSlots }}
-            </strong>
-            <span class="kpi-sub">
-              {{
-                t('adminRegistrations.kpi.slotsSub', {
-                  humans: humanCount,
-                  bots: botCount,
-                })
-              }}
-            </span>
-          </div>
-
-          <div class="kpi-card">
-            <span class="kpi-label">{{ t('adminRegistrations.kpi.captains') }}</span>
-            <strong class="kpi-value" :class="hasEnoughCaptains ? 'emerald' : 'amber'">
-              {{
-                t('adminRegistrations.kpi.captainsRatio', {
-                  current: captainCount,
-                  needed: requiredTeams,
-                })
-              }}
-            </strong>
-            <span class="kpi-sub">{{ averageRankLabel }}</span>
-          </div>
-
-          <div
-            v-if="isBudgetMode"
-            class="kpi-card"
-            :title="
-              t('adminRegistrations.kpi.poolCostHint', {
-                teams: requiredTeams,
-                budget: tournament.teamBudget ?? 30,
+      <template v-if="tournament && isBudgetMode" #counters>
+        <div class="counter-box">
+          <span class="counter-label">{{ t('adminRegistrations.kpi.slots') }}</span>
+          <strong class="counter-value">{{ registrations.length }} / {{ maxPlayerSlots }}</strong>
+          <span class="counter-sub">
+            {{
+              t('adminRegistrations.kpi.slotsSub', {
+                humans: humanCount,
+                bots: botCount,
               })
-            "
-          >
-            <span class="kpi-label">{{ t('adminRegistrations.kpi.poolCost') }}</span>
-            <strong class="kpi-value" :class="isPoolOverBudget ? 'crimson' : 'champagne'">
-              {{ totalPoolCost }} / {{ totalTeamsBudget }}
-            </strong>
-            <span class="kpi-sub">
-              {{ t('adminRegistrations.kpi.avgCostSub', { avg: averagePlayerCost }) }}
-            </span>
-          </div>
+            }}
+          </span>
         </div>
-      </header>
+
+        <div class="counter-box">
+          <span class="counter-label">{{ t('adminRegistrations.kpi.captains') }}</span>
+          <strong class="counter-value">
+            {{
+              t('adminRegistrations.kpi.captainsRatio', {
+                current: captainCount,
+                needed: requiredTeams,
+              })
+            }}
+          </strong>
+          <span class="counter-sub">{{ averageRankLabel }}</span>
+        </div>
+
+        <div
+          class="counter-box"
+          :title="
+            t('adminRegistrations.kpi.poolCostHint', {
+              teams: requiredTeams,
+              budget: tournament.teamBudget ?? 30,
+            })
+          "
+        >
+          <span class="counter-label">{{ t('adminRegistrations.kpi.poolCost') }}</span>
+          <strong class="counter-value">
+            {{ totalPoolCost }} / {{ totalTeamsBudget }}
+          </strong>
+          <span class="counter-sub">
+            {{ t('adminRegistrations.kpi.avgCostSub', { avg: averagePlayerCost }) }}
+          </span>
+        </div>
+      </template>
+    </TournamentHubHero>
+
+    <div class="admin-shell">
 
       <!-- Pool Health & Captain Readiness Bar -->
       <section v-if="tournament && !isLoading" class="pool-health-grid">
@@ -1815,12 +1815,13 @@ onUnmounted(() => {
   min-height: 100vh;
   background-color: var(--bg-obsidian);
   color: var(--pearl);
-  padding: 96px 4% 72px;
+  padding: 0 0 72px;
 }
 
 .admin-shell {
-  max-width: 1340px;
-  margin: 0 auto;
+  width: 100%;
+  padding: 24px 5% 0;
+  margin: 0;
   position: relative;
 }
 

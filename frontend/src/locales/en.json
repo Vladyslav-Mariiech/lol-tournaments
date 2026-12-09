@@ -131,7 +131,8 @@
       "registrations": "Roster",
       "autoPick": "Auto-pick",
       "completeAll": "Complete",
-      "reset": "Reset"
+      "reset": "Reset",
+      "backShort": "Tournament"
     },
     "setup": {
       "poolCount": "Players in pool:",
@@ -147,7 +148,30 @@
       "launchBtn": "Seed Captains (Roll) & Start Draft",
       "waitingBadge": "WAITING TO START",
       "waitingTitle": "Captain seeding hasn't started yet",
-      "waitingDesc": "As soon as the organizer starts the draw, this page will update automatically."
+      "waitingDesc": "As soon as the organizer starts the draw, this page will update automatically.",
+      "lowTiersNote": "Silver, Bronze, Iron & Unranked use the Gold price ({cost} pts)",
+      "captainsPreviewTitle": "Captain Roll Pool ({ready} / {needed})",
+      "captainEmptySlot": "Open captain slot #{index}",
+      "captainDraftBudget": "For 4 picks: {left} pts",
+      "captainCostTag": "Captain: {cost} pts",
+      "readinessReady": "Pool & economy are ready for captain roll",
+      "readinessNotEnoughPlayers": "Not enough players: need {needed}, currently {current}",
+      "readinessNotEnoughCaptains": "Not enough captains: need {needed}, ready {current}",
+      "readinessBudgetDeficit": "Budget deficit: minimum roster cost is {required} pts vs {total} pts total cap",
+      "readinessCaptainTight": "Captain {name} has too few points left ({left}) for 4 picks (minimum {minNeed} needed)",
+      "managePoolLink": "Open pool moderation →",
+      "economySummary": "Total cap: {total} pts · Min roster cost: {minCost} pts",
+      "rosterTitle": "Waiting Pool Roster",
+      "rosterFilterAll": "All ({count})",
+      "rosterFilterCaptains": "Captains ({count})",
+      "rosterFilterPlayers": "Players ({count})",
+      "rosterSearchPlaceholder": "Search Riot ID or rank...",
+      "rosterEmpty": "No players match current filter",
+      "captainChip": "Captain",
+      "teamOptionFew": "{teams} teams ({players} players)",
+      "ptsUnit": "pts",
+      "captainCostShort": "Cost: {cost}",
+      "captainLeftShort": "Left: {left} pts"
     },
     "command": {
       "roundProgress": "ROUND {current}/{total}",
@@ -576,5 +600,11 @@
       "syncingBtn": "Syncing...",
       "deleteBtn": "Remove from tournament"
     }
+  },
+  "tournamentNav": {
+    "allTournaments": "All tournaments",
+    "overview": "Tournament overview",
+    "registrations": "Registrations",
+    "draftRoom": "Draft room"
   }
 }
