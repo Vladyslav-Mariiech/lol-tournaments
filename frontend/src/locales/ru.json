@@ -30,6 +30,7 @@
     "guestTitle": "ИГРАЙ НА ПРЕДЕЛЕ",
     "authSubtitle": "Закрытые 5v5 и 1v1 кубки сообщества. Заявляй основу и смурфов в один клик и врывайся в сетку.",
     "guestSubtitle": "Любительские турниры League of Legends с балансировкой по рангам Riot ID и капитанским драфтом.",
+    "openTournaments": "ОТКРЫТЬ ТУРНИРЫ ({count})",
     "nearestStart": "БЛИЖАЙШИЙ СТАРТ:",
     "slots": "{registered} / {max} слотов",
     "goToApply": "ПЕРЕЙТИ К ЗАЯВКЕ →",
