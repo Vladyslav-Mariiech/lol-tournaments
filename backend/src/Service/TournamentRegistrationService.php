@@ -20,6 +20,7 @@ class TournamentRegistrationService
         private readonly RiotApiService $riotApiService,
         private readonly EntityManagerInterface $em,
         private readonly LoggerInterface $logger,
+        private readonly ?\App\Service\Riot\RiotAccountStatsSyncService $statsSyncService = null,
     ) {}
 
     /**
@@ -139,6 +140,14 @@ class TournamentRegistrationService
 
         $this->em->persist($registration);
         $this->em->flush();
+
+        if ($primaryAccount->getId() !== null && ($this->statsSyncService === null || !$this->statsSyncService->hasPopulatedStats($primaryAccount->getStatsJson()))) {
+            try {
+                $this->statsSyncService?->syncAccountById($primaryAccount->getId());
+            } catch (\Throwable) {
+                // Не блокируем регистрацию игрока, если Riot API временно недоступен
+            }
+        }
 
         return [$registration];
     }

@@ -352,5 +352,91 @@
     "USER_NOT_FOUND": "Пользователь не найден",
     "SELF_ADMIN_REVOKE_FORBIDDEN": "Нельзя снять права администратора с самого себя",
     "RIOT_ACCOUNT_NOT_FOUND": "Riot-аккаунт не найден"
+  },
+  "tournamentHub": {
+    "backToAll": "← Все турниры",
+    "adminPanel": "Админ-панель",
+    "moderateRoster": "Модерация заявок",
+    "manageDraft": "Комната драфта",
+    "loading": "Загрузка данных турнира...",
+    "liveSync": "LIVE",
+    "pollingSync": "SYNC",
+    "draftModeBudget": "Salary Cap · {budget} pts",
+    "draftModeFree": "Free Draft",
+    "meta": {
+      "startTime": "Старт матчей",
+      "poolSlots": "Участников в пуле",
+      "readyCaptains": "Кандидатов в капитаны",
+      "fillProgress": "Заполнение сетки"
+    },
+    "timeline": {
+      "title": "Расписание этапов",
+      "ratingAdjustment": "Корректировка рейтинга",
+      "ratingAdjustmentDesc": "Фиксация рангов и стоимости игроков",
+      "draft": "Жеребьёвка и драфт",
+      "draftDesc": "Roll капитанов и выбор составов",
+      "start": "Старт турнира",
+      "startDesc": "Начало матчей по сетке"
+    },
+    "banner": {
+      "guestTitle": "Вы просматриваете турнир как гость",
+      "guestDesc": "Войдите через Discord, чтобы подать заявку и отслеживать свой статус.",
+      "loginDiscord": "Войти через Discord",
+      "draftLiveBadge": "ДРАФТ ИДЁТ В ПРЯМОМ ЭФИРЕ",
+      "draftCaptainText": "Вы капитан команды {team} (посев #{seed}). Переходите в комнату выбора!",
+      "draftPickedText": "Вас выбрали в команду {team} (раунд {round}).",
+      "draftPoolText": "Вы в пуле участников — следите за распределением команд в реальном времени.",
+      "draftSpectatorText": "Наблюдайте за формированием составов в прямом эфире.",
+      "enterDraft": "Войти в комнату драфта",
+      "watchDraftLive": "Смотреть драфт LIVE",
+      "completedCaptainTitle": "Вы капитан команды {team}",
+      "completedPlayerTitle": "Ваш состав: {team}",
+      "completedGeneralTitle": "Составы команд сформированы",
+      "completedDesc": "Драфт завершён. Ниже доступны итоговые пятёрки и история пиков.",
+      "draftHistory": "История драфта →",
+      "registeredBadge": "Вы в пуле участников",
+      "registeredHint": "Вы можете изменить готовность быть капитаном до начала драфта.",
+      "captainWillingOn": "★ Готов быть капитаном",
+      "captainWillingOff": "☆ Обычный игрок",
+      "withdraw": "Отозвать заявку",
+      "withdrawConfirm": "Отозвать вашу заявку на участие в этом турнире?",
+      "openRegTitle": "Регистрация открыта",
+      "openRegDesc": "Выберите основной аккаунт Riot ID и подайте заявку на участие.",
+      "registerNow": "Подать заявку →"
+    },
+    "tabs": {
+      "lobby": "Участники пула",
+      "teams": "Сформированные команды"
+    },
+    "lobby": {
+      "searchPlaceholder": "Поиск по нику или рангу...",
+      "onlyCaptains": "Только капитаны",
+      "empty": "Пока никто не зарегистрировался на этот турнир.",
+      "emptyFiltered": "По заданному фильтру игроки не найдены.",
+      "colIndex": "#",
+      "colPlayer": "Игрок",
+      "colRank": "Ранг",
+      "colRole": "Статус в пуле",
+      "colStats": "Профили",
+      "meBadge": "ВЫ",
+      "captainCandidate": "★ Кандидат в капитаны",
+      "regularPlayer": "Игрок",
+      "sortByRank": "Сортировать по рангу",
+      "colRolesPool": "Роли и пул",
+      "gamesShort": "игр",
+      "masteryPoints": "{points} очков мастерства",
+      "roles": {
+        "TOP": "Топ",
+        "JUNGLE": "Лес",
+        "MIDDLE": "Мид",
+        "BOTTOM": "Стрелок",
+        "UTILITY": "Саппорт"
+      }
+    },
+    "teams": {
+      "seed": "ПОСЕВ #{seed}",
+      "budgetSpent": "{spent} / {budget} pts",
+      "captainTag": "Капитан"
+    }
   }
 }

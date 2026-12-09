@@ -43,6 +43,12 @@ class UserRiotLeagueAccount
     #[ORM\Column(options: ['default' => false])]
     private bool $isUnlinked = false;
 
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $statsJson = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?\DateTimeImmutable $statsUpdatedAt = null;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $unlinkedAt = null;
 
@@ -164,6 +170,28 @@ class UserRiotLeagueAccount
     public function setUnlinkedAt(?\DateTimeImmutable $unlinkedAt): static
     {
         $this->unlinkedAt = $unlinkedAt;
+        return $this;
+    }
+
+    public function getStatsJson(): ?array
+    {
+        return $this->statsJson;
+    }
+
+    public function setStatsJson(?array $statsJson): static
+    {
+        $this->statsJson = $statsJson;
+        return $this;
+    }
+
+    public function getStatsUpdatedAt(): ?\DateTimeImmutable
+    {
+        return $this->statsUpdatedAt;
+    }
+
+    public function setStatsUpdatedAt(?\DateTimeImmutable $statsUpdatedAt): static
+    {
+        $this->statsUpdatedAt = $statsUpdatedAt;
         return $this;
     }
 

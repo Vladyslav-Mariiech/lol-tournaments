@@ -10,6 +10,7 @@ use App\Entity\User;
 use App\Repository\TournamentRegistrationRepository;
 use App\Repository\TournamentRepository;
 use App\Service\League\RankTierResolver;
+use App\Service\TournamentEventPublisher;
 use App\Service\TournamentRegistrationService;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
@@ -105,6 +106,7 @@ class TournamentController extends AbstractController
                         'leagueOfGraphs' => $reg->getLeagueofgraphsUrl(),
                         'dpm' => $reg->getDpmUrl(),
                     ],
+                    'stats' => self::resolveRegistrationStats($reg, $user, $primaryAcc),
                     'registeredAt' => $reg->getRegisteredAt()?->format(\DateTimeInterface::ATOM),
                 ];
             }
@@ -275,6 +277,7 @@ class TournamentController extends AbstractController
     public function create(
         Request $request,
         EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
         LoggerInterface $logger,
     ): JsonResponse {
         $payload = json_decode($request->getContent(), true);
@@ -319,6 +322,8 @@ class TournamentController extends AbstractController
             $em->persist($tournament);
             $em->flush();
 
+            $eventPublisher->publishTournamentChanged((int) $tournament->getId(), 'tournament_created');
+
             return $this->json([
                 'message' => 'Tournament created successfully',
                 'id' => $tournament->getId(),
@@ -346,6 +351,7 @@ class TournamentController extends AbstractController
         int $id,
         Request $request,
         TournamentRegistrationService $registrationService,
+        TournamentEventPublisher $eventPublisher,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user) {
@@ -359,6 +365,7 @@ class TournamentController extends AbstractController
 
         try {
             $registrations = $registrationService->registerUser($user, $id, $payload);
+            $eventPublisher->publishTournamentChanged($id, 'registration_created');
 
             return $this->json([
                 'message' => 'Successfully registered for the tournament',
@@ -382,6 +389,7 @@ class TournamentController extends AbstractController
         int $id,
         int $regId,
         EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user) {
@@ -408,6 +416,7 @@ class TournamentController extends AbstractController
 
         $reg->setIsCaptainWilling(!$reg->isCaptainWilling());
         $em->flush();
+        $eventPublisher->publishTournamentChanged($id, 'registration_updated');
 
         return $this->json([
             'id' => $reg->getId(),
@@ -420,6 +429,7 @@ class TournamentController extends AbstractController
         int $id,
         int $regId,
         EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
         if (!$user) {
@@ -446,6 +456,7 @@ class TournamentController extends AbstractController
 
         $em->remove($reg);
         $em->flush();
+        $eventPublisher->publishTournamentChanged($id, 'registration_deleted');
 
         return $this->json(['deleted' => true]);
     }
@@ -496,6 +507,7 @@ class TournamentController extends AbstractController
                     'leagueOfGraphs' => $reg->getLeagueofgraphsUrl(),
                     'dpm' => $reg->getDpmUrl(),
                 ],
+                'stats' => self::resolveRegistrationStats($reg, $user, $primaryAcc),
                 'registeredAt' => $reg->getRegisteredAt()?->format(\DateTimeInterface::ATOM),
             ];
         }, $registrations);
@@ -526,5 +538,34 @@ class TournamentController extends AbstractController
         } catch (\Throwable) {
             throw new BadRequestHttpException(sprintf('Invalid date format for field "%s"', $field));
         }
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private static function resolveRegistrationStats(
+        \App\Entity\TournamentRegistration $reg,
+        ?\App\Entity\User $user,
+        ?\App\Entity\UserRiotLeagueAccount $primaryAcc,
+    ): ?array {
+        $targetAcc = $primaryAcc;
+        $regRiotId = $reg->getRiotId();
+
+        if ($regRiotId !== null && $user !== null) {
+            foreach ($user->getRiotLeagueAccounts() as $acc) {
+                if (!$acc->isUnlinked() && strcasecmp($acc->getRiotId(), $regRiotId) === 0) {
+                    $targetAcc = $acc;
+                    break;
+                }
+            }
+        }
+
+        $rawStats = $targetAcc?->getStatsJson();
+        if (is_string($rawStats)) {
+            $decoded = json_decode($rawStats, true);
+            return is_array($decoded) ? $decoded : null;
+        }
+
+        return is_array($rawStats) ? $rawStats : null;
     }
 }

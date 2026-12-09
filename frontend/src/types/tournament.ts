@@ -28,3 +28,102 @@ export interface RegistrationEntry {
   region: string
   isCaptainWilling: boolean
 }
+
+export interface SocialStatLinks {
+  opgg: string | null
+  leagueOfGraphs: string | null
+  dpm: string | null
+}
+
+export interface MyRegistration {
+  id: number
+  riotId?: string
+  region?: string
+  lolRank: string
+  tierSlug?: string
+  secondaryAccounts?: { riotId: string; region?: string; lolRank?: string | null }[]
+  isCaptainWilling: boolean
+  links: SocialStatLinks
+  registeredAt: string
+}
+
+export interface MyTeamSummary {
+  teamId: number
+  teamName: string
+  seedOrder: number
+  role: 'captain' | 'player'
+  roundNumber?: number
+}
+
+export interface TournamentHub extends Tournament {
+  registeredTeams: number
+  draftMode: 'budget' | 'free'
+  teamBudget: number | null
+  isRegistered: boolean
+  myRegistrations: MyRegistration[]
+  myTeam: MyTeamSummary | null
+}
+
+export interface PlayerChampionMastery {
+  championId: number
+  masteryLevel: number
+  masteryPoints: number
+}
+
+export interface PlayerQueueStats {
+  tier: string
+  division: string
+  lp: number
+  wins: number
+  losses: number
+  games: number
+  winrate: number
+  hotStreak: boolean
+}
+
+export interface PlayerRiotStats {
+  profileIconId?: number
+  summonerLevel?: number
+  solo?: PlayerQueueStats | null
+  flex?: PlayerQueueStats | null
+  hotStreak?: boolean
+  mainRoles?: string[]
+  topChampions?: PlayerChampionMastery[]
+  recentKda?: number | null
+  sampleGames?: number
+}
+
+export interface LobbyParticipant {
+  stats?: PlayerRiotStats | null
+  id: number
+  user: {
+    id: number
+    username: string
+    avatar: string | null
+    discordId: string
+  }
+  lolRank: string | null
+  isCaptainWilling: boolean
+  links: SocialStatLinks
+  riotId?: string | null
+  region?: string | null
+}
+
+export interface DraftTeamMember {
+  userId: number | null
+  username: string
+  lolRank: string
+  cost: number
+  roundNumber?: number
+}
+
+export interface DraftTeamSummary {
+  id: number
+  name: string
+  seedOrder: number
+  rollValue: number | null
+  captainCost: number
+  totalSpent: number
+  captain: DraftTeamMember
+  roster: DraftTeamMember[]
+}

@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\Tournament;
 use App\Entity\TournamentRegistration;
 use App\Entity\User;
+use App\Service\TournamentEventPublisher;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -22,6 +23,7 @@ class RegistrationAdminController extends AbstractController
         Request $request,
         #[CurrentUser] ?User $user,
         EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
     ): JsonResponse {
         if (!$this->isAdminUser($user)) {
             return $this->json(['error' => 'Доступ запрещён'], 403);
@@ -60,7 +62,11 @@ class RegistrationAdminController extends AbstractController
             }
         }
 
+        $tournamentId = $registration->getTournament()?->getId();
         $em->flush();
+        if ($tournamentId !== null) {
+            $eventPublisher->publishTournamentChanged($tournamentId, 'registration_updated');
+        }
 
         return $this->json([
             'id' => $registration->getId(),
@@ -75,6 +81,7 @@ class RegistrationAdminController extends AbstractController
         int $id,
         #[CurrentUser] ?User $user,
         EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
     ): JsonResponse {
         if (!$this->isAdminUser($user)) {
             return $this->json(['error' => 'Доступ запрещён'], 403);
@@ -86,6 +93,7 @@ class RegistrationAdminController extends AbstractController
             return $this->json(['error' => 'Заявка не найдена'], 404);
         }
 
+        $tournamentId = $registration->getTournament()?->getId();
         $regUser = $registration->getUser();
         $em->remove($registration);
 
@@ -96,6 +104,9 @@ class RegistrationAdminController extends AbstractController
         }
 
         $em->flush();
+        if ($tournamentId !== null) {
+            $eventPublisher->publishTournamentChanged($tournamentId, 'registration_deleted');
+        }
 
         return $this->json(['deleted' => true]);
     }
@@ -106,6 +117,7 @@ class RegistrationAdminController extends AbstractController
         Request $request,
         #[CurrentUser] ?User $user,
         EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
     ): JsonResponse {
         if (!$this->isAdminUser($user)) {
             return $this->json(['error' => 'Доступ запрещён'], 403);
@@ -152,6 +164,9 @@ class RegistrationAdminController extends AbstractController
         }
 
         $em->flush();
+        if ($affected > 0) {
+            $eventPublisher->publishTournamentChanged($id, 'registrations_bulk_updated');
+        }
 
         return $this->json([
             'affected' => $affected,

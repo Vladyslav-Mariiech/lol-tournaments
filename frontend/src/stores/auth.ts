@@ -13,6 +13,8 @@ export const useAuthStore = defineStore('auth', () => {
   const user = ref<User | null>(null)
   const isAuthenticated = ref<boolean>(false)
   const isLoading = ref<boolean>(true)
+  const isInitialized = ref<boolean>(false)
+  let fetchPromise: Promise<void> | null = null
 
   // Динамическая ссылка на аватар пользователя в Discord CDN
   const avatarUrl = computed(() => {
@@ -26,34 +28,44 @@ export const useAuthStore = defineStore('auth', () => {
     return user.value?.roles.includes('ROLE_ADMIN') ?? false
   })
 
-  // Проверка сессии при загрузке приложения
+  // Проверка сессии при загрузке приложения (с защитой от дублирующих запросов)
   async function fetchUser() {
-    isLoading.value = true
-    try {
-      const response = await fetch('/api/auth/me', {
-        credentials: 'include', // Обязательно передаем Cookie сессии!
-      })
+    if (fetchPromise) {
+      return fetchPromise
+    }
 
-      if (response.ok) {
-        const data = await response.json()
-        if (data.authenticated) {
-          user.value = data.user
-          isAuthenticated.value = true
+    isLoading.value = true
+    fetchPromise = (async () => {
+      try {
+        const response = await fetch('/api/auth/me', {
+          credentials: 'include',
+        })
+
+        if (response.ok) {
+          const data = await response.json()
+          if (data.authenticated) {
+            user.value = data.user
+            isAuthenticated.value = true
+          } else {
+            user.value = null
+            isAuthenticated.value = false
+          }
         } else {
           user.value = null
           isAuthenticated.value = false
         }
-      } else {
+      } catch (e) {
+        console.error('Не удалось загрузить данные сессии:', e)
         user.value = null
         isAuthenticated.value = false
+      } finally {
+        isLoading.value = false
+        isInitialized.value = true
+        fetchPromise = null
       }
-    } catch (e) {
-      console.error('Не удалось загрузить данные сессии:', e)
-      user.value = null
-      isAuthenticated.value = false
-    } finally {
-      isLoading.value = false
-    }
+    })()
+
+    return fetchPromise
   }
 
   function login() {
@@ -70,6 +82,7 @@ export const useAuthStore = defineStore('auth', () => {
     user,
     isAuthenticated,
     isLoading,
+    isInitialized,
     isAdmin,
     avatarUrl,
     fetchUser,
