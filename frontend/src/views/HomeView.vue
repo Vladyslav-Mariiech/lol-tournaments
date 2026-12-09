@@ -101,7 +101,7 @@ onMounted(async () => {
 
       <div class="portal-actions">
         <router-link to="/tournaments" class="crimson-btn">
-          {{ $t('portal.openTournaments', { count: tournaments.length }) }}
+          {{ $t('portal.openTournaments') }}
         </router-link>
 
         <button
