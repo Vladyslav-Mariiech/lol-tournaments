@@ -50,6 +50,65 @@ final class ChampionDrafterController extends AbstractController
         }
     }
 
+    #[Route('/api/drafter/sessions/{slug}/bot', name: 'app_drafter_attach_bot', methods: ['POST'])]
+    public function attachBot(
+        string $slug,
+        Request $request,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        if (!$this->isAdmin($user)) {
+            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
+        }
+
+        $session = $this->em->getRepository(ChampionDraftSession::class)->findOneBy(['slug' => $slug]);
+        if (!$session) {
+            return $this->json(['error' => 'DRAFTER_SESSION_NOT_FOUND'], 404);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $viewerToken = $this->extractViewerToken($request, $payload);
+
+        $res = $this->drafterService->attachBotOpponent($session, $user, $viewerToken);
+        $this->publishUpdate($session, 'drafter_seat_updated');
+
+        return $this->json([
+            'seatToken' => $res['seatToken'],
+            'session' => $this->drafterService->serializeSession($session, $res['seatToken'], $user),
+        ]);
+    }
+
+    #[Route('/api/drafter/sessions/{slug}/bot-step', name: 'app_drafter_bot_step', methods: ['POST'])]
+    public function botStep(
+        string $slug,
+        Request $request,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        if (!$this->isAdmin($user)) {
+            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
+        }
+
+        $session = $this->em->getRepository(ChampionDraftSession::class)->findOneBy(['slug' => $slug]);
+        if (!$session) {
+            return $this->json(['error' => 'DRAFTER_SESSION_NOT_FOUND'], 404);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $gameNumber = (int) ($payload['gameNumber'] ?? 1);
+        $candidates = isset($payload['candidateChampions']) && is_array($payload['candidateChampions'])
+            ? $payload['candidateChampions']
+            : [];
+        $viewerToken = $this->extractViewerToken($request, $payload);
+
+        try {
+            $this->drafterService->performBotStep($session, $gameNumber, $candidates);
+            $this->publishUpdate($session, 'drafter_step_locked');
+
+            return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user));
+        } catch (\Throwable $e) {
+            return $this->json(['error' => $e->getMessage()], 400);
+        }
+    }
+
     #[Route('/api/tournaments/{id}/bracket/matches/{matchId}/drafter', name: 'app_tournament_match_drafter_get', methods: ['GET'])]
     public function getForTournamentMatch(
         int $id,
@@ -252,6 +311,11 @@ final class ChampionDrafterController extends AbstractController
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], 400);
         }
+    }
+
+    private function isAdmin(?User $user): bool
+    {
+        return $user !== null && in_array('ROLE_ADMIN', $user->getRoles(), true);
     }
 
     /**

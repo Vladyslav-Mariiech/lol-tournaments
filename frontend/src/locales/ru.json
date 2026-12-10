@@ -827,7 +827,10 @@
       "searchPlaceholder": "Поиск чемпиона...",
       "lockedFearless": "Заблокировано правилами серии",
       "lockedDisabled": "Отключено в настройках матча",
-      "lockedUsed": "Уже пикнут или забанен"
-    }
+      "lockedUsed": "Уже пикнут или забанен",
+      "addBotBtn": "+ Добавить бота",
+      "botActiveBadge": "Бот в комнате"
+    },
+    "createBotDraftBtn": "Тест против бота (Админ)"
   }
 }

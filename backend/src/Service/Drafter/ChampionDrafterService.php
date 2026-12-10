@@ -12,6 +12,27 @@ use Doctrine\ORM\EntityManagerInterface;
 final class ChampionDrafterService
 {
     public const TURN_DURATION_SECONDS = 30;
+    public const BOT_SEAT_TOKEN = 'bot_opponent';
+
+    /**
+     * Fallback pool of valid Data Dragon champion IDs if client doesn't send candidates.
+     *
+     * @var list<string>
+     */
+    private const FALLBACK_BOT_CHAMPIONS = [
+        'Aatrox', 'Ahri', 'Akali', 'Alistar', 'Amumu', 'Anivia', 'Annie', 'Aphelios',
+        'Ashe', 'Azir', 'Bard', 'Blitzcrank', 'Braum', 'Caitlyn', 'Camille', 'Cassiopeia',
+        'Darius', 'Diana', 'Draven', 'Ekko', 'Ezreal', 'Fiora', 'Galio', 'Garen',
+        'Gnar', 'Gragas', 'Gwen', 'Hecarim', 'Irelia', 'Janna', 'JarvanIV', 'Jax',
+        'Jayce', 'Jhin', 'Jinx', 'Kaisa', 'Karma', 'Katarina', 'Kayn', 'Khazix',
+        'Kindred', 'KSante', 'LeBlanc', 'LeeSin', 'Leona', 'Lillia', 'Lucian', 'Lulu',
+        'Lux', 'Malphite', 'Maokai', 'MissFortune', 'Morgana', 'Nautilus', 'Nidalee',
+        'Orianna', 'Ornn', 'Pantheon', 'Poppy', 'Pyke', 'Rakan', 'Renekton', 'Riven',
+        'Rumble', 'Sejuani', 'Senna', 'Sett', 'Shen', 'Sivir', 'Sylas', 'Syndra',
+        'Thresh', 'Tristana', 'TwistedFate', 'Varus', 'Vayne', 'Veigar', 'Vi', 'Viego',
+        'Viktor', 'Vladimir', 'Volibear', 'Xayah', 'XinZhao', 'Yasuo', 'Yone', 'Zac',
+        'Zed', 'Zeri', 'Ziggs', 'Zilean', 'Zoe', 'Zyra',
+    ];
 
     /**
      * Standard 20-step LoL tournament draft order.
@@ -221,6 +242,182 @@ final class ChampionDrafterService
     }
 
     /**
+     * Seat the admin (if not seated yet) and attach an automated bot opponent on the opposite team.
+     *
+     * @return array{session: ChampionDraftSession, seatToken: string}
+     */
+    public function attachBotOpponent(
+        ChampionDraftSession $session,
+        User $admin,
+        ?string $viewerToken = null,
+    ): array {
+        $token = ($viewerToken !== null && trim($viewerToken) !== '' && trim($viewerToken) !== self::BOT_SEAT_TOKEN)
+            ? trim($viewerToken)
+            : bin2hex(random_bytes(16));
+
+        $adminTeam = $this->resolveViewerTeam($session, $token, $admin);
+        if ($adminTeam === null) {
+            // Prefer team1 if free or already occupied by bot; otherwise take team2
+            $team1Free = $session->getTeam1SeatToken() === null
+                || $session->getTeam1SeatToken() === self::BOT_SEAT_TOKEN;
+            $adminTeam = $team1Free ? 'team1' : 'team2';
+
+            if ($adminTeam === 'team1') {
+                $session->setTeam1SeatToken($token);
+                $session->setTeam1UserId($admin->getId());
+                $session->setTeam1SeatName(mb_substr($admin->getUsername(), 0, 80));
+            } else {
+                $session->setTeam2SeatToken($token);
+                $session->setTeam2UserId($admin->getId());
+                $session->setTeam2SeatName(mb_substr($admin->getUsername(), 0, 80));
+            }
+        } elseif ($adminTeam === 'team1') {
+            $session->setTeam1SeatToken($token);
+        } else {
+            $session->setTeam2SeatToken($token);
+        }
+
+        $botTeam = $adminTeam === 'team1' ? 'team2' : 'team1';
+        if ($botTeam === 'team1') {
+            $session->setTeam1SeatToken(self::BOT_SEAT_TOKEN);
+            $session->setTeam1UserId(null);
+            $session->setTeam1SeatName('Draft Bot');
+        } else {
+            $session->setTeam2SeatToken(self::BOT_SEAT_TOKEN);
+            $session->setTeam2UserId(null);
+            $session->setTeam2SeatName('Draft Bot');
+        }
+
+        $this->syncBotLobbyState($session);
+        $session->touch();
+        $this->em->flush();
+
+        return ['session' => $session, 'seatToken' => $token];
+    }
+
+    /**
+     * Advance the bot opponent by one action (ready-up or a single ban/pick step) for the given game.
+     *
+     * @param list<string> $candidateChampions
+     */
+    public function performBotStep(
+        ChampionDraftSession $session,
+        int $gameNumber,
+        array $candidateChampions = [],
+    ): ChampionDraftSession {
+        $botTeam = $this->getBotTeam($session);
+        if ($botTeam === null) {
+            return $session;
+        }
+
+        $lobbyChanged = $this->syncBotLobbyState($session);
+
+        $games = $session->getGames();
+        $idx = $this->findGameIndex($games, $gameNumber);
+        $game = $games[$idx];
+
+        if (($game['status'] ?? '') !== 'in_progress') {
+            if ($lobbyChanged) {
+                $session->touch();
+                $this->em->flush();
+            }
+            return $session;
+        }
+
+        $stepIndex = (int) ($game['stepIndex'] ?? 0);
+        $step = self::DRAFT_SEQUENCE[$stepIndex] ?? null;
+        if ($step === null) {
+            if ($lobbyChanged) {
+                $session->touch();
+                $this->em->flush();
+            }
+            return $session;
+        }
+
+        $activeSide = $step['side'];
+        $activeTeam = $activeSide === 'blue' ? $game['blueTeam'] : $game['redTeam'];
+        if ($activeTeam !== $botTeam) {
+            if ($lobbyChanged) {
+                $session->touch();
+                $this->em->flush();
+            }
+            return $session;
+        }
+
+        $unavailable = $this->computeUnavailableChampions($session, $games, $idx);
+        $pool = [];
+        foreach ($candidateChampions as $cid) {
+            if (is_string($cid)) {
+                $trimmed = trim($cid);
+                if ($trimmed !== '' && $trimmed !== 'none' && !in_array($trimmed, $unavailable, true)) {
+                    $pool[] = $trimmed;
+                }
+            }
+        }
+        $pool = array_values(array_unique($pool));
+
+        if ($pool === []) {
+            foreach (self::FALLBACK_BOT_CHAMPIONS as $cid) {
+                if (!in_array($cid, $unavailable, true)) {
+                    $pool[] = $cid;
+                }
+            }
+        }
+
+        $chosen = $pool !== []
+            ? $pool[random_int(0, count($pool) - 1)]
+            : ($step['action'] === 'ban' ? 'none' : 'Aatrox');
+
+        $slot = (int) $step['slot'];
+        if ($step['action'] === 'ban') {
+            if ($activeSide === 'blue') {
+                $game['blueBans'][$slot] = $chosen;
+                $game['blueHover'] = null;
+            } else {
+                $game['redBans'][$slot] = $chosen;
+                $game['redHover'] = null;
+            }
+        } else {
+            if ($activeSide === 'blue') {
+                $game['bluePicks'][$slot] = $chosen;
+                $game['blueHover'] = null;
+            } else {
+                $game['redPicks'][$slot] = $chosen;
+                $game['redHover'] = null;
+            }
+        }
+
+        $nextStepIndex = $stepIndex + 1;
+        $game['stepIndex'] = $nextStepIndex;
+
+        if ($nextStepIndex >= count(self::DRAFT_SEQUENCE)) {
+            $game['status'] = 'completed';
+            $game['turnStartedAt'] = null;
+        } else {
+            $game['turnStartedAt'] = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(\DateTimeInterface::ATOM);
+        }
+
+        $games[$idx] = $game;
+        $session->setGames($games);
+
+        $allCompleted = true;
+        foreach ($games as $gItem) {
+            if (($gItem['status'] ?? '') !== 'completed') {
+                $allCompleted = false;
+                break;
+            }
+        }
+        if ($allCompleted) {
+            $session->setStatus('completed');
+        }
+
+        $session->touch();
+        $this->em->flush();
+
+        return $session;
+    }
+
+    /**
      * @return array{session: ChampionDraftSession, seatToken: ?string}
      */
     public function claimSeat(
@@ -312,6 +509,7 @@ final class ChampionDrafterService
 
         $games[$idx] = $game;
         $session->setGames($games);
+        $this->syncBotLobbyState($session);
         $session->touch();
         $this->em->flush();
 
@@ -350,6 +548,7 @@ final class ChampionDrafterService
 
         $games[$idx] = $game;
         $session->setGames($games);
+        $this->syncBotLobbyState($session);
         $session->touch();
         $this->em->flush();
 
@@ -383,6 +582,15 @@ final class ChampionDrafterService
             $game['blueReady'] = !$game['blueReady'];
         } else {
             $game['redReady'] = !$game['redReady'];
+        }
+
+        $botTeam = $this->getBotTeam($session);
+        if ($botTeam !== null) {
+            if ($game['blueTeam'] === $botTeam) {
+                $game['blueReady'] = true;
+            } else {
+                $game['redReady'] = true;
+            }
         }
 
         if ($game['blueReady'] && $game['redReady']) {
@@ -564,6 +772,7 @@ final class ChampionDrafterService
         ?User $viewerUser = null,
     ): array {
         $myTeam = $this->resolveViewerTeam($session, $viewerToken, $viewerUser);
+        $botTeam = $this->getBotTeam($session);
         $rawGames = $session->getGames();
         $enrichedGames = [];
 
@@ -609,16 +818,20 @@ final class ChampionDrafterService
             'disabledChampions' => $session->getDisabledChampions(),
             'status' => $session->getStatus(),
             'myTeam' => $myTeam,
+            'botTeam' => $botTeam,
+            'hasBot' => $botTeam !== null,
             'seats' => [
                 'team1' => [
                     'occupied' => $session->getTeam1SeatToken() !== null || $session->getTeam1UserId() !== null,
                     'name' => $session->getTeam1SeatName(),
                     'isMe' => $myTeam === 'team1',
+                    'isBot' => $botTeam === 'team1',
                 ],
                 'team2' => [
                     'occupied' => $session->getTeam2SeatToken() !== null || $session->getTeam2UserId() !== null,
                     'name' => $session->getTeam2SeatName(),
                     'isMe' => $myTeam === 'team2',
+                    'isBot' => $botTeam === 'team2',
                 ],
             ],
             'tournamentMatch' => $match !== null ? [
@@ -635,12 +848,71 @@ final class ChampionDrafterService
         ];
     }
 
+    public function getBotTeam(ChampionDraftSession $session): ?string
+    {
+        if ($session->getTeam1SeatToken() === self::BOT_SEAT_TOKEN) {
+            return 'team1';
+        }
+        if ($session->getTeam2SeatToken() === self::BOT_SEAT_TOKEN) {
+            return 'team2';
+        }
+        return null;
+    }
+
+    private function syncBotLobbyState(ChampionDraftSession $session): bool
+    {
+        $botTeam = $this->getBotTeam($session);
+        if ($botTeam === null) {
+            return false;
+        }
+
+        $games = $session->getGames();
+        $changed = false;
+
+        foreach ($games as $idx => $g) {
+            if (($g['status'] ?? '') === 'side_select' && $botTeam === 'team1') {
+                $g['blueTeam'] = 'team1';
+                $g['redTeam'] = 'team2';
+                $g['status'] = 'waiting_ready';
+                $changed = true;
+            }
+
+            if (($g['status'] ?? '') === 'waiting_ready') {
+                if ($g['blueTeam'] === $botTeam && !($g['blueReady'] ?? false)) {
+                    $g['blueReady'] = true;
+                    $changed = true;
+                } elseif ($g['redTeam'] === $botTeam && !($g['redReady'] ?? false)) {
+                    $g['redReady'] = true;
+                    $changed = true;
+                }
+
+                if (($g['blueReady'] ?? false) && ($g['redReady'] ?? false)) {
+                    $g['status'] = 'in_progress';
+                    $g['stepIndex'] = 0;
+                    $g['turnStartedAt'] = (new \DateTimeImmutable('now', new \DateTimeZone('UTC')))->format(\DateTimeInterface::ATOM);
+                    $session->setStatus('in_progress');
+                    $changed = true;
+                }
+            }
+
+            $games[$idx] = $g;
+        }
+
+        if ($changed) {
+            $session->setGames($games);
+        }
+
+        return $changed;
+    }
+
     public function resolveViewerTeam(
         ChampionDraftSession $session,
         ?string $viewerToken,
         ?User $user,
     ): ?string {
-        $token = ($viewerToken !== null && trim($viewerToken) !== '') ? trim($viewerToken) : null;
+        $token = ($viewerToken !== null && trim($viewerToken) !== '' && trim($viewerToken) !== self::BOT_SEAT_TOKEN)
+            ? trim($viewerToken)
+            : null;
         $uid = $user?->getId();
 
         if ($token !== null && $session->getTeam1SeatToken() === $token) {

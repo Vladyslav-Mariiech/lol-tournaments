@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '@/stores/auth'
 import AppHeader from '@/components/AppHeader.vue'
 import DisableChampionsModal from '@/components/drafter/DisableChampionsModal.vue'
 import { loadChampionCatalog } from '@/utils/championCatalog'
@@ -13,6 +14,7 @@ import type {
 } from '@/types/drafter'
 
 const router = useRouter()
+const authStore = useAuthStore()
 const { t, locale } = useI18n({ useScope: 'global' })
 
 const team1Name = ref('Team 1')
@@ -41,30 +43,71 @@ onMounted(async () => {
   }
 })
 
+async function createSessionRequest(t2Fallback = 'Team 2'): Promise<DrafterSession | null> {
+  const res = await fetch('/api/drafter/sessions', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      team1Name: team1Name.value.trim() || 'Team 1',
+      team2Name: team2Name.value.trim() || t2Fallback,
+      mode: mode.value,
+      pickMode: pickMode.value,
+      gamesCount: gamesCount.value,
+      disabledChampions: disabledChampions.value,
+    }),
+  })
+
+  const data = (await res.json()) as DrafterSession & { error?: string }
+  if (!res.ok) {
+    errorMsg.value = data.error || 'Failed to create draft session'
+    return null
+  }
+
+  return data
+}
+
 async function handleCreateDraft() {
   if (isSubmitting.value) return
   isSubmitting.value = true
   errorMsg.value = ''
 
   try {
-    const res = await fetch('/api/drafter/sessions', {
+    const data = await createSessionRequest('Team 2')
+    if (!data) return
+    await router.push(`/drafter/${data.slug}`)
+  } catch {
+    errorMsg.value = 'Network error'
+  } finally {
+    isSubmitting.value = false
+  }
+}
+
+async function handleCreateBotDraft() {
+  if (isSubmitting.value || !authStore.isAdmin) return
+  isSubmitting.value = true
+  errorMsg.value = ''
+
+  try {
+    const data = await createSessionRequest('Draft Bot')
+    if (!data) return
+
+    const botRes = await fetch(`/api/drafter/sessions/${encodeURIComponent(data.slug)}/bot`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        team1Name: team1Name.value.trim() || 'Team 1',
-        team2Name: team2Name.value.trim() || 'Team 2',
-        mode: mode.value,
-        pickMode: pickMode.value,
-        gamesCount: gamesCount.value,
-        disabledChampions: disabledChampions.value,
-      }),
+      body: JSON.stringify({}),
     })
 
-    const data = (await res.json()) as DrafterSession & { error?: string }
-    if (!res.ok) {
-      errorMsg.value = data.error || 'Failed to create draft session'
-      return
+    if (botRes.ok) {
+      const botPayload = (await botRes.json()) as { seatToken?: string }
+      if (botPayload.seatToken) {
+        try {
+          localStorage.setItem(`drafter_seat_token_${data.slug}`, botPayload.seatToken)
+        } catch {
+          // Ignore storage error
+        }
+      }
     }
 
     await router.push(`/drafter/${data.slug}`)
@@ -189,13 +232,25 @@ async function handleCreateDraft() {
 
         <p v-if="errorMsg" class="ds-error">{{ errorMsg }}</p>
 
-        <button type="submit" class="ds-submit-btn" :disabled="isSubmitting">
-          {{
-            isSubmitting
-              ? t('championDrafter.creatingBtn')
-              : t('championDrafter.createDraftBtn')
-          }}
-        </button>
+        <div class="ds-actions" :class="{ 'has-bot': authStore.isAdmin }">
+          <button type="submit" class="ds-submit-btn" :disabled="isSubmitting">
+            {{
+              isSubmitting
+                ? t('championDrafter.creatingBtn')
+                : t('championDrafter.createDraftBtn')
+            }}
+          </button>
+
+          <button
+            v-if="authStore.isAdmin"
+            type="button"
+            class="ds-bot-btn"
+            :disabled="isSubmitting"
+            @click="handleCreateBotDraft"
+          >
+            {{ t('championDrafter.createBotDraftBtn') }}
+          </button>
+        </div>
       </form>
     </main>
 
@@ -394,18 +449,32 @@ async function handleCreateDraft() {
   text-align: center;
 }
 
-.ds-submit-btn {
+.ds-actions {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.ds-actions.has-bot {
+  grid-template-columns: 1fr 1fr;
+}
+
+.ds-submit-btn,
+.ds-bot-btn {
   width: 100%;
   height: 46px;
   border-radius: 11px;
-  border: 1px solid rgba(216, 195, 165, 0.55);
-  background: linear-gradient(135deg, rgba(216, 195, 165, 0.22), rgba(216, 195, 165, 0.1));
-  color: #f4f1f8;
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   letter-spacing: 0.03em;
   cursor: pointer;
   transition: all 0.18s ease;
+}
+
+.ds-submit-btn {
+  border: 1px solid rgba(216, 195, 165, 0.55);
+  background: linear-gradient(135deg, rgba(216, 195, 165, 0.22), rgba(216, 195, 165, 0.1));
+  color: #f4f1f8;
 }
 
 .ds-submit-btn:hover:not(:disabled) {
@@ -413,13 +482,27 @@ async function handleCreateDraft() {
   color: #0e0c15;
 }
 
-.ds-submit-btn:disabled {
+.ds-bot-btn {
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+}
+
+.ds-bot-btn:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.26);
+  border-color: #7dd3fc;
+  color: #f4f1f8;
+}
+
+.ds-submit-btn:disabled,
+.ds-bot-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
 
 @media (max-width: 680px) {
-  .ds-grid {
+  .ds-grid,
+  .ds-actions.has-bot {
     grid-template-columns: 1fr;
   }
   .ds-hero h1 {

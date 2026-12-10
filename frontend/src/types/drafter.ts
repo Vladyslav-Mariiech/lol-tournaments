@@ -39,6 +39,7 @@ export interface DrafterSeatInfo {
   occupied: boolean
   name: string | null
   isMe: boolean
+  isBot?: boolean
 }
 
 export interface DrafterTournamentMatchMeta {
@@ -62,6 +63,8 @@ export interface DrafterSession {
   disabledChampions: string[]
   status: DrafterSessionStatus
   myTeam: DrafterTeamSlot | null
+  botTeam?: DrafterTeamSlot | null
+  hasBot?: boolean
   seats: {
     team1: DrafterSeatInfo
     team2: DrafterSeatInfo

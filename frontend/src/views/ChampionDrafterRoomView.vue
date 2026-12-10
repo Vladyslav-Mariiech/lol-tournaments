@@ -37,6 +37,7 @@ const isBusy = ref(false)
 const linkCopied = ref(false)
 const remainingSeconds = ref<number>(30)
 const autoTimeoutStepKey = ref<string>('')
+const botActionStepKey = ref<string>('')
 
 const ROLES: Array<'all' | ChampionRole> = ['all', 'top', 'jungle', 'mid', 'adc', 'support']
 
@@ -95,6 +96,16 @@ const redTeamLabel = computed(() => {
     : session.value.team2Name
 })
 
+const blueIsBot = computed(() => {
+  if (!session.value?.botTeam || !activeGame.value) return false
+  return activeGame.value.blueTeam === session.value.botTeam
+})
+
+const redIsBot = computed(() => {
+  if (!session.value?.botTeam || !activeGame.value) return false
+  return activeGame.value.redTeam === session.value.botTeam
+})
+
 const mySide = computed<'blue' | 'red' | null>(() => {
   if (!session.value?.myTeam || !activeGame.value) return null
   return activeGame.value.blueTeam === session.value.myTeam ? 'blue' : 'red'
@@ -109,6 +120,13 @@ const isMyTurn = computed(() => {
   const step = activeGame.value?.currentStep
   if (!step || !session.value?.myTeam) return false
   return step.team === session.value.myTeam
+})
+
+const isBotTurn = computed(() => {
+  const g = activeGame.value
+  const step = g?.currentStep
+  if (!g || g.status !== 'in_progress' || !step || !session.value?.botTeam) return false
+  return step.team === session.value.botTeam
 })
 
 const unavailableSet = computed(() => new Set(activeGame.value?.unavailableChampions ?? []))
@@ -184,6 +202,7 @@ const { connect: connectRealtime } = useTopicRealtime(
 )
 
 let timerInterval: number | null = null
+let botTurnTimer: number | null = null
 
 function updateCountdown() {
   const g = activeGame.value
@@ -233,6 +252,85 @@ async function submitTimeoutLock() {
 
   await lockChampion(fallbackChamp, true)
 }
+
+async function handleAttachBot() {
+  if (!authStore.isAdmin || isBusy.value || !slug.value) return
+  isBusy.value = true
+  try {
+    const res = await fetch(`/api/drafter/sessions/${encodeURIComponent(slug.value)}/bot`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: buildHeaders(true),
+      body: JSON.stringify({
+        seatToken: getSeatToken(),
+      }),
+    })
+    const data = await res.json()
+    if (res.ok && data.session) {
+      if (data.seatToken) {
+        saveSeatToken(data.seatToken)
+      }
+      session.value = data.session
+      isJoinModalOpen.value = false
+    }
+  } finally {
+    isBusy.value = false
+  }
+}
+
+async function triggerBotStep(expectedStepKey: string) {
+  const g = activeGame.value
+  if (!g || !isBotTurn.value || !authStore.isAdmin) return
+
+  const candidates = catalog.value
+    .filter((c) => !unavailableSet.value.has(c.id))
+    .map((c) => c.id)
+
+  try {
+    const res = await fetch(`/api/drafter/sessions/${encodeURIComponent(slug.value)}/bot-step`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: buildHeaders(true),
+      body: JSON.stringify({
+        gameNumber: g.gameNumber,
+        candidateChampions: candidates,
+        seatToken: getSeatToken(),
+      }),
+    })
+    if (res.ok) {
+      session.value = await res.json()
+    } else if (botActionStepKey.value === expectedStepKey) {
+      botActionStepKey.value = ''
+    }
+  } catch {
+    if (botActionStepKey.value === expectedStepKey) {
+      botActionStepKey.value = ''
+    }
+  }
+}
+
+watch(
+  [isBotTurn, () => activeGame.value?.gameNumber, () => activeGame.value?.currentStep?.index],
+  ([botTurn, gameNum, stepIdx]) => {
+    if (!botTurn || !authStore.isAdmin || gameNum === undefined || stepIdx === undefined) {
+      return
+    }
+
+    const stepKey = `${gameNum}-${stepIdx}`
+    if (botActionStepKey.value === stepKey) {
+      return
+    }
+    botActionStepKey.value = stepKey
+
+    if (botTurnTimer !== null) {
+      window.clearTimeout(botTurnTimer)
+    }
+    botTurnTimer = window.setTimeout(() => {
+      void triggerBotStep(stepKey)
+    }, 950)
+  },
+  { immediate: true },
+)
 
 async function handleClaimSeat(payload: { slot: DrafterTeamSlot | 'spectate'; displayName: string }) {
   isBusy.value = true
@@ -407,6 +505,9 @@ onUnmounted(() => {
   if (timerInterval !== null) {
     window.clearInterval(timerInterval)
   }
+  if (botTurnTimer !== null) {
+    window.clearTimeout(botTurnTimer)
+  }
 })
 </script>
 
@@ -419,7 +520,10 @@ onUnmounted(() => {
       <header class="dr-topbar">
         <div class="dr-side-header blue">
           <div class="dr-team-title">
-            <strong>{{ blueTeamLabel }}</strong>
+            <strong>
+              {{ blueTeamLabel }}
+              <span v-if="blueIsBot" class="dr-bot-tag">BOT</span>
+            </strong>
             <span>{{ t('championDrafter.room.blueSideLabel') }}</span>
           </div>
           <span v-if="activeGame.blueReady && activeGame.status === 'waiting_ready'" class="dr-ready-pill">
@@ -456,6 +560,20 @@ onUnmounted(() => {
                   : t('championDrafter.room.spectatingBadge')
               }}
             </button>
+
+            <button
+              v-if="authStore.isAdmin && !session.hasBot && session.status !== 'completed'"
+              type="button"
+              class="dr-tool-btn bot-trigger"
+              :disabled="isBusy"
+              @click="handleAttachBot"
+            >
+              {{ t('championDrafter.room.addBotBtn') }}
+            </button>
+
+            <span v-else-if="session.hasBot" class="dr-bot-active-pill">
+              {{ t('championDrafter.room.botActiveBadge') }}
+            </span>
 
             <button
               v-if="
@@ -521,7 +639,10 @@ onUnmounted(() => {
             READY
           </span>
           <div class="dr-team-title right">
-            <strong>{{ redTeamLabel }}</strong>
+            <strong>
+              <span v-if="redIsBot" class="dr-bot-tag">BOT</span>
+              {{ redTeamLabel }}
+            </strong>
             <span>{{ t('championDrafter.room.redSideLabel') }}</span>
           </div>
         </div>
@@ -937,8 +1058,26 @@ onUnmounted(() => {
 }
 
 .dr-team-title strong {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 19px;
   font-weight: 800;
+}
+
+.dr-team-title.right strong {
+  justify-content: flex-end;
+}
+
+.dr-bot-tag {
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  background: rgba(56, 189, 248, 0.2);
+  border: 1px solid rgba(56, 189, 248, 0.45);
+  color: #7dd3fc;
 }
 
 .dr-side-header.blue .dr-team-title strong {
@@ -949,7 +1088,7 @@ onUnmounted(() => {
   color: #fda4af;
 }
 
-.dr-team-title span {
+.dr-team-title span:last-child {
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -1010,6 +1149,27 @@ onUnmounted(() => {
 .dr-bracket-link:hover {
   border-color: rgba(216, 195, 165, 0.45);
   color: #f4f1f8;
+}
+
+.dr-tool-btn.bot-trigger {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+}
+
+.dr-tool-btn.bot-trigger:hover {
+  background: rgba(56, 189, 248, 0.25);
+  color: #f4f1f8;
+}
+
+.dr-bot-active-pill {
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(56, 189, 248, 0.12);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: #7dd3fc;
 }
 
 .dr-turn-banner {

@@ -827,7 +827,10 @@
       "searchPlaceholder": "Search champions...",
       "lockedFearless": "Locked by series rules",
       "lockedDisabled": "Disabled for match",
-      "lockedUsed": "Already picked/banned"
-    }
+      "lockedUsed": "Already picked/banned",
+      "addBotBtn": "+ Bot Opponent",
+      "botActiveBadge": "Bot Active"
+    },
+    "createBotDraftBtn": "Test vs Bot (Admin)"
   }
 }
