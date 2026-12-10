@@ -1,9 +1,8 @@
 import { reactive, ref } from 'vue'
 import { defineStore } from 'pinia'
-import type { TournamentHub } from '@/types/tournament'
 import type { DraftState } from '@/types/draft'
 import type { BracketState } from '@/types/bracket'
-import type { HeaderTournament } from '@/components/header/HeaderCommandPalette.vue'
+import type { Tournament, TournamentHub } from '@/types/tournament'
 
 export interface WorkspaceTournamentInfo {
   id: number
@@ -91,7 +90,7 @@ function createEmptyEntry(): TournamentWorkspaceEntry {
 
 export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', () => {
   const entries = reactive<Record<number, TournamentWorkspaceEntry>>({})
-  const tournamentsList = ref<HeaderTournament[]>([])
+  const tournamentsList = ref<Tournament[]>([])
   const tournamentsListLoaded = ref<boolean>(false)
   const inflight = new Map<string, Promise<unknown>>()
 
@@ -112,7 +111,7 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
     return p
   }
 
-  async function fetchTournamentsList(force = false): Promise<HeaderTournament[]> {
+  async function fetchTournamentsList(force = false): Promise<Tournament[]> {
     if (tournamentsListLoaded.value && !force) {
       return tournamentsList.value
     }

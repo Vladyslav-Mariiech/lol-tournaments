@@ -124,7 +124,11 @@ watch(tournamentId, (newId) => {
       class="workspace-body"
       :class="{ 'with-topbar-offset': route.name === 'tournament-bracket' }"
     >
-      <router-view />
+      <router-view v-slot="{ Component }">
+        <Transition name="view-fade" mode="out-in">
+          <component :is="Component" />
+        </Transition>
+      </router-view>
     </div>
 
     <HeaderCommandPalette
