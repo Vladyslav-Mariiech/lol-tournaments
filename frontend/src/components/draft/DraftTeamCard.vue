@@ -299,23 +299,41 @@ function splitName(full: string): { name: string; tag: string } {
     linear-gradient(180deg, rgba(16, 14, 26, 0.88) 0%, rgba(11, 10, 18, 0.8) 100%);
 }
 
-.team-showcase-card.is-highlighted {
-  animation: teamCardFlash 1.5s cubic-bezier(0.22, 1, 0.36, 1);
+.team-showcase-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  border: 1.5px solid rgba(251, 191, 36, 0.85);
+  background:
+    radial-gradient(ellipse 90% 85% at 50% 0%, rgba(251, 191, 36, 0.16) 0%, transparent 72%),
+    radial-gradient(ellipse 70% 60% at 50% 100%, rgba(225, 29, 72, 0.1) 0%, transparent 75%);
+  box-shadow:
+    inset 0 0 24px rgba(251, 191, 36, 0.14),
+    0 0 18px rgba(251, 191, 36, 0.16);
+  transition: opacity 1.6s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: opacity;
 }
 
-@keyframes teamCardFlash {
+.team-showcase-card.is-highlighted::after {
+  opacity: 1;
+  transition: opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes teamPingOverlay {
   0% {
-    border-color: rgba(251, 191, 36, 0.95);
-    box-shadow:
-      0 0 0 2px rgba(251, 191, 36, 0.45),
-      0 14px 38px rgba(225, 29, 72, 0.28);
-    background:
-      radial-gradient(ellipse 85% 95% at 50% 0%, rgba(251, 191, 36, 0.2) 0%, transparent 72%),
-      linear-gradient(180deg, rgba(24, 19, 36, 0.95) 0%, rgba(12, 10, 20, 0.9) 100%);
+    opacity: 0;
+  }
+  18% {
+    opacity: 1;
+  }
+  52% {
+    opacity: 0.92;
   }
   100% {
-    border-color: rgba(255, 255, 255, 0.08);
-    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    opacity: 0;
   }
 }
 
