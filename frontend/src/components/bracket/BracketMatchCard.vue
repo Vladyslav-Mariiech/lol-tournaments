@@ -35,6 +35,7 @@ const statusBadge = computed(() => {
 
 <template>
   <article
+    :data-match-id="match.id"
     class="bm-card"
     :class="[
       `st-${match.status}`,

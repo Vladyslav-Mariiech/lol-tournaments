@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -324,8 +324,137 @@ async function handleResetBracket() {
   }
 }
 
-onMounted(() => {
-  void workspaceStore.fetchBracket(tournamentId, state.value !== null)
+interface ConnectorLine {
+  key: string
+  d: string
+  isCompleted: boolean
+  isHighlighted: boolean
+}
+
+const winnersColumnsRef = ref<HTMLElement | null>(null)
+const losersColumnsRef = ref<HTMLElement | null>(null)
+const winnersSvgSize = ref({ width: 0, height: 0 })
+const losersSvgSize = ref({ width: 0, height: 0 })
+const winnersConnectors = ref<ConnectorLine[]>([])
+const losersConnectors = ref<ConnectorLine[]>([])
+
+function buildOrthoPath(x1: number, y1: number, x2: number, y2: number): string {
+  const dx = x2 - x1
+  const dy = y2 - y1
+  if (Math.abs(dy) < 2) {
+    return `M ${x1} ${y1} L ${x2} ${y2}`
+  }
+  const midX = x1 + dx * 0.5
+  const sign = dy > 0 ? 1 : -1
+  const r = Math.min(8, Math.abs(dy) / 2, Math.max(0, dx / 2))
+  return [
+    `M ${x1} ${y1}`,
+    `L ${midX - r} ${y1}`,
+    `Q ${midX} ${y1} ${midX} ${y1 + sign * r}`,
+    `L ${midX} ${y2 - sign * r}`,
+    `Q ${midX} ${y2} ${midX + r} ${y2}`,
+    `L ${x2} ${y2}`,
+  ].join(' ')
+}
+
+function computeConnectorsForContainer(
+  container: HTMLElement | null,
+  matches: BracketMatch[],
+): { width: number; height: number; lines: ConnectorLine[] } {
+  if (!container) {
+    return { width: 0, height: 0, lines: [] }
+  }
+
+  const cRect = container.getBoundingClientRect()
+  const cardEls = new Map<number, HTMLElement>()
+  container.querySelectorAll<HTMLElement>('[data-match-id]').forEach((el) => {
+    const id = Number(el.dataset.matchId)
+    if (id > 0) cardEls.set(id, el)
+  })
+
+  const matchById = new Map<number, BracketMatch>()
+  for (const m of matches) {
+    matchById.set(m.id, m)
+  }
+
+  const lines: ConnectorLine[] = []
+  const hTeam = highlightedTeamId.value
+
+  for (const m of matches) {
+    if (!m.nextWinnerMatchId) continue
+    const srcEl = cardEls.get(m.id)
+    const dstEl = cardEls.get(m.nextWinnerMatchId)
+    if (!srcEl || !dstEl) continue
+
+    const sRect = srcEl.getBoundingClientRect()
+    const dRect = dstEl.getBoundingClientRect()
+
+    const x1 = Math.round((sRect.right - cRect.left) * 10) / 10
+    const y1 = Math.round((sRect.top + sRect.height / 2 - cRect.top) * 10) / 10
+    const x2 = Math.round((dRect.left - cRect.left) * 10) / 10
+    const y2 = Math.round((dRect.top + dRect.height / 2 - cRect.top) * 10) / 10
+
+    const dstMatch = matchById.get(m.nextWinnerMatchId)
+    const isHighlighted =
+      hTeam !== null &&
+      ((m.winnerId !== null && m.winnerId === hTeam) ||
+        (m.winnerId === null &&
+          (m.teamA?.id === hTeam || m.teamB?.id === hTeam) &&
+          (dstMatch?.teamA?.id === hTeam || dstMatch?.teamB?.id === hTeam)))
+
+    lines.push({
+      key: `${m.id}-${m.nextWinnerMatchId}`,
+      d: buildOrthoPath(x1, y1, x2, y2),
+      isCompleted: m.winnerId !== null,
+      isHighlighted,
+    })
+  }
+
+  return {
+    width: Math.ceil(container.scrollWidth),
+    height: Math.ceil(container.scrollHeight),
+    lines,
+  }
+}
+
+function recalcAllConnectors() {
+  const allMatches = state.value?.matches ?? []
+  const w = computeConnectorsForContainer(winnersColumnsRef.value, allMatches)
+  winnersSvgSize.value = { width: w.width, height: w.height }
+  winnersConnectors.value = w.lines
+
+  const l = computeConnectorsForContainer(losersColumnsRef.value, allMatches)
+  losersSvgSize.value = { width: l.width, height: l.height }
+  losersConnectors.value = l.lines
+}
+
+let bracketResizeObserver: ResizeObserver | null = null
+
+watch(
+  [() => state.value?.matches, () => stageFilter.value, () => authStore.isAdmin, highlightedTeamId],
+  async () => {
+    await nextTick()
+    recalcAllConnectors()
+  },
+  { deep: true },
+)
+
+onUnmounted(() => {
+  bracketResizeObserver?.disconnect()
+  window.removeEventListener('resize', recalcAllConnectors)
+})
+
+onMounted(async () => {
+  bracketResizeObserver = new ResizeObserver(() => recalcAllConnectors())
+  if (winnersColumnsRef.value) bracketResizeObserver.observe(winnersColumnsRef.value)
+  if (losersColumnsRef.value) bracketResizeObserver.observe(losersColumnsRef.value)
+  window.addEventListener('resize', recalcAllConnectors)
+
+  await workspaceStore.fetchBracket(tournamentId, state.value !== null)
+  await nextTick()
+  if (winnersColumnsRef.value) bracketResizeObserver.observe(winnersColumnsRef.value)
+  if (losersColumnsRef.value) bracketResizeObserver.observe(losersColumnsRef.value)
+  recalcAllConnectors()
 })
 </script>
 
@@ -638,7 +767,26 @@ onMounted(() => {
         </h3>
 
         <div class="bracket-scroll">
-          <div class="bracket-columns">
+          <div ref="winnersColumnsRef" class="bracket-columns">
+            <svg
+              v-if="winnersConnectors.length > 0"
+              class="bracket-connectors-svg"
+              :width="winnersSvgSize.width"
+              :height="winnersSvgSize.height"
+              :viewBox="`0 0 ${winnersSvgSize.width} ${winnersSvgSize.height}`"
+              aria-hidden="true"
+            >
+              <path
+                v-for="line in winnersConnectors"
+                :key="line.key"
+                :d="line.d"
+                class="bracket-connector-path"
+                :class="{
+                  completed: line.isCompleted,
+                  highlighted: line.isHighlighted,
+                }"
+              />
+            </svg>
             <div
               v-for="round in winnersRounds"
               :key="`w-${round.roundNumber}`"
@@ -712,7 +860,26 @@ onMounted(() => {
         <h3 class="bracket-section-title">{{ t('bracket.sections.losersBracket') }}</h3>
 
         <div class="bracket-scroll">
-          <div class="bracket-columns">
+          <div ref="losersColumnsRef" class="bracket-columns">
+            <svg
+              v-if="losersConnectors.length > 0"
+              class="bracket-connectors-svg"
+              :width="losersSvgSize.width"
+              :height="losersSvgSize.height"
+              :viewBox="`0 0 ${losersSvgSize.width} ${losersSvgSize.height}`"
+              aria-hidden="true"
+            >
+              <path
+                v-for="line in losersConnectors"
+                :key="line.key"
+                :d="line.d"
+                class="bracket-connector-path"
+                :class="{
+                  completed: line.isCompleted,
+                  highlighted: line.isHighlighted,
+                }"
+              />
+            </svg>
             <div
               v-for="round in losersRounds"
               :key="`l-${round.roundNumber}`"
@@ -1279,13 +1446,43 @@ onMounted(() => {
 }
 
 .bracket-columns {
+  position: relative;
   display: flex;
   align-items: stretch;
-  gap: 34px;
+  gap: 48px;
   min-width: max-content;
 }
 
+.bracket-connectors-svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: visible;
+}
+
+.bracket-connector-path {
+  fill: none;
+  stroke: rgba(216, 195, 165, 0.22);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: stroke 0.16s ease, stroke-width 0.16s ease;
+}
+
+.bracket-connector-path.completed {
+  stroke: rgba(216, 195, 165, 0.44);
+}
+
+.bracket-connector-path.highlighted {
+  stroke: #34d399;
+  stroke-width: 2.25;
+}
+
 .bracket-col {
+  position: relative;
+  z-index: 1;
   display: flex;
   flex-direction: column;
   width: 268px;
