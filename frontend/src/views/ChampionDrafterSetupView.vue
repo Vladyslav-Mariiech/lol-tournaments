@@ -262,8 +262,8 @@ async function handleCreateBotDraft() {
 
 <style scoped>
 .drafter-setup-page {
-  min-height: 100vh;
-  padding-top: 56px;
+  flex: 1;
+  min-height: calc(100vh - var(--header-height));
   background:
     radial-gradient(ellipse 70% 50% at 50% 18%, rgba(216, 195, 165, 0.08) 0%, transparent 70%),
     radial-gradient(ellipse 45% 40% at 15% 65%, rgba(56, 189, 248, 0.06) 0%, transparent 70%),

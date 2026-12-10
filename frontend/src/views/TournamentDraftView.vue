@@ -1130,20 +1130,20 @@ onMounted(async () => {
   --champagne: #d8c3a5;
 
   position: relative;
-  height: 100vh;
+  height: calc(100vh - var(--header-height));
   overflow: hidden;
   display: flex;
   flex-direction: column;
   background-color: var(--bg-obsidian);
   color: var(--pearl);
-  padding-top: 56px;
+  padding-top: 8px;
   padding-bottom: 10px;
 }
 
 .draft-page.is-setup {
-  padding-top: 72px;
+  padding-top: 16px;
   height: auto;
-  min-height: 100vh;
+  min-height: calc(100vh - var(--header-height));
   overflow-y: auto;
 }
 
@@ -2621,7 +2621,7 @@ onMounted(async () => {
   padding-top: 0 !important;
   padding-bottom: 0 !important;
   height: auto !important;
-  min-height: 100vh;
+  min-height: calc(100vh - var(--header-height));
   overflow: visible !important;
 }
 

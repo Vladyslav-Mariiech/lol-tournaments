@@ -1762,7 +1762,8 @@ onUnmounted(() => {
   --muted: #9892a6;
   --champagne: #d8c3a5;
 
-  min-height: 100vh;
+  flex: 1;
+  min-height: calc(100vh - var(--header-height));
   background-color: var(--bg-obsidian);
   color: var(--pearl);
   padding: 0 0 72px;

@@ -409,12 +409,12 @@ onUnmounted(() => {
 
 <style scoped>
 .app-topbar {
-  position: fixed;
+  position: sticky;
   top: 0;
-  left: 0;
-  right: 0;
   z-index: 45;
-  height: 56px;
+  width: 100%;
+  flex-shrink: 0;
+  height: var(--header-height, 56px);
   padding: 0 3.5%;
   display: flex;
   align-items: center;

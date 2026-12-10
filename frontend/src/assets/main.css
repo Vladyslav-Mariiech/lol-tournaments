@@ -1,3 +1,7 @@
+:root {
+  --header-height: 56px;
+}
+
 * {
   box-sizing: border-box;
 }

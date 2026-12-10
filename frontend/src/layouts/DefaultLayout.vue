@@ -12,6 +12,8 @@ import AppHeader from '@/components/AppHeader.vue'
 <style scoped>
 .default-shell {
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
   background: #07060b;
   color: #f4f1f8;
 }

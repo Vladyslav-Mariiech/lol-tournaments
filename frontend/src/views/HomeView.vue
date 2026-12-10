@@ -176,6 +176,8 @@ onMounted(async () => {
 
   position: relative;
   width: 100%;
+  margin-top: calc(-1 * var(--header-height));
+  padding-top: var(--header-height);
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
@@ -229,7 +231,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 80px 6% 20px;
+  padding: 24px 6% 20px;
   max-width: 860px;
   margin: 0 auto;
 }

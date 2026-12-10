@@ -121,11 +121,20 @@ watch(tournamentId, (newId) => {
 <style scoped>
 .workspace-shell {
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
   background: #07060b;
   color: #f4f1f8;
 }
 
+.workspace-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .workspace-body.with-topbar-offset {
-  padding-top: 66px;
+  padding-top: 12px;
 }
 </style>

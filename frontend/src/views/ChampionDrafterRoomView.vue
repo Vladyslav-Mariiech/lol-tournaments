@@ -1004,8 +1004,8 @@ onUnmounted(() => {
 
 <style scoped>
 .drafter-room-page {
-  min-height: 100vh;
-  padding-top: 56px;
+  flex: 1;
+  min-height: calc(100vh - var(--header-height));
   background: #09080f;
   color: #f4f1f8;
   display: flex;

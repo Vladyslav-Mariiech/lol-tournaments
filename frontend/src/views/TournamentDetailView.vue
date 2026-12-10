@@ -283,7 +283,8 @@ onMounted(async () => {
 
 <style scoped>
 .hub-page {
-  min-height: 100vh;
+  flex: 1;
+  min-height: calc(100vh - var(--header-height));
   background: #07060b;
   color: #f4f1f8;
   padding-bottom: 80px;
@@ -291,7 +292,7 @@ onMounted(async () => {
 
 .hub-fallback-wrap {
   width: 100%;
-  padding: 120px 5% 0;
+  padding: 56px 5% 0;
 }
 
 .top-nav-row {
