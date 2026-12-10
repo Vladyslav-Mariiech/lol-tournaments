@@ -158,7 +158,7 @@ function handleDirectTake(player: PoolPlayer) {
           @click="onlyAffordable = !onlyAffordable"
         >
           <span class="afford-dot"></span>
-          <span>По карману</span>
+          <span>{{ t('draft.pool.affordableOnly') }}</span>
           <span class="afford-cnt">{{ tierCounts.affordable }}</span>
         </button>
 
@@ -172,14 +172,14 @@ function handleDirectTake(player: PoolPlayer) {
             search = '';
           "
         >
-          Сбросить
+          {{ t('draft.pool.resetFilters') }}
         </button>
       </div>
     </div>
 
     <div class="pool-list">
       <div v-if="filteredPool.length === 0" class="empty-pool-hint">
-        По выбранным фильтрам игроков не найдено
+        {{ t('draft.pool.emptyFiltered') }}
       </div>
 
       <div

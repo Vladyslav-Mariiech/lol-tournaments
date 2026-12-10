@@ -238,6 +238,11 @@ final class RiotAccountStatsSyncService
             "https://{$platformHost}/lol/champion-mastery/v4/champion-masteries/by-puuid/" . rawurlencode($puuid) . '/top?count=3',
             $apiKey,
         );
+
+        $totalMasteryScore = $this->riotGetInt(
+            "https://{$platformHost}/lol/champion-mastery/v4/scores/by-puuid/" . rawurlencode($puuid),
+            $apiKey,
+        );
         $topChampions = [];
         if (is_array($masteries)) {
             foreach ($masteries as $m) {
@@ -344,6 +349,7 @@ final class RiotAccountStatsSyncService
             'mainRoles' => $mainRoles,
             'rolePercentages' => $rolePercentages,
             'topChampions' => $topChampions,
+            'totalMasteryScore' => $totalMasteryScore,
             'recentKda' => $parsedMatches > 0
                 ? round(($kills + $assists) / max(1, $deaths), 2)
                 : null,
@@ -452,6 +458,7 @@ final class RiotAccountStatsSyncService
                 ['championId' => $champs[1], 'masteryLevel' => 9 + ($seed % 11), 'masteryPoints' => 95000 + ($seed * 11000)],
                 ['championId' => $champs[2], 'masteryLevel' => 6 + ($seed % 8), 'masteryPoints' => 52000 + ($seed * 7000)],
             ],
+            'totalMasteryScore' => 140 + (($seed * 37) % 380),
             'recentKda' => round(2.1 + (($seed % 25) / 10), 2),
             'sampleGames' => 40,
         ];
@@ -509,6 +516,35 @@ final class RiotAccountStatsSyncService
         }
 
         return $response->toArray(false);
+    }
+
+    private function riotGetInt(string $url, string $apiKey): ?int
+    {
+        $response = $this->httpClient->request('GET', $url, [
+            'headers' => [
+                'X-Riot-Token' => $apiKey,
+                'Accept' => 'application/json',
+            ],
+            'timeout' => 10,
+        ]);
+
+        $status = $response->getStatusCode();
+        if ($status === 429) {
+            $retryAfter = (int) ($response->getHeaders(false)['retry-after'][0] ?? 2);
+            sleep(max(1, min(10, $retryAfter)));
+            $response = $this->httpClient->request('GET', $url, [
+                'headers' => ['X-Riot-Token' => $apiKey, 'Accept' => 'application/json'],
+                'timeout' => 10,
+            ]);
+            $status = $response->getStatusCode();
+        }
+
+        if ($status < 200 || $status >= 300) {
+            return null;
+        }
+
+        $decoded = json_decode($response->getContent(false), true);
+        return is_numeric($decoded) ? (int) $decoded : null;
     }
 
     private function resolveApiKey(): string

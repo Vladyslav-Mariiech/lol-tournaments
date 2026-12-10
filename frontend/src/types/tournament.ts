@@ -89,6 +89,7 @@ export interface PlayerRiotStats {
   hotStreak?: boolean
   mainRoles?: string[]
   topChampions?: PlayerChampionMastery[]
+  totalMasteryScore?: number | null
   recentKda?: number | null
   sampleGames?: number
 }

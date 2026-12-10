@@ -2,22 +2,13 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
-import type { DraftTeam, PoolPlayer, SecondaryAccount } from '@/types/draft'
+import type { DraftTeam, DraftTeamMember, PoolPlayer } from '@/types/draft'
 
 interface UnifiedSlot {
   slotNum: number
   isCaptain: boolean
   isNextActive: boolean
-  member: {
-    userId?: number | null
-    username: string
-    riotId: string
-    avatarUrl?: string | null
-    tierSlug: string
-    lolRank: string
-    cost: number
-    secondaryAccounts?: SecondaryAccount[]
-  } | null
+  member: DraftTeamMember | null
 }
 
 const props = defineProps<{
@@ -29,6 +20,10 @@ const props = defineProps<{
   currentUserId?: number | null
   hoveredPlayer?: PoolPlayer | null
   isHighlighted?: boolean
+}>()
+
+const emit = defineEmits<{
+  (e: 'inspectPlayer', player: DraftTeamMember): void
 }>()
 
 const { t } = useI18n()
@@ -96,16 +91,7 @@ const fiveSlots = computed<UnifiedSlot[]>(() => {
     slotNum: 1,
     isCaptain: true,
     isNextActive: false,
-    member: {
-      userId: props.team.captain.userId,
-      username: props.team.captain.username,
-      riotId: props.team.captain.riotId,
-      avatarUrl: props.team.captain.avatarUrl,
-      tierSlug: props.team.captain.tierSlug,
-      lolRank: props.team.captain.lolRank,
-      cost: props.team.captainCost,
-      secondaryAccounts: props.team.captain.secondaryAccounts,
-    },
+    member: props.team.captain,
   }
 
   const pickSlots: UnifiedSlot[] = [0, 1, 2, 3].map((idx) => {
@@ -114,18 +100,7 @@ const fiveSlots = computed<UnifiedSlot[]>(() => {
       slotNum: idx + 2,
       isCaptain: false,
       isNextActive: props.isTurn && !picked && props.team.roster.length === idx,
-      member: picked
-        ? {
-            userId: picked.userId,
-            username: picked.username,
-            riotId: picked.riotId,
-            avatarUrl: picked.avatarUrl,
-            tierSlug: picked.tierSlug,
-            lolRank: picked.lolRank,
-            cost: picked.cost,
-            secondaryAccounts: picked.secondaryAccounts,
-          }
-        : null,
+      member: picked ?? null,
     }
   })
 
@@ -205,6 +180,8 @@ function splitName(full: string): { name: string; tag: string } {
         v-for="slot in fiveSlots"
         :key="slot.slotNum"
         class="player-cell"
+        :role="slot.member ? 'button' : undefined"
+        :tabindex="slot.member ? 0 : undefined"
         :class="[
           slot.member ? `tier-glow-${slot.member.tierSlug}` : '',
           {
@@ -214,6 +191,9 @@ function splitName(full: string): { name: string; tag: string } {
             'next-active': slot.isNextActive,
           },
         ]"
+        @click="slot.member && emit('inspectPlayer', slot.member)"
+        @keydown.enter.prevent="slot.member && emit('inspectPlayer', slot.member)"
+        @keydown.space.prevent="slot.member && emit('inspectPlayer', slot.member)"
       >
         <template v-if="slot.member">
           <div class="cell-top-badges">
@@ -503,9 +483,14 @@ function splitName(full: string): { name: string; tag: string } {
     transform 0.2s ease;
 }
 
+.player-cell.filled {
+  cursor: pointer;
+}
+
 .player-cell.filled:hover {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.045);
+  border-color: rgba(200, 170, 110, 0.35);
+  transform: translateY(-1px);
 }
 
 .player-cell.is-me {

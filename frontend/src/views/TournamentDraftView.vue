@@ -11,13 +11,15 @@ import TournamentSubNav from '@/components/TournamentSubNav.vue'
 import TournamentHubHero from '@/components/tournament-hub/TournamentHubHero.vue'
 import DraftTeamCard from '@/components/draft/DraftTeamCard.vue'
 import DraftPoolSidebar from '@/components/draft/DraftPoolSidebar.vue'
+import DraftPlayerScoutModal from '@/components/draft/DraftPlayerScoutModal.vue'
 import DraftPickSplash from '@/components/draft/DraftPickSplash.vue'
 import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
-import type { DraftState, PoolPlayer, TimelinePick } from '@/types/draft'
+import type { DraftState, DraftTeamMember, PoolPlayer, TimelinePick } from '@/types/draft'
 
 const COST_TIERS = ['Challenger', 'Grandmaster', 'Master', 'Diamond', 'Emerald', 'Platinum', 'Gold']
 
 const route = useRoute()
+const inspectedRosterMember = ref<DraftTeamMember | null>(null)
 const authStore = useAuthStore()
 const workspaceStore = useTournamentWorkspaceStore()
 const { t } = useI18n()
@@ -678,7 +680,7 @@ onMounted(async () => {
                 type="button"
                 class="round-icon-btn"
                 :disabled="isBusy"
-                data-tooltip="Авто-пик (1 ход)"
+                :data-tooltip="t('draft.header.autoPickTooltip')"
                 @click="triggerAutoPick(false)"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -696,7 +698,7 @@ onMounted(async () => {
                 type="button"
                 class="round-icon-btn accent"
                 :disabled="isBusy"
-                data-tooltip="Завершить весь драфт"
+                :data-tooltip="t('draft.header.completeAllTooltip')"
                 @click="triggerAutoPick(true)"
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1094,6 +1096,7 @@ onMounted(async () => {
             :current-user-id="authStore.user?.id"
             :hovered-player="hoveredPlayer"
             :is-highlighted="highlightedTeamId === team.id"
+            @inspect-player="(member) => (inspectedRosterMember = member)"
           />
         </div>
 
@@ -1109,6 +1112,14 @@ onMounted(async () => {
         />
       </div>
     </main>
+    <DraftPlayerScoutModal
+      :player="inspectedRosterMember"
+      :can-user-pick="false"
+      :is-budget-mode="isBudgetMode"
+      :is-busy="false"
+      :readonly="true"
+      @close="inspectedRosterMember = null"
+    />
   </div>
 </template>
 

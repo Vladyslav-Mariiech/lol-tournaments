@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useI18n } from 'vue-i18n'
 import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
 import type { DraftPlayerSnapshot } from '@/types/draft'
 
@@ -13,12 +14,15 @@ const props = defineProps<{
   canUserPick: boolean
   isBudgetMode: boolean
   isBusy: boolean
+  readonly?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'close'): void
   (e: 'pick', player: ScoutablePlayer): void
 }>()
+
+const { t } = useI18n()
 
 interface ChampMeta {
   id: string
@@ -142,9 +146,11 @@ const rolePercentages = computed<Record<string, number>>(() => {
   return raw && typeof raw === 'object' ? (raw as Record<string, number>) : {}
 })
 
-const totalTopMastery = computed(() =>
-  topChampions.value.reduce((acc, c) => acc + (c.masteryLevel || 0), 0),
-)
+const displayMasteryScore = computed(() => {
+  const total = stats.value?.totalMasteryScore
+  if (typeof total === 'number' && total > 0) return total
+  return topChampions.value.reduce((acc, c) => acc + (c.masteryLevel || 0), 0)
+})
 
 const scoutUrls = computed(() => {
   const p = props.player
@@ -245,7 +251,7 @@ function formatQueueRank(
           <button
             type="button"
             class="dossier-close-btn"
-            aria-label="Close"
+            :aria-label="t('draft.scout.close')"
             @click="emit('close')"
           >
             ✕
@@ -294,7 +300,7 @@ function formatQueueRank(
 
               <!-- Твинки (если привязаны) -->
               <div v-if="player.secondaryAccounts?.length" class="banner-alts">
-                <div class="banner-alts-lbl">Твинки ({{ player.secondaryAccounts.length }})</div>
+                <div class="banner-alts-lbl">{{ t('draft.scout.alts', { count: player.secondaryAccounts.length }) }}</div>
                 <div
                   v-for="alt in player.secondaryAccounts.slice(0, 3)"
                   :key="alt.riotId"
@@ -313,7 +319,7 @@ function formatQueueRank(
               <div class="stage-hero-header">
                 <div v-if="topChampionMeta?.name" class="featured-splash-tag">
                   <span class="fst-dot"></span>
-                  <span>MAIN CHAMPION • {{ topChampionMeta.name.toUpperCase() }}</span>
+                  <span>{{ t('draft.scout.mainChampion') }} • {{ topChampionMeta.name.toUpperCase() }}</span>
                 </div>
               </div>
 
@@ -322,7 +328,7 @@ function formatQueueRank(
                 <!-- Блок 1: Высшее мастерство чемпионов + Основные роли -->
                 <div class="dossier-top-panels">
                   <section class="hex-panel mastery-panel">
-                    <div class="hex-panel-title">ВЫСШЕЕ МАСТЕРСТВО ЧЕМПИОНОВ</div>
+                    <div class="hex-panel-title">{{ t('draft.scout.highestMastery') }}</div>
 
                     <div v-if="topChampions.length" class="mastery-trio">
                       <div
@@ -341,15 +347,15 @@ function formatQueueRank(
                         </div>
 
                         <div class="champ-name">{{ getChampionName(champ.championId) }}</div>
-                        <div class="champ-sub">Мастерство {{ champ.masteryLevel }}</div>
+                        <div class="champ-sub">{{ t('draft.scout.masteryLevel', { level: champ.masteryLevel }) }}</div>
                         <div class="champ-pts">{{ formatMasteryPoints(champ.masteryPoints) }}</div>
                       </div>
                     </div>
-                    <div v-else class="hex-empty">Нет данных о мастерстве чемпионов</div>
+                    <div v-else class="hex-empty">{{ t('draft.scout.noMasteryData') }}</div>
                   </section>
 
                   <section class="hex-panel roles-panel">
-                    <div class="hex-panel-title">ОСНОВНЫЕ РОЛИ И ФОРМА</div>
+                    <div class="hex-panel-title">{{ t('draft.scout.mainRolesAndForm') }}</div>
 
                     <div v-if="mainRoles.length" class="roles-showcase">
                       <div v-for="role in mainRoles" :key="role" class="role-emblem-item">
@@ -362,11 +368,11 @@ function formatQueueRank(
                         </div>
                         <div class="role-title">{{ formatRoleLabel(role) }}</div>
                         <div v-if="rolePercentages[role]" class="role-pct">
-                          {{ rolePercentages[role] }}% игр
+                          {{ t('draft.scout.gamesPercent', { pct: rolePercentages[role] }) }}
                         </div>
                       </div>
                     </div>
-                    <div v-else class="hex-empty">Роли не определены</div>
+                    <div v-else class="hex-empty">{{ t('draft.scout.noRoles') }}</div>
 
                     <div v-if="stats?.recentKda || stats?.sampleGames" class="form-strip">
                       <div v-if="stats?.recentKda" class="form-stat">
@@ -375,7 +381,7 @@ function formatQueueRank(
                       </div>
                       <div v-if="stats?.sampleGames" class="form-stat">
                         <span class="fs-val">{{ stats.sampleGames }}</span>
-                        <span class="fs-lbl">МАТЧЕЙ</span>
+                        <span class="fs-lbl">{{ t('draft.scout.recentGames') }}</span>
                       </div>
                     </div>
                   </section>
@@ -405,17 +411,27 @@ function formatQueueRank(
                       <template v-if="flexQueue && flexQueue.games > 0">
                         {{ flexQueue.winrate }}% WR · {{ flexQueue.wins }}W {{ flexQueue.losses }}L
                       </template>
-                      <template v-else>Без ранга</template>
+                      <template v-else>{{ t('draft.scout.unranked') }}</template>
                     </div>
                   </div>
 
                   <div class="emblem-slot">
                     <div class="emblem-head">MASTERY SCORE</div>
-                    <div class="emblem-big-num">{{ totalTopMastery || '—' }}</div>
-                    <div class="emblem-crest-placeholder">
-                      <span class="hex-gem">◆</span>
+                    <div class="emblem-big-num">{{ displayMasteryScore || '—' }}</div>
+                    <div class="mastery-emblem-crest">
+                      <template v-if="topChampions[0]">
+                        <div class="mastery-crest-wings" aria-hidden="true"></div>
+                        <div class="mastery-crest-ring">
+                          <img
+                            :src="getChampionIconUrl(topChampions[0].championId)"
+                            :alt="getChampionName(topChampions[0].championId)"
+                            class="mastery-crest-avatar"
+                          />
+                        </div>
+                        <span class="mastery-crest-gem" aria-hidden="true">◆</span>
+                      </template>
+                      <span v-else class="hex-gem">◆</span>
                     </div>
-                    <div class="emblem-foot">Топ-3 чемпиона</div>
                   </div>
                 </section>
 
@@ -451,7 +467,7 @@ function formatQueueRank(
                     </a>
                   </div>
 
-                  <div class="draft-cta-wrap">
+                  <div v-if="!readonly" class="draft-cta-wrap">
                     <button
                       v-if="canUserPick && player.canAfford"
                       type="button"
@@ -459,7 +475,7 @@ function formatQueueRank(
                       :disabled="isBusy"
                       @click="emit('pick', player)"
                     >
-                      Взять в команду
+                      {{ t('draft.scout.pickPlayer') }}
                       <template v-if="isBudgetMode && typeof player.cost === 'number'">
                         ({{ player.cost }} pts)
                       </template>
@@ -468,9 +484,9 @@ function formatQueueRank(
                       v-else-if="isBudgetMode && player.canAfford === false"
                       class="dossier-hint warn"
                     >
-                      Не хватает бюджета ({{ player.cost }} pts)
+                      {{ t('draft.scout.insufficientBudget', { cost: player.cost }) }}
                     </span>
-                    <span v-else class="dossier-hint">Ожидание вашего хода</span>
+                    <span v-else class="dossier-hint">{{ t('draft.scout.awaitingTurn') }}</span>
                   </div>
                 </footer>
               </div>
@@ -1002,13 +1018,64 @@ function formatQueueRank(
   filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.65));
 }
 
-.emblem-crest-placeholder {
+.mastery-emblem-crest {
+  position: relative;
   width: 82px;
   height: 82px;
   margin: 4px 0;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+.mastery-crest-wings {
+  position: absolute;
+  inset: 14px 4px 10px;
+  border-radius: 10px 10px 26px 26px;
+  background: linear-gradient(180deg, rgba(139, 92, 246, 0.28) 0%, rgba(120, 90, 40, 0.42) 100%);
+  border: 1px solid rgba(200, 170, 110, 0.45);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
+  pointer-events: none;
+}
+
+.mastery-crest-ring {
+  position: relative;
+  z-index: 2;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  padding: 2.5px;
+  background: linear-gradient(180deg, #f0e6d2 0%, #c8aa6e 50%, #785a28 100%);
+  box-shadow:
+    0 0 16px rgba(200, 170, 110, 0.32),
+    0 4px 12px rgba(0, 0, 0, 0.7);
+}
+
+.mastery-crest-avatar {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+  display: block;
+}
+
+.mastery-crest-gem {
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 3;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #141726;
+  border: 1.5px solid #c8aa6e;
+  color: #e9d5ff;
+  font-size: 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.75);
 }
 
 .hex-gem {

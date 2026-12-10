@@ -137,7 +137,9 @@
       "completeAll": "Complete",
       "reset": "Reset",
       "backShort": "Tournament",
-      "goToBracket": "Seeding & Bracket →"
+      "goToBracket": "Seeding & Bracket →",
+      "autoPickTooltip": "Auto-pick (1 turn)",
+      "completeAllTooltip": "Complete entire draft"
     },
     "setup": {
       "poolCount": "Players in pool:",
@@ -203,7 +205,10 @@
       "tabAll": "All",
       "otherAccountsTooltip": "Player's other accounts: {list}",
       "accShort": "+{count} acc.",
-      "take": "PICK"
+      "take": "PICK",
+      "affordableOnly": "Affordable",
+      "resetFilters": "Reset",
+      "emptyFiltered": "No players match the selected filters"
     },
     "clash": {
       "nowPicking": "NOW PICKING",
@@ -238,6 +243,22 @@
       "noPicksYet": "No picks locked yet",
       "poolSummary": "In pool: {total}",
       "affordableHint": "Affordable: {affordable}/{total}"
+    },
+    "scout": {
+      "close": "Close",
+      "alts": "Alts ({count})",
+      "mainChampion": "MAIN CHAMPION",
+      "highestMastery": "HIGHEST CHAMPION MASTERY",
+      "masteryLevel": "Mastery {level}",
+      "noMasteryData": "No champion mastery data",
+      "mainRolesAndForm": "MAIN ROLES & FORM",
+      "gamesPercent": "{pct}% games",
+      "noRoles": "Roles not determined",
+      "recentGames": "RECENT GAMES",
+      "unranked": "Unranked",
+      "pickPlayer": "Draft to Team",
+      "insufficientBudget": "Insufficient budget ({cost} pts)",
+      "awaitingTurn": "Waiting for your turn"
     }
   },
   "adminPanel": {

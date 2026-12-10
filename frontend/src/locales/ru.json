@@ -137,7 +137,9 @@
       "completeAll": "Завершить",
       "reset": "Сброс",
       "backShort": "Турнир",
-      "goToBracket": "К посеву и сетке →"
+      "goToBracket": "К посеву и сетке →",
+      "autoPickTooltip": "Авто-пик (1 ход)",
+      "completeAllTooltip": "Завершить весь драфт"
     },
     "setup": {
       "poolCount": "Участников в пуле:",
@@ -203,7 +205,10 @@
       "tabAll": "Все",
       "otherAccountsTooltip": "Другие аккаунты игрока: {list}",
       "accShort": "+{count} акк.",
-      "take": "ВЗЯТЬ"
+      "take": "ВЗЯТЬ",
+      "affordableOnly": "По карману",
+      "resetFilters": "Сбросить",
+      "emptyFiltered": "По выбранным фильтрам игроков не найдено"
     },
     "clash": {
       "nowPicking": "СЕЙЧАС ПИКАЕТ",
@@ -238,6 +243,22 @@
       "noPicksYet": "Пиков пока не было",
       "poolSummary": "В пуле: {total}",
       "affordableHint": "По бюджету: {affordable}/{total}"
+    },
+    "scout": {
+      "close": "Закрыть",
+      "alts": "Твинки ({count})",
+      "mainChampion": "ОСНОВНОЙ ЧЕМПИОН",
+      "highestMastery": "ВЫСШЕЕ МАСТЕРСТВО ЧЕМПИОНОВ",
+      "masteryLevel": "Мастерство {level}",
+      "noMasteryData": "Нет данных о мастерстве чемпионов",
+      "mainRolesAndForm": "ОСНОВНЫЕ РОЛИ И ФОРМА",
+      "gamesPercent": "{pct}% игр",
+      "noRoles": "Роли не определены",
+      "recentGames": "ПОСЛ. ИГР",
+      "unranked": "Без ранга",
+      "pickPlayer": "Взять в команду",
+      "insufficientBudget": "Не хватает бюджета ({cost} pts)",
+      "awaitingTurn": "Ожидание вашего хода"
     }
   },
   "adminPanel": {
