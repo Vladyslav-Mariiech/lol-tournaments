@@ -839,7 +839,7 @@ onUnmounted(() => {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(350px, 0.95fr);
+  grid-template-columns: minmax(0, 1fr) clamp(360px, 24vw, 420px);
   gap: 16px;
   align-items: stretch;
   overflow: hidden;
