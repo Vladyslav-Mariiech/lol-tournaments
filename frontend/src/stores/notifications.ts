@@ -21,6 +21,8 @@ export const useNotificationsStore = defineStore('notifications', () => {
   }
 
   function push(message: string, variant: ToastVariant = 'info', durationMs = 4200): number {
+    const existing = toasts.value.find((item) => item.message === message && item.variant === variant)
+    if (existing) return existing.id
     const id = nextId++
     toasts.value.push({ id, message, variant })
     if (durationMs > 0) {

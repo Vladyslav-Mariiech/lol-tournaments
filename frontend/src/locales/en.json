@@ -96,6 +96,7 @@
     "captainWilling": "Willing to be captain on this account",
     "addMoreAccount": "+ Add another account",
     "submitAccounts": "Register {count} acc.",
+    "submitting": "Registering...",
     "serverError": "Server error (HTTP {status})",
     "networkError": "Failed to reach the server",
     "successFallback": "Registration successful",

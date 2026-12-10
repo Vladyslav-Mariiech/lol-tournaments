@@ -96,6 +96,7 @@
     "captainWilling": "Готов быть капитаном для этого аккаунта",
     "addMoreAccount": "+ Добавить ещё аккаунт",
     "submitAccounts": "Зарегистрировать {count} акк.",
+    "submitting": "Регистрация...",
     "serverError": "Ошибка сервера (HTTP {status})",
     "networkError": "Не удалось связаться с сервером",
     "successFallback": "Регистрация прошла успешно",

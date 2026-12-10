@@ -13,7 +13,7 @@ export function useDraftRealtime(
 
   function connect() {
     const topic = `/tournaments/${tournamentId}/draft`
-    const url = `/.well-known/mercure?topic=${encodeURIComponent(topic)}`
+    const url = `/.well-known/mercure?match=${encodeURIComponent(topic)}`
 
     eventSource = new EventSource(url)
 

@@ -25,7 +25,7 @@ final class Version20261203150736 extends AbstractMigration
         $this->addSql('CREATE INDEX IDX_F42ADBF1A76ED395 ON tournament_registration (user_id)');
         $this->addSql('ALTER TABLE tournament_registration ADD CONSTRAINT FK_F42ADBF133D1A3E7 FOREIGN KEY (tournament_id) REFERENCES tournament (id) ON DELETE CASCADE NOT DEFERRABLE');
         $this->addSql('ALTER TABLE tournament_registration ADD CONSTRAINT FK_F42ADBF1A76ED395 FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE NOT DEFERRABLE');
-        $this->addSql('DROP INDEX idx_active_puuid');
+        $this->addSql('DROP INDEX IF EXISTS idx_active_puuid');
     }
 
     public function down(Schema $schema): void

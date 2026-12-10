@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Entity\UserRiotLeagueAccount;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\When;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -15,6 +16,7 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Authenticator\Token\PostAuthenticationToken;
 
+#[When(env: 'dev')]
 class DevController extends AbstractController
 {
     private const BOT_PREFIX = 'dev_bot_';
