@@ -2,7 +2,6 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
-import AppHeader from '@/components/AppHeader.vue'
 import akaliHero from '@/assets/akali_hero_firestarter.jpg'
 
 interface Tournament {
@@ -70,9 +69,6 @@ onMounted(async () => {
 <template>
   <div class="portal-page" @mousemove="handleHeroMouseMove">
     <div class="grain-overlay" aria-hidden="true"></div>
-
-    <AppHeader />
-
     <div
       class="hero-artwork"
       :style="{
@@ -180,6 +176,8 @@ onMounted(async () => {
 
   position: relative;
   width: 100%;
+  margin-top: calc(-1 * var(--header-height));
+  padding-top: var(--header-height);
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
@@ -233,7 +231,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 80px 6% 20px;
+  padding: 24px 6% 20px;
   max-width: 860px;
   margin: 0 auto;
 }

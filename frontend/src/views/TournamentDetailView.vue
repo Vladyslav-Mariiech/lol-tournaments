@@ -6,8 +6,6 @@ import { useAuthStore } from '@/stores/auth'
 import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import { resolveApiError } from '@/utils/apiError'
-import AppHeader from '@/components/AppHeader.vue'
-import TournamentSubNav from '@/components/TournamentSubNav.vue'
 import TournamentRegisterModal from '@/components/tournaments/TournamentRegisterModal.vue'
 import TournamentHubHero from '@/components/tournament-hub/TournamentHubHero.vue'
 import TournamentMyStatusBanner from '@/components/tournament-hub/TournamentMyStatusBanner.vue'
@@ -285,7 +283,8 @@ onMounted(async () => {
 
 <style scoped>
 .hub-page {
-  min-height: 100vh;
+  flex: 1;
+  min-height: calc(100vh - var(--header-height));
   background: #07060b;
   color: #f4f1f8;
   padding-bottom: 80px;
@@ -293,7 +292,7 @@ onMounted(async () => {
 
 .hub-fallback-wrap {
   width: 100%;
-  padding: 120px 5% 0;
+  padding: 56px 5% 0;
 }
 
 .top-nav-row {

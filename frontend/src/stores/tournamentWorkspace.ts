@@ -1,8 +1,9 @@
-import { reactive } from 'vue'
+import { reactive, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type { TournamentHub } from '@/types/tournament'
 import type { DraftState } from '@/types/draft'
 import type { BracketState } from '@/types/bracket'
+import type { HeaderTournament } from '@/components/header/HeaderCommandPalette.vue'
 
 export interface WorkspaceTournamentInfo {
   id: number
@@ -90,6 +91,8 @@ function createEmptyEntry(): TournamentWorkspaceEntry {
 
 export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', () => {
   const entries = reactive<Record<number, TournamentWorkspaceEntry>>({})
+  const tournamentsList = ref<HeaderTournament[]>([])
+  const tournamentsListLoaded = ref<boolean>(false)
   const inflight = new Map<string, Promise<unknown>>()
 
   function ensure(id: number): TournamentWorkspaceEntry {
@@ -107,6 +110,24 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
     })
     inflight.set(key, p)
     return p
+  }
+
+  async function fetchTournamentsList(force = false): Promise<HeaderTournament[]> {
+    if (tournamentsListLoaded.value && !force) {
+      return tournamentsList.value
+    }
+    return dedupe('tournaments:list', async () => {
+      try {
+        const res = await fetch('/api/tournaments', { credentials: 'include' })
+        if (res.ok) {
+          tournamentsList.value = await res.json()
+          tournamentsListLoaded.value = true
+        }
+      } catch (e) {
+        console.error('Ошибка загрузки списка турниров:', e)
+      }
+      return tournamentsList.value
+    })
   }
 
   async function fetchHub(id: number, force = false): Promise<TournamentHub | null> {
@@ -231,7 +252,10 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
 
   return {
     entries,
+    tournamentsList,
+    tournamentsListLoaded,
     ensure,
+    fetchTournamentsList,
     fetchHub,
     fetchRegistrations,
     fetchDraft,

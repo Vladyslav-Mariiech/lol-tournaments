@@ -4,10 +4,6 @@ import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
-import { useTopicRealtime } from '@/composables/useTopicRealtime'
-import HeaderCommandPalette, {
-  type HeaderTournament,
-} from '@/components/header/HeaderCommandPalette.vue'
 import type { AppLocale } from '@/i18n'
 
 export interface HeaderTournamentNavContext {
@@ -16,15 +12,6 @@ export interface HeaderTournamentNavContext {
   registrationsCount?: number | null
   isDraftLive?: boolean
   isBracketLive?: boolean
-}
-
-interface LolAccount {
-  id: number
-  riotId: string
-  region: string
-  lolRank: string | null
-  isPrimary: boolean
-  isUnlinked: boolean
 }
 
 interface LocaleOption {
@@ -38,7 +25,7 @@ const AVAILABLE_LOCALES: LocaleOption[] = [
   { code: 'en', short: 'EN', label: 'English' },
 ]
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     tournamentNav?: HeaderTournamentNavContext | null
   }>(),
@@ -46,6 +33,10 @@ const props = withDefaults(
     tournamentNav: null,
   },
 )
+
+const emit = defineEmits<{
+  openPalette: []
+}>()
 
 const authStore = useAuthStore()
 const workspaceStore = useTournamentWorkspaceStore()
@@ -56,14 +47,6 @@ const { t, locale } = useI18n({ useScope: 'global' })
 const showLangMenu = ref(false)
 const showProfileMenu = ref(false)
 const showMobileTournamentMenu = ref(false)
-const paletteRef = ref<InstanceType<typeof HeaderCommandPalette> | null>(null)
-
-const userAccounts = ref<LolAccount[]>([])
-const tournaments = ref<HeaderTournament[]>([])
-
-const primaryAccount = computed<LolAccount | null>(() => {
-  return userAccounts.value.find((a) => a.isPrimary) || userAccounts.value[0] || null
-})
 
 const currentLocaleOption = computed<LocaleOption>(() => {
   return (
@@ -83,36 +66,6 @@ function setLocale(lang: AppLocale) {
   localStorage.setItem('locale', lang)
   document.documentElement.lang = lang
   showLangMenu.value = false
-}
-
-function toggleLanguage() {
-  const idx = AVAILABLE_LOCALES.findIndex((item) => item.code === locale.value)
-  const next = AVAILABLE_LOCALES[(idx + 1) % AVAILABLE_LOCALES.length] ?? AVAILABLE_LOCALES[0]!
-  setLocale(next.code)
-}
-
-async function fetchUserAccounts() {
-  if (!authStore.isAuthenticated) return
-  try {
-    const res = await fetch('/api/user/accounts', { credentials: 'include' })
-    if (res.ok) {
-      const data = await res.json()
-      userAccounts.value = data.accounts.filter((a: LolAccount) => !a.isUnlinked)
-    }
-  } catch (e) {
-    console.error('Ошибка загрузки Riot-аккаунтов:', e)
-  }
-}
-
-async function fetchHeaderTournaments() {
-  try {
-    const res = await fetch('/api/tournaments', { credentials: 'include' })
-    if (res.ok) {
-      tournaments.value = await res.json()
-    }
-  } catch (e) {
-    console.error('Ошибка загрузки списка турниров для шапки:', e)
-  }
 }
 
 async function toggleDevAdmin() {
@@ -160,7 +113,7 @@ function toggleMobileTournamentMenu() {
 
 function openPalette() {
   closeAllMenus()
-  void paletteRef.value?.open()
+  emit('openPalette')
 }
 
 function handleCreateClick() {
@@ -175,19 +128,14 @@ function handleDocumentClick(e: MouseEvent) {
   }
 }
 
-const { connect: connectTournamentsLive } = useTopicRealtime('/tournaments/events', () => {
-  void fetchHeaderTournaments()
-})
-
 onMounted(async () => {
   document.documentElement.lang = locale.value
   document.addEventListener('click', handleDocumentClick)
-  connectTournamentsLive()
 
-  if (!authStore.user && !authStore.isLoading) {
+  if (!authStore.isInitialized && !authStore.isLoading) {
     await authStore.fetchUser()
   }
-  await Promise.all([fetchUserAccounts(), fetchHeaderTournaments()])
+  await Promise.all([authStore.fetchAccounts(), workspaceStore.fetchTournamentsList()])
 })
 
 onUnmounted(() => {
@@ -395,15 +343,15 @@ onUnmounted(() => {
             <div class="asc-top">
               <span class="asc-label">{{ t('header.activeAccountLabel') }}</span>
               <span class="asc-count">
-                {{ t('header.linkedAccounts') }}: <strong>{{ userAccounts.length }}</strong>
+                {{ t('header.linkedAccounts') }}: <strong>{{ authStore.accounts.length }}</strong>
               </span>
             </div>
 
-            <div v-if="primaryAccount" class="asc-main">
+            <div v-if="authStore.primaryAccount" class="asc-main">
               <span class="asc-dot"></span>
-              <span class="asc-riot-id">{{ primaryAccount.riotId }}</span>
-              <span v-if="primaryAccount.lolRank" class="asc-rank">
-                {{ primaryAccount.lolRank.split(' (')[0] }}
+              <span class="asc-riot-id">{{ authStore.primaryAccount.riotId }}</span>
+              <span v-if="authStore.primaryAccount.lolRank" class="asc-rank">
+                {{ authStore.primaryAccount.lolRank.split(' (')[0] }}
               </span>
             </div>
             <div v-else class="asc-empty">
@@ -441,22 +389,16 @@ onUnmounted(() => {
       </div>
     </div>
   </header>
-
-  <HeaderCommandPalette
-    ref="paletteRef"
-    :tournaments="tournaments"
-    @switch-language="toggleLanguage"
-  />
 </template>
 
 <style scoped>
 .app-topbar {
-  position: fixed;
+  position: sticky;
   top: 0;
-  left: 0;
-  right: 0;
   z-index: 45;
-  height: 56px;
+  width: 100%;
+  flex-shrink: 0;
+  height: var(--header-height, 56px);
   padding: 0 3.5%;
   display: flex;
   align-items: center;

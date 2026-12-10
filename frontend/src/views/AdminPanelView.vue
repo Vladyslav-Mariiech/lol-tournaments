@@ -5,7 +5,6 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import { resolveApiError } from '@/utils/apiError'
-import AppHeader from '@/components/AppHeader.vue'
 import AdminTournamentModal, { type AdminTournamentItem } from '@/components/admin/AdminTournamentModal.vue'
 
 type AdminTab = 'tournaments' | 'users' | 'audit'
@@ -394,8 +393,6 @@ onMounted(async () => {
 
 <template>
   <div class="admin-page">
-    <AppHeader />
-
     <div class="admin-shell">
       <!-- Left Sidebar Navigation -->
       <aside class="admin-sidebar">
@@ -756,15 +753,16 @@ onMounted(async () => {
 
 <style scoped>
 .admin-page {
-  min-height: 100vh;
+  flex: 1;
+  min-height: calc(100vh - var(--header-height));
   background: #0a0b10;
   color: #f3f4f6;
-  padding-top: 84px;
+  padding-top: 28px;
 }
 
 .admin-shell {
   width: 100%;
-  min-height: calc(100vh - 84px);
+  min-height: calc(100vh - var(--header-height) - 28px);
   padding: 24px 36px 48px 28px;
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
@@ -774,9 +772,9 @@ onMounted(async () => {
 
 .admin-sidebar {
   position: sticky;
-  top: 108px;
+  top: calc(var(--header-height) + 24px);
   align-self: start;
-  min-height: calc(100vh - 156px);
+  min-height: calc(100vh - var(--header-height) - 76px);
   background: transparent;
   border: none;
   border-right: 1px solid rgba(255, 255, 255, 0.08);

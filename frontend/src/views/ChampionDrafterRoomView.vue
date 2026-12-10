@@ -4,7 +4,6 @@ import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
-import AppHeader from '@/components/AppHeader.vue'
 import DrafterJoinModal from '@/components/drafter/DrafterJoinModal.vue'
 import { loadChampionCatalog } from '@/utils/championCatalog'
 import type {
@@ -513,8 +512,6 @@ onUnmounted(() => {
 
 <template>
   <div class="drafter-room-page">
-    <AppHeader />
-
     <div v-if="session && activeGame" class="dr-arena">
       <!-- ВЕРХНЯЯ ПАНЕЛЬ КОМНАТЫ -->
       <header class="dr-topbar">
@@ -1007,8 +1004,8 @@ onUnmounted(() => {
 
 <style scoped>
 .drafter-room-page {
-  min-height: 100vh;
-  padding-top: 56px;
+  flex: 1;
+  min-height: calc(100vh - var(--header-height));
   background: #09080f;
   color: #f4f1f8;
   display: flex;

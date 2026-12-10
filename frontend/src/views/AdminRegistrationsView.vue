@@ -4,8 +4,6 @@ import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import { useI18n } from 'vue-i18n'
-import AppHeader from '@/components/AppHeader.vue'
-import TournamentSubNav from '@/components/TournamentSubNav.vue'
 import TournamentHubHero from '@/components/tournament-hub/TournamentHubHero.vue'
 import { resolveApiError } from '@/utils/apiError'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
@@ -1764,7 +1762,8 @@ onUnmounted(() => {
   --muted: #9892a6;
   --champagne: #d8c3a5;
 
-  min-height: 100vh;
+  flex: 1;
+  min-height: calc(100vh - var(--header-height));
   background-color: var(--bg-obsidian);
   color: var(--pearl);
   padding: 0 0 72px;
