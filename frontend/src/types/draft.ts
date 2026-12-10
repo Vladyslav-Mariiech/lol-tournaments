@@ -1,3 +1,5 @@
+import type { PlayerRiotStats } from './tournament'
+
 export interface SecondaryAccount {
   riotId: string
   region: string
@@ -22,6 +24,7 @@ export interface DraftPlayerSnapshot {
   tierSlug: string
   tierOrder: number
   secondaryAccounts?: SecondaryAccount[]
+  stats?: PlayerRiotStats | null
   links?: PlayerLinks
 }
 

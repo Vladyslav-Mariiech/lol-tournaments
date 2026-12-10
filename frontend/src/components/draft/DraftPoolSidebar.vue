@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
+import DraftPlayerScoutModal from '@/components/draft/DraftPlayerScoutModal.vue'
 import type { PoolPlayer } from '@/types/draft'
 
 const props = defineProps<{
@@ -66,31 +67,6 @@ function splitName(full: string): { name: string; tag: string } {
   return { name: full.slice(0, idx), tag: full.slice(idx) }
 }
 
-function inferRegionSlug(tagWithHash: string): string {
-  const raw = tagWithHash.replace(/^#/, '').toUpperCase()
-  if (raw.startsWith('EUN')) return 'eune'
-  if (raw.startsWith('RU')) return 'ru'
-  if (raw.startsWith('KR')) return 'kr'
-  if (raw.startsWith('NA')) return 'na'
-  if (raw.startsWith('TR')) return 'tr'
-  return 'euw'
-}
-
-function getScoutUrls(player: PoolPlayer): { opgg: string; log: string; dpm: string } {
-  const full = player.riotId || player.username
-  const { name, tag } = splitName(full)
-  const cleanTag = tag.replace(/^#/, '') || 'EUW'
-  const region = inferRegionSlug(tag)
-  const slug = `${encodeURIComponent(name)}-${encodeURIComponent(cleanTag)}`
-  const extraLinks = (player.links ?? {}) as Record<string, string | undefined>
-
-  return {
-    opgg: extraLinks.opgg || `https://www.op.gg/summoners/${region}/${slug}`,
-    log: extraLinks.leagueOfGraphs || `https://www.leagueofgraphs.com/summoner/${region}/${slug}`,
-    dpm: extraLinks.dpm || `https://dpm.lol/${slug}`,
-  }
-}
-
 function openPlayerModal(player: PoolPlayer) {
   inspectedPlayer.value = player
   emit('hover-player', player)
@@ -109,19 +85,6 @@ function handleDirectTake(player: PoolPlayer) {
   emit('pick', player)
 }
 
-function onWindowKeydown(e: KeyboardEvent) {
-  if (e.key === 'Escape' && inspectedPlayer.value) {
-    closePlayerModal()
-  }
-}
-
-onMounted(() => {
-  window.addEventListener('keydown', onWindowKeydown)
-})
-
-onUnmounted(() => {
-  window.removeEventListener('keydown', onWindowKeydown)
-})
 </script>
 
 <template>
@@ -279,129 +242,15 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- Модальная карточка разведки игрока -->
-    <Teleport to="body">
-      <Transition name="modal-fade">
-        <div
-          v-if="inspectedPlayer"
-          class="scout-modal-backdrop"
-          @click="closePlayerModal"
-        >
-          <div
-            class="scout-modal-card"
-            :class="`modal-tier-${inspectedPlayer.tierSlug}`"
-            @click.stop
-          >
-            <button
-              type="button"
-              class="modal-close-btn"
-              aria-label="Close"
-              @click="closePlayerModal"
-            >
-              ✕
-            </button>
-
-            <div class="scout-hero">
-              <RankedAvatar
-                mode="winged"
-                :avatar-url="inspectedPlayer.avatarUrl"
-                :username="inspectedPlayer.username"
-                :tier-slug="inspectedPlayer.tierSlug"
-                :lol-rank="inspectedPlayer.lolRank"
-                :size="94"
-              />
-
-              <div class="scout-identity">
-                <h3 class="scout-nick">
-                  {{ splitName(inspectedPlayer.riotId || inspectedPlayer.username).name
-                  }}<span class="scout-tag">{{
-                    splitName(inspectedPlayer.riotId || inspectedPlayer.username).tag
-                  }}</span>
-                </h3>
-
-                <div class="scout-rank-line">
-                  <span class="scout-rank-badge" :class="`r-${inspectedPlayer.tierSlug}`">
-                    {{ inspectedPlayer.lolRank }}
-                  </span>
-                  <span v-if="isBudgetMode" class="scout-cost-chip">
-                    {{ inspectedPlayer.cost }} pts
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Вторые аккаунты (твинки), если привязаны -->
-            <div v-if="inspectedPlayer.secondaryAccounts?.length" class="scout-alts-box">
-              <div class="scout-section-lbl">Дополнительные аккаунты</div>
-              <div class="scout-alts-list">
-                <div
-                  v-for="alt in inspectedPlayer.secondaryAccounts"
-                  :key="alt.riotId"
-                  class="scout-alt-row"
-                >
-                  <span class="alt-riot">{{ alt.riotId }}</span>
-                  <span class="alt-rank">{{ alt.lolRank }}</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Внешние сервисы статистики -->
-            <div class="scout-links-section">
-              <div class="scout-section-lbl">Профили и статистика</div>
-              <div class="scout-services-grid">
-                <a
-                  :href="getScoutUrls(inspectedPlayer).opgg"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="service-btn opgg"
-                >
-                  <span>OP.GG</span>
-                  <span class="ext-arrow">↗</span>
-                </a>
-                <a
-                  :href="getScoutUrls(inspectedPlayer).log"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="service-btn log"
-                >
-                  <span>League of Graphs</span>
-                  <span class="ext-arrow">↗</span>
-                </a>
-                <a
-                  :href="getScoutUrls(inspectedPlayer).dpm"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="service-btn dpm"
-                >
-                  <span>DPM.LOL</span>
-                  <span class="ext-arrow">↗</span>
-                </a>
-              </div>
-            </div>
-
-            <!-- Действие драфта -->
-            <div class="scout-footer">
-              <button
-                v-if="canUserPick && inspectedPlayer.canAfford"
-                type="button"
-                class="scout-draft-btn"
-                :disabled="isBusy"
-                @click="handleDirectTake(inspectedPlayer)"
-              >
-                Взять в команду
-                <template v-if="isBudgetMode">({{ inspectedPlayer.cost }} pts)</template>
-              </button>
-              <div v-else-if="isBudgetMode && !inspectedPlayer.canAfford" class="scout-status-hint warn">
-                Недостаточно бюджета команды ({{ inspectedPlayer.cost }} pts)
-              </div>
-              <div v-else class="scout-status-hint">
-                Сейчас ход другой команды — выбор недоступен
-              </div>
-            </div>
-          </div>
-        </div>
-      </Transition>
-    </Teleport>
+    <!-- Модальное досье игрока в стиле профиля клиента LoL -->
+    <DraftPlayerScoutModal
+      :player="inspectedPlayer"
+      :can-user-pick="canUserPick"
+      :is-budget-mode="isBudgetMode"
+      :is-busy="isBusy"
+      @close="closePlayerModal"
+      @pick="(p) => handleDirectTake(p as PoolPlayer)"
+    />
   </aside>
 </template>
 
@@ -740,221 +589,6 @@ onUnmounted(() => {
   background: #e11d48;
   border-color: #fb7185;
   color: #fff;
-}
-
-/* Модальная карточка разведки игрока */
-.scout-modal-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 120;
-  background: rgba(5, 4, 10, 0.76);
-  backdrop-filter: blur(8px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 20px;
-}
-
-.scout-modal-card {
-  position: relative;
-  width: 100%;
-  max-width: 440px;
-  border-radius: 16px;
-  padding: 24px 24px 20px;
-  background: linear-gradient(180deg, rgba(20, 17, 32, 0.98) 0%, rgba(12, 10, 20, 0.98) 100%);
-  border: 1px solid rgba(216, 195, 165, 0.25);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
-  color: #f4f1f8;
-}
-
-.modal-close-btn {
-  position: absolute;
-  top: 14px;
-  right: 14px;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #b7b1c6;
-  font-size: 13px;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s ease;
-}
-
-.modal-close-btn:hover {
-  background: rgba(255, 255, 255, 0.14);
-  color: #fff;
-}
-
-.scout-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.scout-nick {
-  font-size: 20px;
-  font-weight: 700;
-  margin: 0;
-  color: #f4f1f8;
-}
-
-.scout-tag {
-  font-size: 14px;
-  font-weight: 500;
-  color: #8b849b;
-}
-
-.scout-rank-line {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 5px;
-}
-
-.scout-rank-badge {
-  font-size: 13px;
-  font-weight: 700;
-}
-
-.scout-cost-chip {
-  font-size: 11.5px;
-  font-weight: 800;
-  padding: 2px 8px;
-  border-radius: 6px;
-  background: rgba(216, 195, 165, 0.14);
-  border: 1px solid rgba(216, 195, 165, 0.3);
-  color: #f5e6cf;
-}
-
-.scout-alts-box,
-.scout-links-section {
-  margin-top: 16px;
-}
-
-.scout-section-lbl {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: #8b849b;
-  margin-bottom: 8px;
-}
-
-.scout-alts-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.scout-alt-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  font-size: 12px;
-}
-
-.alt-riot {
-  font-weight: 600;
-  color: #f4f1f8;
-}
-
-.alt-rank {
-  color: #b7b1c6;
-  font-weight: 600;
-}
-
-.scout-services-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-.service-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 9px 8px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  color: #f4f1f8;
-  text-decoration: none;
-  font-size: 11.5px;
-  font-weight: 700;
-  text-align: center;
-  transition: all 0.16s ease;
-}
-
-.service-btn:hover {
-  border-color: rgba(216, 195, 165, 0.5);
-  background: rgba(216, 195, 165, 0.12);
-  transform: translateY(-1px);
-}
-
-.ext-arrow {
-  font-size: 11px;
-  color: #d8c3a5;
-}
-
-.scout-footer {
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.scout-draft-btn {
-  width: 100%;
-  padding: 11px 16px;
-  border-radius: 10px;
-  border: 1px solid rgba(251, 113, 133, 0.65);
-  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
-  color: #fff;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: 0.04em;
-  cursor: pointer;
-  transition: all 0.16s ease;
-}
-
-.scout-draft-btn:hover:not(:disabled) {
-  filter: brightness(1.08);
-  transform: translateY(-1px);
-}
-
-.scout-status-hint {
-  text-align: center;
-  font-size: 12px;
-  color: #8b849b;
-  padding: 6px 0;
-}
-
-.scout-status-hint.warn {
-  color: #fda4af;
-}
-
-.modal-fade-enter-active,
-.modal-fade-leave-active {
-  transition: opacity 0.18s ease;
-}
-
-.modal-fade-enter-from,
-.modal-fade-leave-to {
-  opacity: 0;
 }
 
 @media (max-width: 1024px) {

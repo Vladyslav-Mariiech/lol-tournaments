@@ -257,11 +257,36 @@ final class DraftStateBuilder
             'tierSlug' => $this->rankResolver->getTierSlug($lolRank),
             'tierOrder' => $this->rankResolver->getTierOrder($lolRank),
             'secondaryAccounts' => $reg->getSecondaryAccounts(),
+            'stats' => $this->resolvePlayerStats($reg),
             'links' => [
                 'opgg' => $reg->getOpggUrl(),
                 'leagueOfGraphs' => $reg->getLeagueofgraphsUrl(),
                 'dpm' => $reg->getDpmUrl(),
             ],
         ];
+    }
+
+    private function resolvePlayerStats(TournamentRegistration $reg): ?array
+    {
+        $user = $reg->getUser();
+        $targetAcc = $user?->getPrimaryRiotLeagueAccount();
+        $regRiotId = $reg->getRiotId();
+
+        if ($regRiotId !== null && $user !== null) {
+            foreach ($user->getRiotLeagueAccounts() as $acc) {
+                if (!$acc->isUnlinked() && strcasecmp($acc->getRiotId(), $regRiotId) === 0) {
+                    $targetAcc = $acc;
+                    break;
+                }
+            }
+        }
+
+        $rawStats = $targetAcc?->getStatsJson();
+        if (is_string($rawStats)) {
+            $decoded = json_decode($rawStats, true);
+            return is_array($decoded) ? $decoded : null;
+        }
+
+        return is_array($rawStats) ? $rawStats : null;
     }
 }
