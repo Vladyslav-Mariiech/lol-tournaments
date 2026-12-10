@@ -3,6 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useNotificationsStore } from '@/stores/notifications'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import { resolveApiError } from '@/utils/apiError'
 import AdminTournamentModal, { type AdminTournamentItem } from '@/components/admin/AdminTournamentModal.vue'
@@ -55,6 +56,7 @@ interface AuditLogEntry {
 
 const router = useRouter()
 const authStore = useAuthStore()
+const notifications = useNotificationsStore()
 const { t, te } = useI18n({ useScope: 'global' })
 
 const activeTab = ref<AdminTab>('tournaments')
@@ -65,7 +67,6 @@ const users = ref<AdminUser[]>([])
 const auditLogs = ref<AuditLogEntry[]>([])
 
 const isLoading = ref(false)
-const toastMessage = ref<{ type: 'success' | 'error'; text: string } | null>(null)
 
 // Users filter
 const userSearch = ref('')
@@ -81,12 +82,8 @@ const deleteTarget = ref<AdminTournament | null>(null)
 const isDeletingTournament = ref(false)
 
 function showToast(type: 'success' | 'error', text: string) {
-  toastMessage.value = { type, text }
-  window.setTimeout(() => {
-    if (toastMessage.value?.text === text) {
-      toastMessage.value = null
-    }
-  }, 4000)
+  if (type === 'success') notifications.success(text)
+  else notifications.error(text)
 }
 
 async function fetchOverview() {
@@ -449,11 +446,6 @@ onMounted(async () => {
           >
             {{ $t('adminPanel.tournaments.createBtn') }}
           </button>
-        </div>
-
-        <!-- Toast -->
-        <div v-if="toastMessage" class="toast-banner" :class="toastMessage.type">
-          {{ toastMessage.text }}
         </div>
 
         <!-- KPI Overview -->
@@ -1023,25 +1015,6 @@ onMounted(async () => {
   margin: 0;
 }
 
-.toast-banner {
-  padding: 12px 16px;
-  border-radius: 8px;
-  margin-bottom: 20px;
-  font-size: 14px;
-  border: 1px solid;
-}
-
-.toast-banner.success {
-  background: rgba(16, 185, 129, 0.12);
-  border-color: rgba(16, 185, 129, 0.4);
-  color: #6ee7b7;
-}
-
-.toast-banner.error {
-  background: rgba(255, 70, 85, 0.12);
-  border-color: rgba(255, 70, 85, 0.4);
-  color: #fca5a5;
-}
 
 .kpi-grid {
   display: grid;
