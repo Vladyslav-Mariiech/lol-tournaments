@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { BracketMatch } from '@/types/bracket'
+import { loadChampionCatalog } from '@/utils/championCatalog'
+import type { ChampionCatalogItem } from '@/types/drafter'
+import type { BracketMatch, BracketMatchDrafterGame } from '@/types/bracket'
 
 const props = defineProps<{
   match: BracketMatch
@@ -13,9 +15,24 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'select', match: BracketMatch): void
   (e: 'hoverTeam', teamId: number | null): void
+  (e: 'openDrafter', match: BracketMatch): void
 }>()
 
-const { t } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n({ useScope: 'global' })
+const catalogById = ref<Record<string, ChampionCatalogItem>>({})
+
+onMounted(async () => {
+  try {
+    const data = await loadChampionCatalog(locale.value === 'ru' ? 'ru' : 'en')
+    catalogById.value = data.byId
+  } catch {
+    // Non-blocking
+  }
+})
+
+const hasBothTeams = computed(
+  () => !props.match.isBye && props.match.teamA !== null && props.match.teamB !== null,
+)
 
 const canReport = computed(
   () =>
@@ -31,6 +48,37 @@ const statusBadge = computed(() => {
   if (props.match.status === 'ready') return t('bracket.match.statusReady')
   return t('bracket.match.statusPending')
 })
+
+const latestDraftGame = computed<BracketMatchDrafterGame | null>(() => {
+  const games = props.match.drafter?.games ?? []
+  for (let i = games.length - 1; i >= 0; i--) {
+    const g = games[i]
+    if (!g) continue
+    const hasPicks =
+      g.bluePicks.some((p) => Boolean(p)) || g.redPicks.some((p) => Boolean(p))
+    if (hasPicks) {
+      return g
+    }
+  }
+  return null
+})
+
+const teamAPicks = computed<(string | null)[]>(() => {
+  const g = latestDraftGame.value
+  if (!g) return []
+  return g.blueTeam === 'team1' ? g.bluePicks : g.redPicks
+})
+
+const teamBPicks = computed<(string | null)[]>(() => {
+  const g = latestDraftGame.value
+  if (!g) return []
+  return g.blueTeam === 'team2' ? g.bluePicks : g.redPicks
+})
+
+function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
+  if (!id || id === 'none') return null
+  return catalogById.value[id] ?? null
+}
 </script>
 
 <template>
@@ -51,6 +99,22 @@ const statusBadge = computed(() => {
       <div class="bm-id-group">
         <span class="bm-num">#{{ match.displayOrder }}</span>
         <span class="bm-bo">Bo{{ match.bestOf }}</span>
+        <span
+          v-if="match.drafter && match.drafter.mode !== 'normal'"
+          class="bm-draft-mode"
+        >
+          {{ match.drafter.mode.toUpperCase() }}
+        </span>
+        <button
+          v-if="hasBothTeams"
+          type="button"
+          class="bm-draft-btn"
+          :class="{ live: match.drafter?.status === 'in_progress' }"
+          :title="t('bracket.match.openDrafterHint')"
+          @click.stop="emit('openDrafter', match)"
+        >
+          {{ t('bracket.match.openDrafterBtn') }}
+        </button>
       </div>
       <span class="bm-status" :class="`st-${match.status}`">{{ statusBadge }}</span>
     </header>
@@ -115,6 +179,30 @@ const statusBadge = computed(() => {
       <span class="bm-score">{{ match.teamB ? match.scoreB : '—' }}</span>
     </div>
 
+    <div v-if="latestDraftGame" class="bm-draft-strip">
+      <div class="bm-strip-icons">
+        <span
+          v-for="(cid, idx) in teamAPicks"
+          :key="`a-${idx}`"
+          class="bm-mini-champ"
+          :title="getChamp(cid)?.name || ''"
+        >
+          <img v-if="getChamp(cid)" :src="getChamp(cid)!.iconUrl" :alt="getChamp(cid)!.name" />
+        </span>
+      </div>
+      <span class="bm-strip-game">G{{ latestDraftGame.gameNumber }}</span>
+      <div class="bm-strip-icons">
+        <span
+          v-for="(cid, idx) in teamBPicks"
+          :key="`b-${idx}`"
+          class="bm-mini-champ"
+          :title="getChamp(cid)?.name || ''"
+        >
+          <img v-if="getChamp(cid)" :src="getChamp(cid)!.iconUrl" :alt="getChamp(cid)!.name" />
+        </span>
+      </div>
+    </div>
+
     <footer v-if="canReport" class="bm-action-hint">
       {{
         match.status === 'completed'
@@ -170,7 +258,7 @@ const statusBadge = computed(() => {
 .bm-id-group {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
 }
 
 .bm-num {
@@ -186,6 +274,41 @@ const statusBadge = computed(() => {
   font-weight: 700;
   color: #d8c3a5;
   background: rgba(216, 195, 165, 0.12);
+}
+
+.bm-draft-mode {
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fbbf24;
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.bm-draft-btn {
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.38);
+  color: #7dd3fc;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.bm-draft-btn.live {
+  border-color: #34d399;
+  color: #6ee7b7;
+  background: rgba(52, 211, 153, 0.16);
+}
+
+.bm-draft-btn:hover {
+  background: rgba(56, 189, 248, 0.26);
+  border-color: #7dd3fc;
+  color: #f4f1f8;
 }
 
 .bm-status {
@@ -288,6 +411,43 @@ const statusBadge = computed(() => {
 .bm-divider {
   height: 1px;
   background: rgba(255, 255, 255, 0.06);
+}
+
+.bm-draft-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 8px;
+  background: rgba(8, 7, 14, 0.72);
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.bm-strip-icons {
+  display: flex;
+  gap: 3px;
+}
+
+.bm-mini-champ {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.bm-mini-champ img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.bm-strip-game {
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #8f899e;
 }
 
 .bm-action-hint {

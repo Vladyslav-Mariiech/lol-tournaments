@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
@@ -16,6 +16,7 @@ import type {
 } from '@/types/bracket'
 
 const route = useRoute()
+const router = useRouter()
 const { t, te } = useI18n({ useScope: 'global' })
 const authStore = useAuthStore()
 const workspaceStore = useTournamentWorkspaceStore()
@@ -53,6 +54,46 @@ watch(
   },
   { immediate: true },
 )
+
+const activeSelectedMatch = computed<BracketMatch | null>(() => {
+  if (!selectedMatch.value) return null
+  return (
+    state.value?.matches.find((m) => m.id === selectedMatch.value?.id) ??
+    selectedMatch.value
+  )
+})
+
+async function openMatchDrafter(
+  payload: BracketMatch | { match: BracketMatch; mode?: 'normal' | 'fearless' | 'ironman' },
+) {
+  if (isBusy.value) return
+  const match = 'match' in payload ? payload.match : payload
+  const mode = 'match' in payload ? payload.mode : undefined
+
+  isBusy.value = true
+  errorMsg.value = ''
+  try {
+    const res = await fetch(
+      `/api/tournaments/${tournamentId}/bracket/matches/${match.id}/drafter`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: mode ? { 'Content-Type': 'application/json' } : undefined,
+        body: mode ? JSON.stringify({ mode }) : undefined,
+      },
+    )
+    const data = (await res.json()) as { slug?: string; error?: string }
+    if (!res.ok || !data.slug) {
+      errorMsg.value = data.error || 'Failed to open champion drafter'
+      return
+    }
+    await router.push(`/drafter/${data.slug}`)
+  } catch {
+    errorMsg.value = 'Network error'
+  } finally {
+    isBusy.value = false
+  }
+}
 
 const myTeamId = computed<number | null>(() => {
   const uid = authStore.user?.id
@@ -808,6 +849,7 @@ onMounted(async () => {
                     selectedMatch = $event
                   "
                   @hover-team="highlightedTeamId = $event"
+                  @open-drafter="openMatchDrafter"
                 />
               </div>
             </div>
@@ -827,6 +869,7 @@ onMounted(async () => {
                     selectedMatch = $event
                   "
                   @hover-team="highlightedTeamId = $event"
+                  @open-drafter="openMatchDrafter"
                 />
               </div>
             </div>
@@ -846,6 +889,7 @@ onMounted(async () => {
                     selectedMatch = $event
                   "
                   @hover-team="highlightedTeamId = $event"
+                  @open-drafter="openMatchDrafter"
                 />
               </div>
             </div>
@@ -901,6 +945,7 @@ onMounted(async () => {
                     selectedMatch = $event
                   "
                   @hover-team="highlightedTeamId = $event"
+                  @open-drafter="openMatchDrafter"
                 />
               </div>
             </div>
@@ -910,7 +955,8 @@ onMounted(async () => {
     </section>
 
     <BracketReportModal
-      :match="selectedMatch"
+      @open-drafter="openMatchDrafter"
+      :match="activeSelectedMatch"
       :is-busy="isBusy"
       :error-msg="modalErrorMsg"
       @close="selectedMatch = null"

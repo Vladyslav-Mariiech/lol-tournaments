@@ -235,6 +235,10 @@ onUnmounted(() => {
             {{ t('header.tournaments') }}
           </router-link>
 
+          <router-link to="/drafter" class="top-link" active-class="is-active">
+            {{ t('header.championDrafter') }}
+          </router-link>
+
           <button
             type="button"
             class="search-trigger-btn"

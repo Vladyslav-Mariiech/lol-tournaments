@@ -8,7 +8,9 @@ use App\Entity\Tournament;
 use App\Entity\TournamentMatch;
 use App\Entity\User;
 use App\Service\Bracket\BracketGeneratorService;
+use App\Entity\ChampionDraftSession;
 use App\Service\Bracket\BracketStateBuilder;
+use App\Service\Drafter\ChampionDrafterService;
 use App\Service\TournamentEventPublisher;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -23,6 +25,7 @@ final class BracketController extends AbstractController
         private readonly EntityManagerInterface $em,
         private readonly BracketGeneratorService $generatorService,
         private readonly BracketStateBuilder $stateBuilder,
+        private readonly ChampionDrafterService $drafterService,
         private readonly TournamentEventPublisher $eventPublisher,
     ) {}
 
@@ -144,6 +147,9 @@ final class BracketController extends AbstractController
 
         try {
             $this->generatorService->reportMatchScore($match, $scoreA, $scoreB, $bestOf);
+            if ($this->em->getRepository(ChampionDraftSession::class)->findOneBy(['tournamentMatch' => $match]) !== null) {
+                $this->drafterService->getOrCreateForMatch($match);
+            }
             $state = $this->stateBuilder->build($tournament);
             $this->publishBracketUpdate($id, 'bracket_match_reported');
             return $this->json($state);
@@ -179,6 +185,18 @@ final class BracketController extends AbstractController
 
         try {
             $this->generatorService->updateMatchBestOf($match, $bestOf, $applyToRound);
+            $affectedMatches = $applyToRound
+                ? $this->em->getRepository(TournamentMatch::class)->findBy([
+                    'bracket' => $match->getBracket(),
+                    'stage' => $match->getStage(),
+                    'roundNumber' => $match->getRoundNumber(),
+                ])
+                : [$match];
+            foreach ($affectedMatches as $am) {
+                if ($this->em->getRepository(ChampionDraftSession::class)->findOneBy(['tournamentMatch' => $am]) !== null) {
+                    $this->drafterService->getOrCreateForMatch($am);
+                }
+            }
             $state = $this->stateBuilder->build($tournament);
             $this->publishBracketUpdate($id, 'bracket_match_updated');
             return $this->json($state);

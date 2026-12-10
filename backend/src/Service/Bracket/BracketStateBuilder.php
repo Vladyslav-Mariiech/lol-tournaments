@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace App\Service\Bracket;
 
+use App\Entity\ChampionDraftSession;
 use App\Entity\DraftPick;
 use App\Entity\DraftTeam;
 use App\Entity\Tournament;
-use App\Entity\TournamentBracket;
 use App\Entity\TournamentMatch;
 use App\Entity\TournamentRegistration;
 use App\Service\League\RankTierResolver;
@@ -104,10 +104,24 @@ final class BracketStateBuilder
                 ['displayOrder' => 'ASC']
             );
 
+            $draftSessionsByMatchId = [];
+            if ($matches !== []) {
+                $sessions = $this->em->getRepository(ChampionDraftSession::class)->findBy([
+                    'tournamentMatch' => $matches,
+                ]);
+                foreach ($sessions as $s) {
+                    $mid = $s->getTournamentMatch()?->getId();
+                    if ($mid !== null) {
+                        $draftSessionsByMatchId[$mid] = $s;
+                    }
+                }
+            }
+
             foreach ($matches as $m) {
                 $teamA = $m->getTeamA();
                 $teamB = $m->getTeamB();
                 $winner = $m->getWinner();
+                $draftSession = $draftSessionsByMatchId[(int) $m->getId()] ?? null;
 
                 $matchesData[] = [
                     'id' => $m->getId(),
@@ -132,6 +146,7 @@ final class BracketStateBuilder
                     'nextLoserMatchId' => $m->getNextLoserMatch()?->getId(),
                     'nextLoserSlot' => $m->getNextLoserSlot(),
                     'completedAt' => $m->getCompletedAt()?->format(\DateTimeInterface::ATOM),
+                    'drafter' => $draftSession !== null ? $this->formatDrafterSummary($draftSession) : null,
                 ];
             }
         }
@@ -165,6 +180,34 @@ final class BracketStateBuilder
             ] : null,
             'seededTeams' => $seededTeams,
             'matches' => $matchesData,
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formatDrafterSummary(ChampionDraftSession $session): array
+    {
+        $games = [];
+        foreach ($session->getGames() as $g) {
+            $games[] = [
+                'gameNumber' => (int) ($g['gameNumber'] ?? 1),
+                'blueTeam' => (string) ($g['blueTeam'] ?? 'team1'),
+                'redTeam' => (string) ($g['redTeam'] ?? 'team2'),
+                'status' => (string) ($g['status'] ?? 'waiting_ready'),
+                'blueBans' => is_array($g['blueBans'] ?? null) ? $g['blueBans'] : [],
+                'redBans' => is_array($g['redBans'] ?? null) ? $g['redBans'] : [],
+                'bluePicks' => is_array($g['bluePicks'] ?? null) ? $g['bluePicks'] : [],
+                'redPicks' => is_array($g['redPicks'] ?? null) ? $g['redPicks'] : [],
+            ];
+        }
+
+        return [
+            'slug' => $session->getSlug(),
+            'mode' => $session->getMode(),
+            'status' => $session->getStatus(),
+            'gamesCount' => $session->getGamesCount(),
+            'games' => $games,
         ];
     }
 

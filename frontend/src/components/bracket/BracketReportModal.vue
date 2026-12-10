@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { BracketMatch } from '@/types/bracket'
+import { loadChampionCatalog } from '@/utils/championCatalog'
+import type { ChampionCatalogItem, DrafterMode } from '@/types/drafter'
+import type { BracketMatch, BracketMatchDrafterGame } from '@/types/bracket'
 
 const props = defineProps<{
   match: BracketMatch | null
@@ -13,13 +15,28 @@ const emit = defineEmits<{
   (e: 'close'): void
   (e: 'submit', payload: { matchId: number; scoreA: number; scoreB: number; bestOf: 1 | 3 | 5 }): void
   (e: 'updateBestOf', payload: { matchId: number; bestOf: 1 | 3 | 5; applyToRound: boolean }): void
+  (e: 'openDrafter', payload: { match: BracketMatch; mode?: DrafterMode }): void
 }>()
 
-const { t } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n({ useScope: 'global' })
 
 const scoreA = ref(0)
 const scoreB = ref(0)
 const bestOf = ref<1 | 3 | 5>(1)
+const selectedDraftMode = ref<DrafterMode>('normal')
+const selectedHistoryGame = ref<number>(1)
+const catalogById = ref<Record<string, ChampionCatalogItem>>({})
+
+const DRAFT_MODES: DrafterMode[] = ['normal', 'fearless', 'ironman']
+
+onMounted(async () => {
+  try {
+    const data = await loadChampionCatalog(locale.value === 'ru' ? 'ru' : 'en')
+    catalogById.value = data.byId
+  } catch {
+    // Non-blocking
+  }
+})
 
 watch(
   () => props.match,
@@ -28,9 +45,73 @@ watch(
     scoreA.value = m.scoreA
     scoreB.value = m.scoreB
     bestOf.value = m.bestOf
+    selectedDraftMode.value = m.drafter?.mode ?? 'normal'
+
+    const games = m.drafter?.games ?? []
+    if (games.length > 0) {
+      let preferred = games[0]!.gameNumber
+      for (const g of games) {
+        if (
+          g.status === 'completed' ||
+          g.status === 'in_progress' ||
+          g.bluePicks.some((p) => Boolean(p)) ||
+          g.redPicks.some((p) => Boolean(p))
+        ) {
+          preferred = g.gameNumber
+        }
+      }
+      if (!games.some((g) => g.gameNumber === selectedHistoryGame.value)) {
+        selectedHistoryGame.value = preferred
+      } else if (selectedHistoryGame.value === 1 && preferred !== 1) {
+        selectedHistoryGame.value = preferred
+      }
+    } else {
+      selectedHistoryGame.value = 1
+    }
   },
   { immediate: true },
 )
+
+const canChangeDraftMode = computed(() => {
+  const games = props.match?.drafter?.games ?? []
+  return !games.some((g) => g.status === 'in_progress' || g.status === 'completed')
+})
+
+const activeHistoryGame = computed<BracketMatchDrafterGame | null>(() => {
+  const games = props.match?.drafter?.games ?? []
+  if (games.length === 0) return null
+  return games.find((g) => g.gameNumber === selectedHistoryGame.value) ?? games[0] ?? null
+})
+
+const activeHistoryHasActivity = computed(() => {
+  const g = activeHistoryGame.value
+  if (!g) return false
+  return (
+    g.blueBans.some((b) => Boolean(b)) ||
+    g.redBans.some((b) => Boolean(b)) ||
+    g.bluePicks.some((p) => Boolean(p)) ||
+    g.redPicks.some((p) => Boolean(p))
+  )
+})
+
+const blueSideTeamName = computed(() => {
+  if (!props.match || !activeHistoryGame.value) return 'Blue Side'
+  return activeHistoryGame.value.blueTeam === 'team1'
+    ? props.match.teamA?.name || 'Team 1'
+    : props.match.teamB?.name || 'Team 2'
+})
+
+const redSideTeamName = computed(() => {
+  if (!props.match || !activeHistoryGame.value) return 'Red Side'
+  return activeHistoryGame.value.redTeam === 'team1'
+    ? props.match.teamA?.name || 'Team 1'
+    : props.match.teamB?.name || 'Team 2'
+})
+
+function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
+  if (!id || id === 'none') return null
+  return catalogById.value[id] ?? null
+}
 
 const winsNeeded = computed(() => Math.floor(bestOf.value / 2) + 1)
 const isScoreValid = computed(
@@ -104,6 +185,31 @@ function submitScore() {
         </button>
       </div>
 
+      <div class="bm-drafter-bar">
+        <span class="bm-bo-label">{{ t('bracket.modal.draftModeLabel') }}</span>
+        <div class="bm-bo-pills">
+          <button
+            v-for="dm in DRAFT_MODES"
+            :key="dm"
+            type="button"
+            class="bm-bo-pill"
+            :class="{ active: selectedDraftMode === dm }"
+            :disabled="isBusy || !canChangeDraftMode"
+            @click="selectedDraftMode = dm"
+          >
+            {{ t(`championDrafter.modes.${dm}`) }}
+          </button>
+        </div>
+        <button
+          type="button"
+          class="bm-drafter-launch"
+          :disabled="isBusy"
+          @click="emit('openDrafter', { match, mode: selectedDraftMode })"
+        >
+          {{ t('bracket.modal.openDrafterBtn') }}
+        </button>
+      </div>
+
       <div class="bm-score-grid">
         <div class="bm-team-box" :class="{ leading: scoreA > scoreB }">
           <span class="bm-seed-tag">#{{ match.seedA ?? '—' }}</span>
@@ -126,6 +232,92 @@ function submitScore() {
             {{ t('bracket.modal.setWinner', { scoreA: Math.min(scoreA, winsNeeded - 1), scoreB: winsNeeded }) }}
           </button>
         </div>
+      </div>
+
+      <div v-if="match.drafter" class="bm-history-box">
+        <div class="bm-history-head">
+          <span class="bm-history-title">
+            {{ t('bracket.modal.draftHistoryTitle') }} · {{ match.drafter.mode.toUpperCase() }}
+          </span>
+          <div class="bm-history-tabs">
+            <button
+              v-for="g in match.drafter.games"
+              :key="g.gameNumber"
+              type="button"
+              class="bm-h-tab"
+              :class="{ active: activeHistoryGame?.gameNumber === g.gameNumber }"
+              @click="selectedHistoryGame = g.gameNumber"
+            >
+              {{ t('bracket.modal.draftGameTab', { num: g.gameNumber }) }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="activeHistoryGame && activeHistoryHasActivity" class="bm-history-sides">
+          <div class="bm-h-side blue">
+            <strong class="bm-h-team">{{ blueSideTeamName }}</strong>
+            <div class="bm-h-row">
+              <span class="bm-h-lbl">{{ t('bracket.modal.draftBansLabel') }}</span>
+              <div class="bm-h-icons">
+                <span
+                  v-for="(cid, idx) in activeHistoryGame.blueBans"
+                  :key="`bb-${idx}`"
+                  class="bm-h-icon ban"
+                  :title="getChamp(cid)?.name || ''"
+                >
+                  <img v-if="getChamp(cid)" :src="getChamp(cid)!.iconUrl" :alt="getChamp(cid)!.name" />
+                  <span v-else-if="cid === 'none'">∅</span>
+                </span>
+              </div>
+            </div>
+            <div class="bm-h-row">
+              <span class="bm-h-lbl">{{ t('bracket.modal.draftPicksLabel') }}</span>
+              <div class="bm-h-icons">
+                <span
+                  v-for="(cid, idx) in activeHistoryGame.bluePicks"
+                  :key="`bp-${idx}`"
+                  class="bm-h-icon pick"
+                  :title="getChamp(cid)?.name || ''"
+                >
+                  <img v-if="getChamp(cid)" :src="getChamp(cid)!.iconUrl" :alt="getChamp(cid)!.name" />
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="bm-h-side red">
+            <strong class="bm-h-team">{{ redSideTeamName }}</strong>
+            <div class="bm-h-row">
+              <span class="bm-h-lbl">{{ t('bracket.modal.draftBansLabel') }}</span>
+              <div class="bm-h-icons">
+                <span
+                  v-for="(cid, idx) in activeHistoryGame.redBans"
+                  :key="`rb-${idx}`"
+                  class="bm-h-icon ban"
+                  :title="getChamp(cid)?.name || ''"
+                >
+                  <img v-if="getChamp(cid)" :src="getChamp(cid)!.iconUrl" :alt="getChamp(cid)!.name" />
+                  <span v-else-if="cid === 'none'">∅</span>
+                </span>
+              </div>
+            </div>
+            <div class="bm-h-row">
+              <span class="bm-h-lbl">{{ t('bracket.modal.draftPicksLabel') }}</span>
+              <div class="bm-h-icons">
+                <span
+                  v-for="(cid, idx) in activeHistoryGame.redPicks"
+                  :key="`rp-${idx}`"
+                  class="bm-h-icon pick"
+                  :title="getChamp(cid)?.name || ''"
+                >
+                  <img v-if="getChamp(cid)" :src="getChamp(cid)!.iconUrl" :alt="getChamp(cid)!.name" />
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p v-else class="bm-history-empty">{{ t('bracket.modal.draftNoPicksYet') }}</p>
       </div>
 
       <p v-if="errorMsg" class="bm-error">{{ errorMsg }}</p>
@@ -162,7 +354,9 @@ function submitScore() {
 
 .bm-modal-card {
   width: 100%;
-  max-width: 540px;
+  max-width: 580px;
+  max-height: 90vh;
+  overflow-y: auto;
   border-radius: 16px;
   padding: 22px;
   background: #12101b;
@@ -174,7 +368,7 @@ function submitScore() {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 16px;
+  margin-bottom: 14px;
 }
 
 .bm-modal-eyebrow {
@@ -201,16 +395,21 @@ function submitScore() {
   cursor: pointer;
 }
 
-.bm-bo-bar {
+.bm-bo-bar,
+.bm-drafter-bar {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 10px;
-  padding: 10px 12px;
+  gap: 8px;
+  padding: 9px 12px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.07);
-  margin-bottom: 16px;
+  margin-bottom: 10px;
+}
+
+.bm-drafter-bar {
+  margin-bottom: 14px;
 }
 
 .bm-bo-label {
@@ -225,9 +424,9 @@ function submitScore() {
 }
 
 .bm-bo-pill {
-  padding: 4px 10px;
+  padding: 4px 9px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -241,16 +440,36 @@ function submitScore() {
   color: #f4f1f8;
 }
 
-.bm-round-apply {
+.bm-bo-pill:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.bm-round-apply,
+.bm-drafter-launch {
   margin-left: auto;
   padding: 4px 10px;
   border-radius: 6px;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.bm-round-apply {
   background: transparent;
   border: 1px solid rgba(216, 195, 165, 0.3);
   color: #d8c3a5;
-  cursor: pointer;
+}
+
+.bm-drafter-launch {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #7dd3fc;
+}
+
+.bm-drafter-launch:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.25);
+  color: #f4f1f8;
 }
 
 .bm-score-grid {
@@ -324,6 +543,133 @@ function submitScore() {
   color: #6b657a;
 }
 
+.bm-history-box {
+  margin-top: 14px;
+  padding: 12px;
+  border-radius: 11px;
+  background: rgba(8, 7, 14, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.bm-history-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.bm-history-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #d8c3a5;
+}
+
+.bm-history-tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.bm-h-tab {
+  padding: 3px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #9892a6;
+  cursor: pointer;
+}
+
+.bm-h-tab.active {
+  background: rgba(216, 195, 165, 0.16);
+  border-color: #d8c3a5;
+  color: #f4f1f8;
+}
+
+.bm-history-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.bm-h-side {
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.bm-h-side.blue .bm-h-team {
+  color: #7dd3fc;
+}
+
+.bm-h-side.red .bm-h-team {
+  color: #fda4af;
+}
+
+.bm-h-team {
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bm-h-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.bm-h-lbl {
+  font-size: 10px;
+  font-weight: 700;
+  color: #8b859a;
+}
+
+.bm-h-icons {
+  display: flex;
+  gap: 4px;
+}
+
+.bm-h-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  color: #7d778c;
+}
+
+.bm-h-icon.ban img {
+  filter: grayscale(0.6) brightness(0.75);
+}
+
+.bm-h-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.bm-history-empty {
+  margin: 0;
+  font-size: 12px;
+  color: #8b859a;
+}
+
 .bm-error {
   margin: 12px 0 0;
   font-size: 12.5px;
@@ -334,7 +680,7 @@ function submitScore() {
   display: flex;
   justify-content: flex-end;
   gap: 10px;
-  margin-top: 18px;
+  margin-top: 16px;
 }
 
 .bm-btn {

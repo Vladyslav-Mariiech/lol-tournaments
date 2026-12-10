@@ -29,6 +29,25 @@ export interface BracketTeamCard {
   roster: BracketMember[]
 }
 
+export interface BracketMatchDrafterGame {
+  gameNumber: number
+  blueTeam: 'team1' | 'team2'
+  redTeam: 'team1' | 'team2'
+  status: 'side_select' | 'waiting_ready' | 'in_progress' | 'completed'
+  blueBans: (string | null)[]
+  redBans: (string | null)[]
+  bluePicks: (string | null)[]
+  redPicks: (string | null)[]
+}
+
+export interface BracketMatchDrafterSummary {
+  slug: string
+  mode: 'normal' | 'fearless' | 'ironman'
+  status: 'lobby' | 'in_progress' | 'completed'
+  gamesCount: number
+  games: BracketMatchDrafterGame[]
+}
+
 export interface BracketMatch {
   id: number
   stage: MatchStage
@@ -52,6 +71,7 @@ export interface BracketMatch {
   nextLoserMatchId: number | null
   nextLoserSlot: 'A' | 'B' | null
   completedAt: string | null
+  drafter: BracketMatchDrafterSummary | null
 }
 
 export interface BracketSummary {

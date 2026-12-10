@@ -25,7 +25,8 @@
     "allTournamentsShort": "Турниры",
     "searchHint": "Поиск",
     "activeAccountLabel": "Активный Riot ID",
-    "noLinkedAccount": "Riot-аккаунт не привязан"
+    "noLinkedAccount": "Riot-аккаунт не привязан",
+    "championDrafter": "Драфтер чемпионов"
   },
   "portal": {
     "welcome": "ДОБРО ПОЖАЛОВАТЬ, {name}",
@@ -683,7 +684,10 @@
       "byeSlot": "Автопроход (BYE)",
       "tbdSlot": "Ожидается соперник",
       "reportScoreHint": "Нажмите, чтобы внести счёт",
-      "editScoreHint": "Нажмите, чтобы изменить счёт"
+      "editScoreHint": "Нажмите, чтобы изменить счёт",
+      "openDrafterBtn": "Драфт",
+      "openDrafterHint": "Открыть комнату драфта чемпионов для этого матча",
+      "draftLiveDot": "Идёт драфт"
     },
     "rounds": {
       "roundNum": "Раунд {round}",
@@ -720,7 +724,110 @@
       "setWinner": "Победа ({scoreA}:{scoreB})",
       "cancel": "Отмена",
       "saving": "Сохранение...",
-      "confirm": "Сохранить результат"
+      "confirm": "Сохранить результат",
+      "openDrafterBtn": "Драфтер чемпионов",
+      "draftModeLabel": "Правила драфта:",
+      "draftHistoryTitle": "Пики и баны серии",
+      "draftGameTab": "Игра {num}",
+      "draftBansLabel": "Баны",
+      "draftPicksLabel": "Пики",
+      "draftNoPicksYet": "Комната драфта создана — пики ещё не зафиксированы"
+    }
+  },
+  "championDrafter": {
+    "navTitle": "Драфтер чемпионов",
+    "heroTitle": "Драфт всей серии.",
+    "heroSubtitle": "По одной ссылке.",
+    "heroHint": "Режимы Normal, Fearless, Ironman и First Selection с синхронизацией в реальном времени.",
+    "team1Label": "Название Team 1",
+    "team2Label": "Название Team 2",
+    "gameModeLabel": "Режим серии",
+    "modes": {
+      "normal": "Normal",
+      "fearless": "Fearless",
+      "ironman": "Ironman",
+      "normalDesc": "Стандартный турнирный драфт с полным пулом в каждой игре.",
+      "fearlessDesc": "Чемпионы, пикнутые в прошлых играх серии, блокируются до конца серии.",
+      "ironmanDesc": "Все пики и баны предыдущих игр серии блокируются до конца серии."
+    },
+    "gamesCountLabel": "Количество игр",
+    "pickModeLabel": "Выбор стороны",
+    "pickModes": {
+      "default": "Default",
+      "firstSelection": "First selection"
+    },
+    "moreOptionsLabel": "Дополнительно",
+    "disabledChampionsBtn": "Отключённые чемпионы",
+    "disabledCountBadge": "Отключено: {count}",
+    "createDraftBtn": "Создать драфт",
+    "creatingBtn": "Создание...",
+    "disableModal": {
+      "title": "Отключить чемпионов",
+      "subtitle": "Выбранные чемпионы будут недоступны для пиков и банов",
+      "searchPlaceholder": "Поиск чемпиона...",
+      "selectedCount": "Выбрано: {count}",
+      "reset": "Сбросить",
+      "done": "Готово"
+    },
+    "roles": {
+      "all": "Все",
+      "top": "Top",
+      "jungle": "Jungle",
+      "mid": "Mid",
+      "adc": "ADC",
+      "support": "Support"
+    },
+    "joinModal": {
+      "title": "Войти в драфт",
+      "subtitle": "Выберите сторону команды или откройте режим наблюдателя",
+      "yourTeam": "Ваша команда",
+      "seatOpen": "Слот драфтера свободен",
+      "seatOccupied": "Занято: {name}",
+      "seatYou": "Ваш текущий слот",
+      "yourSidePreview": "Стороны в 1-й игре",
+      "blueSide": "Синяя сторона (Blue)",
+      "redSide": "Красная сторона (Red)",
+      "orWatch": "Или просмотр",
+      "spectateTitle": "Наблюдатель",
+      "spectateDesc": "Доступно всем. Без привязки к команде или стороне.",
+      "displayNamePlaceholder": "Ваше имя (необязательно)"
+    },
+    "room": {
+      "gameTab": "Игра {num}",
+      "copyLink": "Скопировать ссылку",
+      "linkCopied": "Скопировано!",
+      "changeSeat": "Сменить слот",
+      "spectatingBadge": "Наблюдатель",
+      "youDraftingBadge": "Драфт за: {team}",
+      "swapSides": "Поменять стороны",
+      "backToBracket": "Матч #{num} · Сетка",
+      "blueSideLabel": "СИНЯЯ СТОРОНА",
+      "redSideLabel": "КРАСНАЯ СТОРОНА",
+      "waitingForDrafters": "Ожидание драфтеров",
+      "waitingOpponentReady": "Ожидание готовности соперника...",
+      "clickReadyHint": "Нажмите «Готов», когда оба драфтера на месте",
+      "readyBtn": "Готов",
+      "readyActiveBtn": "Готов ✓",
+      "firstSelectionTitle": "Первый выбор · {team}",
+      "firstSelectionHint": "Выберите сторону для {team} в 1-й игре",
+      "pickBlueSide": "Синяя сторона (Первый пик)",
+      "pickRedSide": "Красная сторона (Контрпик)",
+      "banPhase": "ФАЗА БАНОВ",
+      "pickPhase": "ФАЗА ПИКОВ",
+      "yourTurnBan": "ВАШ ХОД: БАН",
+      "yourTurnPick": "ВАШ ХОД: ПИК",
+      "opponentTurn": "ХОД КОМАНДЫ {team}...",
+      "lockBanBtn": "Забанить {name}",
+      "lockPickBtn": "Выбрать {name}",
+      "selectChampionHint": "Выберите чемпиона из списка",
+      "noneChampion": "Без бана",
+      "seriesCompleted": "Драфт серии завершён",
+      "gameCompleted": "Драфт игры {num} завершён",
+      "nextGameBtn": "Перейти к игре {num} →",
+      "searchPlaceholder": "Поиск чемпиона...",
+      "lockedFearless": "Заблокировано правилами серии",
+      "lockedDisabled": "Отключено в настройках матча",
+      "lockedUsed": "Уже пикнут или забанен"
     }
   }
 }

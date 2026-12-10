@@ -17,6 +17,16 @@ const router = createRouter({
       meta: { requiresAdmin: true },
     },
     {
+      path: '/drafter',
+      name: 'champion-drafter-setup',
+      component: () => import('@/views/ChampionDrafterSetupView.vue'),
+    },
+    {
+      path: '/drafter/:slug',
+      name: 'champion-drafter-room',
+      component: () => import('@/views/ChampionDrafterRoomView.vue'),
+    },
+    {
       path: '/tournaments',
       name: 'tournaments',
       component: () => import('@/views/TournamentsView.vue'),

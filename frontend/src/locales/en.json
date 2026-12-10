@@ -25,7 +25,8 @@
     "allTournamentsShort": "Tournaments",
     "searchHint": "Search",
     "activeAccountLabel": "Active Riot ID",
-    "noLinkedAccount": "No Riot account linked"
+    "noLinkedAccount": "No Riot account linked",
+    "championDrafter": "Champion Drafter"
   },
   "portal": {
     "welcome": "WELCOME BACK, {name}",
@@ -683,7 +684,10 @@
       "byeSlot": "BYE",
       "tbdSlot": "TBD",
       "reportScoreHint": "Click to report score",
-      "editScoreHint": "Click to edit score"
+      "editScoreHint": "Click to edit score",
+      "openDrafterBtn": "Draft",
+      "openDrafterHint": "Open Champion Drafter room for this match",
+      "draftLiveDot": "Live draft"
     },
     "rounds": {
       "roundNum": "Round {round}",
@@ -720,7 +724,110 @@
       "setWinner": "Win ({scoreA}:{scoreB})",
       "cancel": "Cancel",
       "saving": "Saving...",
-      "confirm": "Save result"
+      "confirm": "Save result",
+      "openDrafterBtn": "Champion Drafter",
+      "draftModeLabel": "Draft rules:",
+      "draftHistoryTitle": "Series Picks & Bans",
+      "draftGameTab": "Game {num}",
+      "draftBansLabel": "Bans",
+      "draftPicksLabel": "Picks",
+      "draftNoPicksYet": "Draft room created — no picks locked yet"
+    }
+  },
+  "championDrafter": {
+    "navTitle": "Champion Drafter",
+    "heroTitle": "Draft the whole series.",
+    "heroSubtitle": "In one link.",
+    "heroHint": "Normal, Fearless, Ironman & First Selection series rooms with real-time sync.",
+    "team1Label": "Team 1 name",
+    "team2Label": "Team 2 name",
+    "gameModeLabel": "Game mode",
+    "modes": {
+      "normal": "Normal",
+      "fearless": "Fearless",
+      "ironman": "Ironman",
+      "normalDesc": "Standard tournament draft rules reset each game.",
+      "fearlessDesc": "Champions picked in previous games are locked for the rest of the series.",
+      "ironmanDesc": "All picked and banned champions from previous games remain locked for the series."
+    },
+    "gamesCountLabel": "Number of games",
+    "pickModeLabel": "Pick mode",
+    "pickModes": {
+      "default": "Default",
+      "firstSelection": "First selection"
+    },
+    "moreOptionsLabel": "More options",
+    "disabledChampionsBtn": "Disabled champions",
+    "disabledCountBadge": "{count} disabled",
+    "createDraftBtn": "Create Draft",
+    "creatingBtn": "Creating...",
+    "disableModal": {
+      "title": "Disable champions",
+      "subtitle": "Selected champions will be unavailable for picks and bans",
+      "searchPlaceholder": "Search champions...",
+      "selectedCount": "{count} selected",
+      "reset": "Reset",
+      "done": "Done"
+    },
+    "roles": {
+      "all": "All",
+      "top": "Top",
+      "jungle": "Jungle",
+      "mid": "Mid",
+      "adc": "ADC",
+      "support": "Support"
+    },
+    "joinModal": {
+      "title": "Join the draft",
+      "subtitle": "Draft for a side, or watch as a spectator",
+      "yourTeam": "Your team",
+      "seatOpen": "Drafter seat open",
+      "seatOccupied": "Occupied by {name}",
+      "seatYou": "Your current seat",
+      "yourSidePreview": "Game 1 side assignment",
+      "blueSide": "Blue side",
+      "redSide": "Red side",
+      "orWatch": "Or watch",
+      "spectateTitle": "Spectate",
+      "spectateDesc": "Open to everyone. No team or side needed.",
+      "displayNamePlaceholder": "Your display name (optional)"
+    },
+    "room": {
+      "gameTab": "Game {num}",
+      "copyLink": "Copy link",
+      "linkCopied": "Copied!",
+      "changeSeat": "Switch seat",
+      "spectatingBadge": "Spectator",
+      "youDraftingBadge": "Drafting: {team}",
+      "swapSides": "Swap sides",
+      "backToBracket": "Match #{num} · Bracket",
+      "blueSideLabel": "BLUE SIDE",
+      "redSideLabel": "RED SIDE",
+      "waitingForDrafters": "Waiting for drafters",
+      "waitingOpponentReady": "Waiting for opponent to ready up...",
+      "clickReadyHint": "Click Ready when both drafters are in position",
+      "readyBtn": "Ready",
+      "readyActiveBtn": "Ready ✓",
+      "firstSelectionTitle": "First Selection · {team}",
+      "firstSelectionHint": "Choose which side {team} will play in Game 1",
+      "pickBlueSide": "Play Blue Side (First Pick)",
+      "pickRedSide": "Play Red Side (Counter Pick)",
+      "banPhase": "BAN PHASE",
+      "pickPhase": "PICK PHASE",
+      "yourTurnBan": "YOUR TURN TO BAN",
+      "yourTurnPick": "YOUR TURN TO PICK",
+      "opponentTurn": "{team} IS CHOOSING...",
+      "lockBanBtn": "Ban {name}",
+      "lockPickBtn": "Lock In {name}",
+      "selectChampionHint": "Select a champion from the grid",
+      "noneChampion": "None",
+      "seriesCompleted": "Series Draft Completed",
+      "gameCompleted": "Game {num} Draft Completed",
+      "nextGameBtn": "Proceed to Game {num} →",
+      "searchPlaceholder": "Search champions...",
+      "lockedFearless": "Locked by series rules",
+      "lockedDisabled": "Disabled for match",
+      "lockedUsed": "Already picked/banned"
     }
   }
 }
