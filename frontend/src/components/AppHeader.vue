@@ -4,8 +4,6 @@ import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
-import { useTopicRealtime } from '@/composables/useTopicRealtime'
-import HeaderCommandPalette from '@/components/header/HeaderCommandPalette.vue'
 import type { AppLocale } from '@/i18n'
 
 export interface HeaderTournamentNavContext {
@@ -36,6 +34,10 @@ withDefaults(
   },
 )
 
+const emit = defineEmits<{
+  openPalette: []
+}>()
+
 const authStore = useAuthStore()
 const workspaceStore = useTournamentWorkspaceStore()
 const router = useRouter()
@@ -45,7 +47,6 @@ const { t, locale } = useI18n({ useScope: 'global' })
 const showLangMenu = ref(false)
 const showProfileMenu = ref(false)
 const showMobileTournamentMenu = ref(false)
-const paletteRef = ref<InstanceType<typeof HeaderCommandPalette> | null>(null)
 
 const currentLocaleOption = computed<LocaleOption>(() => {
   return (
@@ -65,12 +66,6 @@ function setLocale(lang: AppLocale) {
   localStorage.setItem('locale', lang)
   document.documentElement.lang = lang
   showLangMenu.value = false
-}
-
-function toggleLanguage() {
-  const idx = AVAILABLE_LOCALES.findIndex((item) => item.code === locale.value)
-  const next = AVAILABLE_LOCALES[(idx + 1) % AVAILABLE_LOCALES.length] ?? AVAILABLE_LOCALES[0]!
-  setLocale(next.code)
 }
 
 async function toggleDevAdmin() {
@@ -118,7 +113,7 @@ function toggleMobileTournamentMenu() {
 
 function openPalette() {
   closeAllMenus()
-  void paletteRef.value?.open()
+  emit('openPalette')
 }
 
 function handleCreateClick() {
@@ -133,14 +128,9 @@ function handleDocumentClick(e: MouseEvent) {
   }
 }
 
-const { connect: connectTournamentsLive } = useTopicRealtime('/tournaments/events', () => {
-  void workspaceStore.fetchTournamentsList(true)
-})
-
 onMounted(async () => {
   document.documentElement.lang = locale.value
   document.addEventListener('click', handleDocumentClick)
-  connectTournamentsLive()
 
   if (!authStore.isInitialized && !authStore.isLoading) {
     await authStore.fetchUser()
@@ -399,12 +389,6 @@ onUnmounted(() => {
       </div>
     </div>
   </header>
-
-  <HeaderCommandPalette
-    ref="paletteRef"
-    :tournaments="workspaceStore.tournamentsList"
-    @switch-language="toggleLanguage"
-  />
 </template>
 
 <style scoped>

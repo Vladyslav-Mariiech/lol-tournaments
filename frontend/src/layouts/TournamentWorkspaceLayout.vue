@@ -1,23 +1,31 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import AppHeader from '@/components/AppHeader.vue'
+import HeaderCommandPalette from '@/components/header/HeaderCommandPalette.vue'
 import TournamentHubHero from '@/components/tournament-hub/TournamentHubHero.vue'
 
 const route = useRoute()
 const authStore = useAuthStore()
 const workspaceStore = useTournamentWorkspaceStore()
+const { locale } = useI18n({ useScope: 'global' })
+const paletteRef = ref<InstanceType<typeof HeaderCommandPalette> | null>(null)
 
 const tournamentId = computed(() => Number(route.params.id || 1))
 const entry = computed(() => workspaceStore.ensure(tournamentId.value))
 
 const isOverviewRoute = computed(() => route.name === 'tournament-hub')
-const isActiveDraftStudio = computed(
-  () => route.name === 'tournament-draft' && Boolean(entry.value.draftState?.initialized),
-)
+
+function toggleLanguage() {
+  const next = locale.value === 'ru' ? 'en' : 'ru'
+  locale.value = next
+  localStorage.setItem('locale', next)
+  document.documentElement.lang = next
+}
 
 const registrationsCount = computed(() => {
   if (Array.isArray(entry.value.registrations)) {
@@ -60,9 +68,10 @@ const headerTournamentContext = computed(() => ({
   isBracketLive: entry.value.bracketState?.bracket?.status === 'active',
 }))
 
-const { connect: connectGlobal } = useTopicRealtime('/tournaments/events', () =>
-  workspaceStore.refreshAll(tournamentId.value, true),
-)
+const { connect: connectGlobal } = useTopicRealtime('/tournaments/events', () => {
+  void workspaceStore.fetchTournamentsList(true)
+  void workspaceStore.refreshAll(tournamentId.value, true)
+})
 const { connect: connectHub } = useTopicRealtime(
   `/tournaments/${tournamentId.value}`,
   () => workspaceStore.refreshAll(tournamentId.value, true),
@@ -89,6 +98,7 @@ onMounted(async () => {
   connectHub()
   connectDraft()
   connectBracket()
+  void workspaceStore.fetchTournamentsList()
   void workspaceStore.refreshAll(tournamentId.value, false)
 })
 
@@ -99,7 +109,10 @@ watch(tournamentId, (newId) => {
 
 <template>
   <div class="workspace-shell">
-    <AppHeader :tournament-nav="headerTournamentContext" />
+    <AppHeader
+      :tournament-nav="headerTournamentContext"
+      @open-palette="paletteRef?.open()"
+    />
 
     <TournamentHubHero
       v-if="isOverviewRoute"
@@ -109,12 +122,16 @@ watch(tournamentId, (newId) => {
 
     <div
       class="workspace-body"
-      :class="{
-        'with-topbar-offset': !isOverviewRoute && !isActiveDraftStudio && route.name !== 'tournament-draft',
-      }"
+      :class="{ 'with-topbar-offset': route.name === 'tournament-bracket' }"
     >
       <router-view />
     </div>
+
+    <HeaderCommandPalette
+      ref="paletteRef"
+      :tournaments="workspaceStore.tournamentsList"
+      @switch-language="toggleLanguage"
+    />
   </div>
 </template>
 
