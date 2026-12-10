@@ -325,21 +325,35 @@ final class BracketGeneratorService
             throw new \RuntimeException('MATCH_TEAMS_NOT_READY');
         }
 
-        if ($scoreA < 0 || $scoreB < 0 || $scoreA === $scoreB) {
-            throw new \RuntimeException('MATCH_INVALID_SCORE');
-        }
-
         if ($bestOf !== null && in_array($bestOf, [1, 3, 5], true)) {
             $match->setBestOf($bestOf);
         }
 
-        $winner = $scoreA > $scoreB ? $teamA : $teamB;
-        $winnerSeed = $scoreA > $scoreB ? $match->getSeedA() : $match->getSeedB();
-        $loser = $scoreA > $scoreB ? $teamB : $teamA;
-        $loserSeed = $scoreA > $scoreB ? $match->getSeedB() : $match->getSeedA();
+        $effectiveBestOf = $match->getBestOf();
+        $winsNeeded = intdiv($effectiveBestOf, 2) + 1;
+
+        if ($scoreA < 0 || $scoreB < 0 || $scoreA > $winsNeeded || $scoreB > $winsNeeded) {
+            throw new \RuntimeException('MATCH_INVALID_SCORE');
+        }
+        if ($scoreA === $winsNeeded && $scoreB === $winsNeeded) {
+            throw new \RuntimeException('MATCH_INVALID_SCORE');
+        }
+
+        $seriesFinished = ($scoreA === $winsNeeded || $scoreB === $winsNeeded);
+        $winner = null;
+        $winnerSeed = null;
+        $loser = null;
+        $loserSeed = null;
+
+        if ($seriesFinished) {
+            $winner = $scoreA === $winsNeeded ? $teamA : $teamB;
+            $winnerSeed = $scoreA === $winsNeeded ? $match->getSeedA() : $match->getSeedB();
+            $loser = $scoreA === $winsNeeded ? $teamB : $teamA;
+            $loserSeed = $scoreA === $winsNeeded ? $match->getSeedB() : $match->getSeedA();
+        }
 
         $previousWinner = $match->getWinner();
-        if ($previousWinner !== null && $previousWinner->getId() !== $winner->getId()) {
+        if ($previousWinner !== null && ($winner === null || $previousWinner->getId() !== $winner->getId())) {
             $nextW = $match->getNextWinnerMatch();
             if ($nextW !== null && $nextW->getStatus() === 'completed' && !$nextW->isBye()) {
                 throw new \RuntimeException('MATCH_DOWNSTREAM_ALREADY_COMPLETED');
@@ -352,26 +366,42 @@ final class BracketGeneratorService
 
         $match->setScoreA($scoreA);
         $match->setScoreB($scoreB);
-        $match->setWinner($winner);
-        $match->setStatus('completed');
-        $match->setCompletedAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
 
-        if ($match->getNextWinnerMatch() !== null) {
-            $this->placeTeamInSlot(
-                $match->getNextWinnerMatch(),
-                $match->getNextWinnerSlot() ?? 'A',
-                $winner,
-                $winnerSeed,
-            );
-        }
+        if ($seriesFinished && $winner !== null && $loser !== null) {
+            $match->setWinner($winner);
+            $match->setStatus('completed');
+            $match->setCompletedAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
 
-        if ($match->getNextLoserMatch() !== null) {
-            $this->placeTeamInSlot(
-                $match->getNextLoserMatch(),
-                $match->getNextLoserSlot() ?? 'A',
-                $loser,
-                $loserSeed,
-            );
+            if ($match->getNextWinnerMatch() !== null) {
+                $this->placeTeamInSlot(
+                    $match->getNextWinnerMatch(),
+                    $match->getNextWinnerSlot() ?? 'A',
+                    $winner,
+                    $winnerSeed,
+                );
+            }
+
+            if ($match->getNextLoserMatch() !== null) {
+                $this->placeTeamInSlot(
+                    $match->getNextLoserMatch(),
+                    $match->getNextLoserSlot() ?? 'A',
+                    $loser,
+                    $loserSeed,
+                );
+            }
+        } else {
+            $match->setWinner(null);
+            $match->setStatus('ready');
+            $match->setCompletedAt(null);
+
+            if ($previousWinner !== null) {
+                if ($match->getNextWinnerMatch() !== null) {
+                    $this->clearSlot($match->getNextWinnerMatch(), $match->getNextWinnerSlot() ?? 'A');
+                }
+                if ($match->getNextLoserMatch() !== null) {
+                    $this->clearSlot($match->getNextLoserMatch(), $match->getNextLoserSlot() ?? 'A');
+                }
+            }
         }
 
         $bracket = $match->getBracket();
@@ -552,6 +582,23 @@ final class BracketGeneratorService
 
         if ($targetMatch->getTeamA() !== null && $targetMatch->getTeamB() !== null && $targetMatch->getStatus() === 'pending') {
             $targetMatch->setStatus('ready');
+        }
+    }
+
+    private function clearSlot(TournamentMatch $targetMatch, string $slot): void
+    {
+        if ($slot === 'B') {
+            $targetMatch->setTeamB(null);
+            $targetMatch->setSeedB(null);
+            $targetMatch->setByeSlotB(false);
+        } else {
+            $targetMatch->setTeamA(null);
+            $targetMatch->setSeedA(null);
+            $targetMatch->setByeSlotA(false);
+        }
+
+        if ($targetMatch->getStatus() === 'ready') {
+            $targetMatch->setStatus('pending');
         }
     }
 

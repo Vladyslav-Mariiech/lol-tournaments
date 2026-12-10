@@ -33,7 +33,16 @@ watch(
 )
 
 const winsNeeded = computed(() => Math.floor(bestOf.value / 2) + 1)
-const isScoreValid = computed(() => scoreA.value >= 0 && scoreB.value >= 0 && scoreA.value !== scoreB.value)
+const isScoreValid = computed(
+  () =>
+    Number.isInteger(scoreA.value) &&
+    Number.isInteger(scoreB.value) &&
+    scoreA.value >= 0 &&
+    scoreB.value >= 0 &&
+    scoreA.value <= winsNeeded.value &&
+    scoreB.value <= winsNeeded.value &&
+    !(scoreA.value === winsNeeded.value && scoreB.value === winsNeeded.value),
+)
 
 function quickWin(side: 'A' | 'B') {
   if (side === 'A') {
@@ -100,7 +109,7 @@ function submitScore() {
           <span class="bm-seed-tag">#{{ match.seedA ?? '—' }}</span>
           <strong class="bm-t-name">{{ match.teamA?.name }}</strong>
           <span class="bm-t-cap">{{ match.teamA?.captain?.riotId || match.teamA?.captain?.username }}</span>
-          <input v-model.number="scoreA" type="number" min="0" max="5" class="bm-score-input" />
+          <input v-model.number="scoreA" type="number" min="0" :max="winsNeeded" class="bm-score-input" />
           <button type="button" class="bm-quick-win" @click="quickWin('A')">
             {{ t('bracket.modal.setWinner', { scoreA: winsNeeded, scoreB: Math.min(scoreB, winsNeeded - 1) }) }}
           </button>
@@ -112,7 +121,7 @@ function submitScore() {
           <span class="bm-seed-tag">#{{ match.seedB ?? '—' }}</span>
           <strong class="bm-t-name">{{ match.teamB?.name }}</strong>
           <span class="bm-t-cap">{{ match.teamB?.captain?.riotId || match.teamB?.captain?.username }}</span>
-          <input v-model.number="scoreB" type="number" min="0" max="5" class="bm-score-input" />
+          <input v-model.number="scoreB" type="number" min="0" :max="winsNeeded" class="bm-score-input" />
           <button type="button" class="bm-quick-win" @click="quickWin('B')">
             {{ t('bracket.modal.setWinner', { scoreA: Math.min(scoreA, winsNeeded - 1), scoreB: winsNeeded }) }}
           </button>
