@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use App\Entity\TournamentRegistration;
+use App\EventSubscriber\DeferredRiotStatsSyncSubscriber;
 use App\Entity\User;
 use App\Exception\ApiException;
 use App\Repository\TournamentRegistrationRepository;
@@ -21,6 +22,7 @@ class TournamentRegistrationService
         private readonly EntityManagerInterface $em,
         private readonly LoggerInterface $logger,
         private readonly ?\App\Service\Riot\RiotAccountStatsSyncService $statsSyncService = null,
+        private readonly ?DeferredRiotStatsSyncSubscriber $deferredStatsSync = null,
     ) {}
 
     /**
@@ -142,10 +144,13 @@ class TournamentRegistrationService
         $this->em->flush();
 
         if ($primaryAccount->getId() !== null && ($this->statsSyncService === null || !$this->statsSyncService->hasPopulatedStats($primaryAccount->getStatsJson()))) {
-            try {
-                $this->statsSyncService?->syncAccountById($primaryAccount->getId());
-            } catch (\Throwable) {
-                // Не блокируем регистрацию игрока, если Riot API временно недоступен
+            if ($this->deferredStatsSync !== null) {
+                $this->deferredStatsSync->enqueue($primaryAccount->getId(), $tournamentId);
+            } else {
+                try {
+                    $this->statsSyncService?->syncAccountById($primaryAccount->getId());
+                } catch (\Throwable) {
+                }
             }
         }
 

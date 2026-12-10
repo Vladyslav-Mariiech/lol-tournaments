@@ -3,6 +3,7 @@ import { ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LolAccount, RegistrationEntry, Tournament } from '@/types/tournament'
 import { resolveApiError } from '@/utils/apiError'
+import { useNotificationsStore } from '@/stores/notifications'
 
 const props = defineProps<{
   tournament: Tournament | null
@@ -15,6 +16,7 @@ const emit = defineEmits<{
 }>()
 
 const { t, te } = useI18n({ useScope: 'global' })
+const notifications = useNotificationsStore()
 
 const entries = ref<RegistrationEntry[]>([])
 const errorMsg = ref<string | null>(null)
@@ -88,9 +90,9 @@ async function submit() {
     const data = await res.json().catch(() => null)
 
     if (res.ok) {
-      alert(t('modal.successFallback'))
       emit('registered')
       emit('close')
+      notifications.success(t('modal.successFallback'))
     } else {
       errorMsg.value = resolveApiError(
         data,
@@ -379,5 +381,12 @@ async function submit() {
   letter-spacing: 0.16em;
   text-transform: uppercase;
   cursor: pointer;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.crimson-btn:disabled,
+.ghost-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 </style>

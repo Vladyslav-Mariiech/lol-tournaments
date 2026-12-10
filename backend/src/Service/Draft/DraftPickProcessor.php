@@ -7,6 +7,7 @@ namespace App\Service\Draft;
 use App\Entity\DraftPick;
 use App\Entity\Tournament;
 use App\Entity\TournamentRegistration;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 
 final class DraftPickProcessor
@@ -18,6 +19,9 @@ final class DraftPickProcessor
 
     public function makePick(Tournament $tournament, int $registrationId): DraftPick
     {
+        return $this->em->wrapInTransaction(function () use ($tournament, $registrationId): DraftPick {
+            $this->em->lock($tournament, LockMode::PESSIMISTIC_WRITE);
+
         $state = $this->stateBuilder->build($tournament);
         $currentPickId = $state['currentPick']['id'] ?? null;
 
@@ -61,6 +65,7 @@ final class DraftPickProcessor
         $this->em->flush();
 
         return $pick;
+        });
     }
 
     public function autoPick(Tournament $tournament, bool $completeAll = false): int

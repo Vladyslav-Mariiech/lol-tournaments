@@ -1,0 +1,27 @@
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	# Mercure SSE без буферизации для мгновенных событий живого драфта
+	handle /.well-known/mercure* {
+		reverse_proxy mercure:80 {
+			flush_interval -1
+		}
+	}
+
+	# Symfony API и Discord OAuth callback
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	# Загруженные баннеры турниров и аватары
+	handle /uploads/* {
+		reverse_proxy backend:8000
+	}
+
+	# Собранный Vue 3 SPA
+	handle {
+		root * /srv/frontend
+		try_files {path} /index.html
+		file_server
+	}
+}
