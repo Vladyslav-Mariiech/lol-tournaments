@@ -857,8 +857,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding-right: 6px;
-  padding-bottom: 12px;
+  padding: 4px 8px 14px 4px;
   scroll-behavior: smooth;
 }
 
