@@ -5,7 +5,6 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import { resolveApiError } from '@/utils/apiError'
-import AppHeader from '@/components/AppHeader.vue'
 import AdminTournamentModal, { type AdminTournamentItem } from '@/components/admin/AdminTournamentModal.vue'
 
 type AdminTab = 'tournaments' | 'users' | 'audit'
@@ -394,8 +393,6 @@ onMounted(async () => {
 
 <template>
   <div class="admin-page">
-    <AppHeader />
-
     <div class="admin-shell">
       <!-- Left Sidebar Navigation -->
       <aside class="admin-sidebar">

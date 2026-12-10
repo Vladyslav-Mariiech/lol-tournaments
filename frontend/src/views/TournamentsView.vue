@@ -4,7 +4,6 @@ import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
-import AppHeader from '@/components/AppHeader.vue'
 import TournamentCard from '@/components/tournaments/TournamentCard.vue'
 import TournamentCreateModal from '@/components/tournaments/TournamentCreateModal.vue'
 import TournamentRegisterModal from '@/components/tournaments/TournamentRegisterModal.vue'
@@ -94,8 +93,6 @@ onMounted(async () => {
 
 <template>
   <div class="tournaments-page">
-    <AppHeader />
-
     <main class="tournaments-container">
       <div class="page-top-bar">
         <div>

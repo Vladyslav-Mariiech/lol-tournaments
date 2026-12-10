@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
-import AppHeader from '@/components/AppHeader.vue'
 import DisableChampionsModal from '@/components/drafter/DisableChampionsModal.vue'
 import { loadChampionCatalog } from '@/utils/championCatalog'
 import type {
@@ -121,8 +120,6 @@ async function handleCreateBotDraft() {
 
 <template>
   <div class="drafter-setup-page">
-    <AppHeader />
-
     <main class="ds-main">
       <div class="ds-hero">
         <span class="ds-eyebrow">SERIES CHAMPION DRAFTER</span>

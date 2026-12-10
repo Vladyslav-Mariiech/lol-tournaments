@@ -2,7 +2,6 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
-import AppHeader from '@/components/AppHeader.vue'
 import akaliHero from '@/assets/akali_hero_firestarter.jpg'
 
 interface Tournament {
@@ -70,9 +69,6 @@ onMounted(async () => {
 <template>
   <div class="portal-page" @mousemove="handleHeroMouseMove">
     <div class="grain-overlay" aria-hidden="true"></div>
-
-    <AppHeader />
-
     <div
       class="hero-artwork"
       :style="{

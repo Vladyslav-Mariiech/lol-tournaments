@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import DefaultLayout from '@/layouts/DefaultLayout.vue'
 import HomeView from '../views/HomeView.vue'
 import { useAuthStore } from '@/stores/auth'
 
@@ -7,29 +8,35 @@ const router = createRouter({
   routes: [
     {
       path: '/',
-      name: 'home',
-      component: HomeView,
-    },
-    {
-      path: '/admin',
-      name: 'admin-panel',
-      component: () => import('../views/AdminPanelView.vue'),
-      meta: { requiresAdmin: true },
-    },
-    {
-      path: '/drafter',
-      name: 'champion-drafter-setup',
-      component: () => import('@/views/ChampionDrafterSetupView.vue'),
-    },
-    {
-      path: '/drafter/:slug',
-      name: 'champion-drafter-room',
-      component: () => import('@/views/ChampionDrafterRoomView.vue'),
-    },
-    {
-      path: '/tournaments',
-      name: 'tournaments',
-      component: () => import('@/views/TournamentsView.vue'),
+      component: DefaultLayout,
+      children: [
+        {
+          path: '',
+          name: 'home',
+          component: HomeView,
+        },
+        {
+          path: 'admin',
+          name: 'admin-panel',
+          component: () => import('../views/AdminPanelView.vue'),
+          meta: { requiresAdmin: true },
+        },
+        {
+          path: 'drafter',
+          name: 'champion-drafter-setup',
+          component: () => import('@/views/ChampionDrafterSetupView.vue'),
+        },
+        {
+          path: 'drafter/:slug',
+          name: 'champion-drafter-room',
+          component: () => import('@/views/ChampionDrafterRoomView.vue'),
+        },
+        {
+          path: 'tournaments',
+          name: 'tournaments',
+          component: () => import('@/views/TournamentsView.vue'),
+        },
+      ],
     },
     {
       path: '/tournaments/:id',
