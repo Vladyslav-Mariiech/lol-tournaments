@@ -3,19 +3,20 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
-import { useTopicRealtime } from '@/composables/useTopicRealtime'
+import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import TournamentCard from '@/components/tournaments/TournamentCard.vue'
 import TournamentCreateModal from '@/components/tournaments/TournamentCreateModal.vue'
 import TournamentRegisterModal from '@/components/tournaments/TournamentRegisterModal.vue'
-import type { LolAccount, Tournament } from '@/types/tournament'
+import type { Tournament } from '@/types/tournament'
 
 const authStore = useAuthStore()
+const workspaceStore = useTournamentWorkspaceStore()
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n({ useScope: 'global' })
 
-const tournaments = ref<Tournament[]>([])
-const userAccounts = ref<LolAccount[]>([])
+const tournaments = computed(() => workspaceStore.tournamentsList)
+const userAccounts = computed(() => authStore.accounts)
 const activeFormatFilter = ref<'ALL' | '5v5' | '1v1'>('ALL')
 const activeStatusFilter = ref<'ALL' | 'ACTIVE' | 'COMPLETED'>('ALL')
 
@@ -44,45 +45,26 @@ const filteredTournaments = computed(() =>
   }),
 )
 
-const { connect: connectTournamentsLive } = useTopicRealtime('/tournaments/events', () => {
-  void fetchTournaments()
-})
-
-async function fetchTournaments() {
-  try {
-    const res = await fetch('/api/tournaments', { credentials: 'include' })
-    if (res.ok) tournaments.value = await res.json()
-  } catch (e) {
-    console.error('Ошибка загрузки турниров:', e)
-  }
-}
-
-async function fetchUserAccounts() {
-  if (!authStore.isAuthenticated) return
-  try {
-    const res = await fetch('/api/user/accounts', { credentials: 'include' })
-    if (res.ok) {
-      const data = await res.json()
-      userAccounts.value = data.accounts.filter((a: LolAccount) => !a.isUnlinked)
-    }
-  } catch (e) {
-    console.error('Ошибка загрузки Riot-аккаунтов:', e)
-  }
-}
-
 async function handleOpenRegister(tournament: Tournament) {
-  await fetchUserAccounts()
+  await authStore.fetchAccounts()
   registerTarget.value = tournament
 }
 
 async function handleRegistered() {
-  await Promise.all([fetchTournaments(), fetchUserAccounts()])
+  await Promise.all([
+    workspaceStore.fetchTournamentsList(true),
+    authStore.fetchAccounts(),
+  ])
 }
 
 onMounted(async () => {
-  await authStore.fetchUser()
-  connectTournamentsLive()
-  await Promise.all([fetchTournaments(), fetchUserAccounts()])
+  if (!authStore.isInitialized && !authStore.isLoading) {
+    await authStore.fetchUser()
+  }
+  await Promise.all([
+    workspaceStore.fetchTournamentsList(workspaceStore.tournamentsListLoaded),
+    authStore.fetchAccounts(),
+  ])
 
   if (route.query.create === '1' && authStore.isAdmin) {
     showCreateModal.value = true
@@ -139,7 +121,7 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div v-if="filteredTournaments.length === 0" class="empty-glass">
+      <div v-if="workspaceStore.tournamentsListLoaded && filteredTournaments.length === 0" class="empty-glass">
         <p class="eyebrow">{{ t('tournaments.emptyEyebrow') }}</p>
         <h3>{{ t('tournaments.emptyTitle') }}</h3>
         <p>{{ t('tournaments.emptyDesc') }}</p>
@@ -161,7 +143,7 @@ onMounted(async () => {
     <TournamentCreateModal
       :show="showCreateModal"
       @close="showCreateModal = false"
-      @created="fetchTournaments"
+      @created="workspaceStore.fetchTournamentsList(true)"
     />
 
     <TournamentRegisterModal

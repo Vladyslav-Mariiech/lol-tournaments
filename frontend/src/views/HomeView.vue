@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import akaliHero from '@/assets/akali_hero_firestarter.jpg'
 
 interface Tournament {
@@ -15,9 +16,10 @@ interface Tournament {
 }
 
 const authStore = useAuthStore()
+const workspaceStore = useTournamentWorkspaceStore()
 const { t, locale } = useI18n({ useScope: 'global' })
 
-const tournaments = ref<Tournament[]>([])
+const tournaments = computed(() => workspaceStore.tournamentsList)
 const parallax = ref({ x: 0, y: 0 })
 
 const nearestTournament = computed<Tournament | null>(() => {
@@ -49,20 +51,11 @@ function formatDate(dateStr: string | null): string {
   }).format(parsed)
 }
 
-async function fetchTournaments() {
-  try {
-    const res = await fetch('/api/tournaments', { credentials: 'include' })
-    if (res.ok) {
-      tournaments.value = await res.json()
-    }
-  } catch (e) {
-    console.error('Ошибка загрузки турниров:', e)
-  }
-}
-
 onMounted(async () => {
-  await authStore.fetchUser()
-  await fetchTournaments()
+  if (!authStore.isInitialized && !authStore.isLoading) {
+    await authStore.fetchUser()
+  }
+  await workspaceStore.fetchTournamentsList(workspaceStore.tournamentsListLoaded)
 })
 </script>
 
@@ -156,7 +149,7 @@ onMounted(async () => {
         </div>
       </template>
 
-      <template v-else>
+      <template v-else-if="workspaceStore.tournamentsListLoaded">
         <div class="ticker-left">
           <span class="ticker-label">{{ $t('portal.noEventsTicker') }}</span>
         </div>

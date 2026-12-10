@@ -30,7 +30,11 @@ onMounted(() => {
 <template>
   <div class="default-shell">
     <AppHeader @open-palette="paletteRef?.open()" />
-    <router-view />
+    <router-view v-slot="{ Component }">
+      <Transition name="view-fade" mode="out-in">
+        <component :is="Component" />
+      </Transition>
+    </router-view>
     <HeaderCommandPalette
       ref="paletteRef"
       :tournaments="workspaceStore.tournamentsList"

@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useNotificationsStore } from '@/stores/notifications'
 import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import { useI18n } from 'vue-i18n'
 import TournamentHubHero from '@/components/tournament-hub/TournamentHubHero.vue'
@@ -107,6 +108,7 @@ const DEFAULT_DISCORD_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png'
 const route = useRoute()
 const { t, te } = useI18n({ useScope: 'global' })
 const authStore = useAuthStore()
+const notifications = useNotificationsStore()
 const workspaceStore = useTournamentWorkspaceStore()
 const tournamentId = Number(route.params.id || 1)
 const wsEntry = computed(() => workspaceStore.ensure(tournamentId))
@@ -140,7 +142,6 @@ const isMutating = ref(false)
 const isSyncingRiot = ref(false)
 const syncingRowId = ref<number | null>(null)
 const errorMsg = ref('')
-const toastMsg = ref('')
 const brokenAvatars = ref<Record<number, boolean>>({})
 
 // Dev sandbox state (single collapsible bar in place)
@@ -357,19 +358,14 @@ async function copyText(raw: string | null | undefined) {
       document.execCommand('copy')
       document.body.removeChild(el)
     }
-    showToast(t('adminRegistrations.toasts.copied', { text }))
+    showToast(t('adminRegistrations.toasts.copied', { text }), 'info')
   } catch {
     // ignore clipboard block
   }
 }
 
-function showToast(text: string) {
-  toastMsg.value = text
-  window.setTimeout(() => {
-    if (toastMsg.value === text) {
-      toastMsg.value = ''
-    }
-  }, 3000)
+function showToast(text: string, variant: 'success' | 'error' | 'info' = 'success') {
+  notifications.push(text, variant)
 }
 
 const isBudgetMode = computed(() => (tournament.value?.draftMode ?? 'budget') === 'budget')
@@ -612,7 +608,7 @@ async function syncRiotStats(ids?: number[]) {
     })
     const data = await res.json().catch(() => null)
     if (!res.ok) {
-      showToast(data?.error || t('adminRegistrations.toasts.syncFailed'))
+      showToast(data?.error || t('adminRegistrations.toasts.syncFailed'), 'error')
       return
     }
     showToast(
@@ -642,7 +638,7 @@ async function seedPlayers(options: { count?: number; fillToMax?: boolean }) {
     })
     const data = await res.json()
     if (!res.ok) {
-      showToast(data.error || t('adminRegistrations.sandbox.seedError'))
+      showToast(data.error || t('adminRegistrations.sandbox.seedError'), 'error')
       return
     }
     showToast(data.message)
@@ -826,9 +822,6 @@ onUnmounted(() => {
 
 <template>
   <div class="admin-page">
-    <Transition name="fade">
-      <div v-if="toastMsg" class="toast-pill">{{ toastMsg }}</div>
-    </Transition>
 
     <div class="admin-shell">
 
@@ -1776,19 +1769,6 @@ onUnmounted(() => {
   position: relative;
 }
 
-.toast-pill {
-  position: fixed;
-  right: 24px;
-  bottom: 24px;
-  z-index: 120;
-  background: rgba(16, 14, 26, 0.96);
-  border: 1px solid rgba(216, 195, 165, 0.45);
-  color: var(--champagne);
-  padding: 10px 16px;
-  border-radius: 8px;
-  font-size: 13px;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.75);
-}
 
 .admin-header {
   display: flex;
