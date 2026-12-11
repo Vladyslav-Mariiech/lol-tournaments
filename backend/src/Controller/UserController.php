@@ -6,6 +6,7 @@ use App\Entity\AccountAuditLog;
 use App\Entity\TournamentRegistration;
 use App\Entity\User;
 use App\Entity\UserRiotLeagueAccount;
+use App\Service\Achievement\AchievementService;
 use App\Service\League\RankTierResolver;
 use App\Service\Riot\RiotAccountStatsSyncService;
 use App\Service\UserAccountService;
@@ -24,11 +25,13 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 class UserController extends AbstractController
 {
     private const ALLOWED_ROLES = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'];
+    private const ALLOWED_GLASS_MODES = ['transparent', 'standard', 'solid'];
     private const SYNC_COOLDOWN_SECONDS = 60;
 
     #[Route('/profile', name: 'api_user_profile_get', methods: ['GET'])]
     public function getProfile(
         RankTierResolver $rankResolver,
+        AchievementService $achievementService,
         EntityManagerInterface $em,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
@@ -78,15 +81,20 @@ class UserController extends AbstractController
             'profile' => [
                 'id' => $user->getId(),
                 'discordId' => $user->getDiscordId(),
+            'discordUsername' => $user->getDiscordUsername() ?? $user->getUsername(),
                 'username' => $user->getUsername(),
                 'avatar' => $user->getAvatar(),
+                'avatarUrl' => $user->getAvatarUrl(),
                 'roles' => $user->getRoles(),
                 'profileBackground' => $user->getProfileBackground(),
+                'profileGlassOpacity' => $user->getProfileGlassOpacity(),
                 'preferredRoles' => $user->getPreferredRoles(),
+                'championTierList' => $user->getChampionTierList(),
                 'bio' => $user->getBio(),
                 'createdAt' => $user->getCreatedAt()?->format(\DateTimeInterface::ATOM),
             ],
             'accounts' => $accounts,
+            'achievements' => $achievementService->getUserAchievementsSummary($user),
             'auditLogs' => $serializedLogs,
             'registrations' => $serializedRegistrations,
         ]);
@@ -105,6 +113,21 @@ class UserController extends AbstractController
         $payload = json_decode($request->getContent(), true);
         if (!is_array($payload)) {
             return $this->json(['error' => 'Некорректный формат запроса'], Response::HTTP_BAD_REQUEST);
+        }
+
+        if (array_key_exists('username', $payload)) {
+            $newUsername = trim((string) ($payload['username'] ?? ''));
+            if (mb_strlen($newUsername) < 2 || mb_strlen($newUsername) > 32) {
+                return $this->json(['error' => 'Никнейм должен содержать от 2 до 32 символов'], Response::HTTP_BAD_REQUEST);
+            }
+            if (!preg_match('/^[\p{L}\p{N}_ .-]+$/u', $newUsername)) {
+                return $this->json(['error' => 'Никнейм содержит недопустимые символы'], Response::HTTP_BAD_REQUEST);
+            }
+            $existingUser = $em->getRepository(\App\Entity\User::class)->findOneBy(['username' => $newUsername]);
+            if ($existingUser !== null && $existingUser->getId() !== $user->getId()) {
+                return $this->json(['error' => 'Этот никнейм уже занят другим игроком'], Response::HTTP_CONFLICT);
+            }
+            $user->setUsername($newUsername);
         }
 
         if (array_key_exists('bio', $payload)) {
@@ -132,6 +155,91 @@ class UserController extends AbstractController
             $user->setPreferredRoles($filtered);
         }
 
+        if (array_key_exists('profileGlassOpacity', $payload)) {
+            $glass = trim((string) $payload['profileGlassOpacity']);
+            if (!in_array($glass, self::ALLOWED_GLASS_MODES, true)) {
+                return $this->json(['error' => 'Некорректный режим прозрачности'], Response::HTTP_BAD_REQUEST);
+            }
+            $user->setProfileGlassOpacity($glass);
+        }
+
+        if (array_key_exists('championTierList', $payload)) {
+            $rawTierList = is_array($payload['championTierList']) ? $payload['championTierList'] : [];
+            $normalizedBuilds = [];
+
+            $sanitizeRows = static function (array $rows): array {
+                $cleanRows = [];
+                foreach (array_slice($rows, 0, 8) as $rIdx => $row) {
+                    if (!is_array($row)) {
+                        continue;
+                    }
+                    $champs = [];
+                    if (isset($row['champions']) && is_array($row['champions'])) {
+                        foreach ($row['champions'] as $c) {
+                            if (is_string($c) && $c !== '') {
+                                $champs[] = mb_substr($c, 0, 48);
+                            }
+                        }
+                    }
+                    $cleanRows[] = [
+                        'id' => isset($row['id']) && is_string($row['id']) && $row['id'] !== ''
+                            ? mb_substr($row['id'], 0, 48)
+                            : 'tier_' . $rIdx,
+                        'label' => isset($row['label']) && is_string($row['label']) && trim($row['label']) !== ''
+                            ? mb_substr(trim($row['label']), 0, 24)
+                            : 'Tier ' . ($rIdx + 1),
+                        'color' => isset($row['color']) && is_string($row['color']) && $row['color'] !== ''
+                            ? mb_substr($row['color'], 0, 24)
+                            : '#ff7f7f',
+                        'champions' => array_values(array_unique($champs)),
+                    ];
+                }
+                return $cleanRows;
+            };
+
+            $first = $rawTierList[0] ?? null;
+            if (is_array($first) && array_key_exists('rows', $first)) {
+                foreach (array_slice($rawTierList, 0, 6) as $bIdx => $build) {
+                    if (!is_array($build)) {
+                        continue;
+                    }
+                    $normalizedBuilds[] = [
+                        'id' => isset($build['id']) && is_string($build['id']) && $build['id'] !== ''
+                            ? mb_substr($build['id'], 0, 48)
+                            : 'build_' . $bIdx,
+                        'name' => isset($build['name']) && is_string($build['name']) && trim($build['name']) !== ''
+                            ? mb_substr(trim($build['name']), 0, 32)
+                            : 'Пул #' . ($bIdx + 1),
+                        'isDefault' => (bool) ($build['isDefault'] ?? false),
+                        'rows' => $sanitizeRows(is_array($build['rows'] ?? null) ? $build['rows'] : []),
+                    ];
+                }
+                if (count($normalizedBuilds) > 0) {
+                    $hasDefault = false;
+                    foreach ($normalizedBuilds as &$b) {
+                        if ($b['isDefault'] && !$hasDefault) {
+                            $hasDefault = true;
+                        } else {
+                            $b['isDefault'] = false;
+                        }
+                    }
+                    unset($b);
+                    if (!$hasDefault) {
+                        $normalizedBuilds[0]['isDefault'] = true;
+                    }
+                }
+            } elseif (count($rawTierList) > 0) {
+                $normalizedBuilds[] = [
+                    'id' => 'build_default',
+                    'name' => 'Основной пул',
+                    'isDefault' => true,
+                    'rows' => $sanitizeRows($rawTierList),
+                ];
+            }
+
+            $user->setChampionTierList($normalizedBuilds);
+        }
+
         if (array_key_exists('profileBackground', $payload)) {
             $bg = $payload['profileBackground'] !== null ? trim((string) $payload['profileBackground']) : null;
             $oldBg = $user->getProfileBackground();
@@ -156,8 +264,12 @@ class UserController extends AbstractController
         return $this->json([
             'message' => 'Настройки профиля сохранены',
             'profile' => [
+                'username' => $user->getUsername(),
+                'discordUsername' => $user->getDiscordUsername() ?? $user->getUsername(),
                 'profileBackground' => $user->getProfileBackground(),
+                'profileGlassOpacity' => $user->getProfileGlassOpacity(),
                 'preferredRoles' => $user->getPreferredRoles(),
+                'championTierList' => $user->getChampionTierList(),
                 'bio' => $user->getBio(),
             ],
         ]);
@@ -395,6 +507,64 @@ class UserController extends AbstractController
         } catch (BadRequestHttpException $e) {
             return $this->json(['error' => $e->getMessage()], Response::HTTP_BAD_REQUEST);
         }
+    }
+
+    /**
+     * @param array<mixed> $rawTiers
+     * @return list<array{id: string, label: string, color: string, champions: list<string>}>
+     */
+    private function sanitizeTierList(array $rawTiers): array
+    {
+        $result = [];
+        $usedIds = [];
+
+        foreach (array_slice($rawTiers, 0, 8) as $idx => $tier) {
+            if (!is_array($tier)) {
+                continue;
+            }
+
+            $id = preg_replace('/[^A-Za-z0-9_-]/', '', (string) ($tier['id'] ?? ''));
+            if ($id === '' || isset($usedIds[$id])) {
+                $id = 'tier_' . ($idx + 1) . '_' . bin2hex(random_bytes(2));
+            }
+            $usedIds[$id] = true;
+
+            $label = trim((string) ($tier['label'] ?? ''));
+            if ($label === '') {
+                $label = 'Tier ' . ($idx + 1);
+            }
+            $label = mb_substr($label, 0, 24);
+
+            $color = trim((string) ($tier['color'] ?? '#ff7f7f'));
+            if (!preg_match('/^#[0-9A-Fa-f]{6}$/', $color)) {
+                $color = '#ff7f7f';
+            }
+
+            $champions = [];
+            if (is_array($tier['champions'] ?? null)) {
+                foreach ($tier['champions'] as $champId) {
+                    $cleanChamp = trim((string) $champId);
+                    if (
+                        preg_match('/^[A-Za-z0-9_]{1,32}$/', $cleanChamp)
+                        && !in_array($cleanChamp, $champions, true)
+                    ) {
+                        $champions[] = $cleanChamp;
+                    }
+                    if (count($champions) >= 30) {
+                        break;
+                    }
+                }
+            }
+
+            $result[] = [
+                'id' => $id,
+                'label' => $label,
+                'color' => $color,
+                'champions' => $champions,
+            ];
+        }
+
+        return $result;
     }
 
     /**

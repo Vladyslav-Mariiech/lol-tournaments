@@ -37,11 +37,20 @@ class User implements UserInterface
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $profileBackground = null;
 
+    #[ORM\Column(length: 20, options: ['default' => 'standard'])]
+    private string $profileGlassOpacity = 'standard';
+
     /**
      * @var list<string>
      */
     #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '[]'])]
     private array $preferredRoles = [];
+
+    /**
+     * @var list<array{id: string, label: string, color: string, champions: list<string>}>
+     */
+    #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '[]'])]
+    private array $championTierList = [];
 
     #[ORM\Column(length: 240, nullable: true)]
     private ?string $bio = null;
@@ -57,8 +66,7 @@ class User implements UserInterface
 
     public function __construct()
     {
-        $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
-        $this->riotLeagueAccounts = new ArrayCollection();
+        $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));$this->riotLeagueAccounts = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -73,7 +81,7 @@ class User implements UserInterface
 
     public function setDiscordId(string $discordId): static
     {
-        $this->discordId = $discordId;
+        $this->discordId =$discordId;
         return $this;
     }
 
@@ -87,7 +95,7 @@ class User implements UserInterface
      */
     public function getRoles(): array
     {
-        $roles = $this->roles;
+        $roles =$this->roles;
         $roles[] = 'ROLE_USER';
 
         return array_unique($roles);
@@ -98,7 +106,7 @@ class User implements UserInterface
      */
     public function setRoles(array $roles): static
     {
-        $this->roles = $roles;
+        $this->roles =$roles;
         return $this;
     }
 
@@ -114,7 +122,7 @@ class User implements UserInterface
 
     public function setUsername(string $username): static
     {
-        $this->username = $username;
+        $this->username =$username;
         return $this;
     }
 
@@ -125,7 +133,7 @@ class User implements UserInterface
 
     public function setAvatar(?string $avatar): static
     {
-        $this->avatar = $avatar;
+        $this->avatar =$avatar;
         return $this;
     }
 
@@ -141,7 +149,7 @@ class User implements UserInterface
             return null;
         }
 
-        return sprintf('https://cdn.discordapp.com/avatars/%s/%s.png?size=256', $this->discordId, $this->avatar);
+        return sprintf('https://cdn.discordapp.com/avatars/%s/%s.png?size=256', $this->discordId,$this->avatar);
     }
 
     public function getProfileBackground(): ?string
@@ -151,7 +159,18 @@ class User implements UserInterface
 
     public function setProfileBackground(?string $profileBackground): static
     {
-        $this->profileBackground = $profileBackground;
+        $this->profileBackground =$profileBackground;
+        return $this;
+    }
+
+    public function getProfileGlassOpacity(): string
+    {
+        return $this->profileGlassOpacity ?: 'standard';
+    }
+
+    public function setProfileGlassOpacity(string $profileGlassOpacity): static
+    {
+        $this->profileGlassOpacity =$profileGlassOpacity;
         return $this;
     }
 
@@ -172,6 +191,23 @@ class User implements UserInterface
         return $this;
     }
 
+    /**
+     * @return list<array{id: string, label: string, color: string, champions: list<string>}>
+     */
+    public function getChampionTierList(): array
+    {
+        return array_values($this->championTierList);
+    }
+
+    /**
+     * @param list<array{id: string, label: string, color: string, champions: list<string>}> $championTierList
+     */
+    public function setChampionTierList(array $championTierList): static
+    {
+        $this->championTierList = array_values($championTierList);
+        return $this;
+    }
+
     public function getBio(): ?string
     {
         return $this->bio;
@@ -179,7 +215,7 @@ class User implements UserInterface
 
     public function setBio(?string $bio): static
     {
-        $this->bio = $bio;
+        $this->bio =$bio;
         return $this;
     }
 
@@ -190,7 +226,7 @@ class User implements UserInterface
 
     public function setCreatedAt(\DateTimeImmutable $createdAt): static
     {
-        $this->createdAt = $createdAt;
+        $this->createdAt =$createdAt;
         return $this;
     }
 
@@ -215,8 +251,7 @@ class User implements UserInterface
     public function removeRiotLeagueAccount(UserRiotLeagueAccount $account): static
     {
         if ($this->riotLeagueAccounts->removeElement($account)) {
-            if ($account->getUser() === $this) {
-                $account->setUser(null);
+            if ($account->getUser() === $this) {$account->setUser(null);
             }
         }
 
@@ -227,7 +262,7 @@ class User implements UserInterface
     {
         $fallback = null;
 
-        foreach ($this->riotLeagueAccounts as $account) {
+        foreach ($this->riotLeagueAccounts as$account) {
             if ($account->isUnlinked()) {
                 continue;
             }
@@ -245,17 +280,13 @@ class User implements UserInterface
      */
     public function getSecondaryRiotLeagueAccountsData(): array
     {
-        $primary = $this->getPrimaryRiotLeagueAccount();
-        $result = [];
+        $primary = $this->getPrimaryRiotLeagueAccount();$result = [];
 
-        foreach ($this->riotLeagueAccounts as $account) {
+        foreach ($this->riotLeagueAccounts as$account) {
             if ($account->isUnlinked()) {
                 continue;
             }
-            if ($primary && $account->getId() === $primary->getId()) {
-                continue;
-            }
-            $result[] = [
+            if ($primary &&$account->getId() === $primary->getId()) { continue; }$result[] = [
                 'riotId' => $account->getRiotId(),
                 'region' => $account->getRegion() ?? 'euw1',
                 'lolRank' => $account->getLolRank() ?? 'Unranked',
@@ -263,5 +294,20 @@ class User implements UserInterface
         }
 
         return $result;
+    }
+
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $discordUsername = null;
+
+    public function getDiscordUsername(): ?string
+    {
+        return $this->discordUsername;
+    }
+
+    public function setDiscordUsername(?string $discordUsername): static
+    {
+        $this->discordUsername = $discordUsername;
+
+        return $this;
     }
 }

@@ -261,7 +261,9 @@
       "unranked": "Без ранга",
       "pickPlayer": "Взять в команду",
       "insufficientBudget": "Не хватает бюджета ({cost} pts)",
-      "awaitingTurn": "Ожидание вашего хода"
+      "awaitingTurn": "Ожидание вашего хода",
+      "championTierPool": "ПУЛ ЧЕМПИОНОВ (ТИР-ЛИСТ)",
+      "openProfile": "Профиль"
     }
   },
   "adminPanel": {
@@ -845,6 +847,9 @@
     "noPrimaryAccountTitle": "LoL-аккаунт ещё не привязан",
     "noPrimaryAccountHint": "Добавьте ваш Riot ID, чтобы отображать ранг, винрейт и топ чемпионов на витрине",
     "linkAccountShortBtn": "Привязать Riot ID",
+    "notFoundTitle": "Игрок не найден",
+    "notFoundHint": "Профиль не существует или был удалён",
+    "backToTournaments": "К турнирам",
     "summaryTitle": "Сводка игрока",
     "summaryTournaments": "Турниры",
     "summaryAccounts": "LoL аккаунты",
@@ -854,8 +859,77 @@
     "openAuditLogBtn": "Журнал изменений аккаунта",
     "tabs": {
       "appearance": "Оформление и анкета",
+      "tierList": "Пул чемпионов",
       "accounts": "LoL аккаунты",
       "history": "Журнал изменений"
+    },
+    "tierList": {
+      "showcaseTitle": "Пул чемпионов (Тир-лист)",
+      "editBtn": "Настроить тир-лист",
+      "setupBtn": "Собрать тир-лист",
+      "emptyHint": "Соберите собственный тир-лист пула чемпионов — капитаны увидят его в профиле и на драфте",
+      "addRowBtn": "Добавить строку",
+      "clearBtn": "Очистить",
+      "saveBtn": "Сохранить тир-лист",
+      "savedToast": "Тир-лист чемпионов сохранён",
+      "editorHint": "Перетаскивайте героев в строки или кликайте по иконкам из списка ниже",
+      "dropPlaceholder": "Перетащите чемпионов сюда или кликните в списке ниже",
+      "clickToRemove": "нажмите, чтобы убрать",
+      "colorTooltip": "Цвет строки",
+      "deleteRowTooltip": "Удалить строку",
+      "hidePlaced": "Скрыть добавленных",
+      "defaultBuildName": "Основной пул",
+      "newBuildBtn": "Новая сборка",
+      "newBuildDefaultPrefix": "Сборка",
+      "buildNameLabel": "Название сборки:",
+      "buildNamePlaceholder": "Например: Топлейн или Мидлейн",
+      "setDefaultBtn": "Показывать по умолчанию",
+      "isDefaultBadge": "По умолчанию",
+      "deleteBuildBtn": "Удалить сборку",
+      "prevBuild": "Предыдущая сборка",
+      "nextBuild": "Следующая сборка"
+    },
+    "achievements": {
+      "title": "Достижения",
+      "emptyHint": "Нажмите «Все», чтобы посмотреть список достижений и условия их открытия",
+      "items": {
+        "TOURNAMENT_CHAMPION": {
+          "title": "Чемпион турнира",
+          "desc": "Победа в турнирной сетке",
+          "condition": "Занять 1-е место и победить в гранд-финале официального турнира"
+        },
+        "UNDEFEATED_RUN": {
+          "title": "Без единого поражения",
+          "desc": "Победа в турнире без проигранных серий",
+          "condition": "Стать чемпионом турнира, не проиграв ни одного матча/серии в сетке"
+        },
+        "TOURNAMENT_FINALIST": {
+          "title": "Финалист турнира",
+          "desc": "Выход в гранд-финал турнира",
+          "condition": "Дойти до решающего финального матча турнира"
+        },
+        "FIRST_OVERALL_PICK": {
+          "title": "Первый пик драфта",
+          "desc": "Выбран первым номером из пула игроков",
+          "condition": "Быть выбранным первым общим пиком на капитанском драфте игроков"
+        },
+        "DRAFT_CAPTAIN": {
+          "title": "Капитан команды",
+          "desc": "Возглавил команду на турнирном драфте",
+          "condition": "Принять роль капитана и собрать состав на турнирном драфте"
+        },
+        "ARENA_VETERAN": {
+          "title": "Ветеран арены",
+          "desc": "Участие в турнирах: {count}",
+          "condition": "Зарегистрироваться и принять участие в турнирах платформы (ранг значка растёт с числом турниров)"
+        }
+      },
+      "viewAllBtn": "Все",
+      "catalogTitle": "Достижения платформы",
+      "unlockedProgress": "Открыто {unlocked} из {total}",
+      "unlockedBadge": "Открыто",
+      "lockedBadge": "Не открыто",
+      "conditionLabel": "Как открыть"
     },
     "accounts": {
       "linkedTitle": "Привязанные аккаунты League of Legends",
@@ -876,52 +950,58 @@
       "level": "Ур. {lvl}",
       "topChampions": "Топ чемпионов",
       "mainRoles": "Основные линии",
+      "emptyTitle": "Нет привязанных аккаунтов",
+      "emptyHint": "Привяжите ваш аккаунт League of Legends справа, чтобы участвовать в турнирах",
       "linkNewTitle": "Привязать новый аккаунт",
       "riotIdLabel": "Riot ID (Имя#Тег)",
-      "riotIdPlaceholder": "Например, Hide on bush#KR1",
-      "regionLabel": "Сервер",
+      "riotIdPlaceholder": "Например: Faker#KR1",
+      "regionLabel": "Сервер / Регион",
       "makePrimaryCheckbox": "Сделать основным аккаунтом",
       "linkBtn": "Привязать аккаунт",
-      "linking": "Проверка Riot ID...",
-      "emptyTitle": "Нет привязанных аккаунтов",
-      "emptyHint": "Привяжите ваш Riot ID, чтобы подтянуть ранг, винрейт и участвовать в турнирах"
+      "linking": "Проверка в Riot API..."
     },
     "appearance": {
       "bgTitle": "Фон витрины профиля",
       "bgHint": "Выберите чемпиона и любой его образ из League of Legends или загрузите собственное изображение",
+      "resetBg": "Сбросить по умолчанию",
       "modePresets": "Образы чемпионов",
       "modeUpload": "Своё изображение",
-      "resetBg": "Сбросить по умолчанию",
-      "searchChampion": "Поиск чемпиона (например: Ahri, Yasuo, Zed)...",
+      "searchChampion": "Поиск чемпиона по имени...",
       "skinsForChampion": "Образы: {name} ({count})",
-      "defaultSkinName": "Базовый образ",
-      "loadingSkins": "Загрузка образов чемпиона...",
+      "defaultSkinName": "Классический образ",
       "uploadDropTitle": "Нажмите для выбора изображения фона",
       "uploadDropHint": "PNG, JPG или WebP до 5 МБ (автоматически конвертируется в WebP)",
-      "uploading": "Загрузка и оптимизация...",
+      "uploading": "Загрузка и обработка...",
       "bioTitle": "Анкета и линии",
+      "glassLabel": "Прозрачность подложки",
+      "glassTransparent": "Прозрачная",
+      "glassStandard": "Стандарт",
+      "glassSolid": "Плотная",
       "rolesLabel": "Предпочитаемые роли (до 2)",
       "bioLabel": "Статус / описание в шапке профиля",
       "bioPlaceholder": "Например: Мейню контроль-магов, готов капитанить в турнирах",
       "saveBtn": "Сохранить оформление",
-      "saving": "Сохранение..."
+      "saving": "Сохранение...",
+      "usernameLabel": "Отображаемый никнейм",
+      "usernamePlaceholder": "Введите ваш никнейм на сайте",
+      "usernameLengthError": "Никнейм должен содержать от 2 до 32 символов"
     },
     "history": {
       "tournamentsTitle": "Участие в турнирах",
-      "noTournaments": "Вы ещё не регистрировались на турниры",
+      "noTournaments": "Вы ещё не регистрировались ни в одном турнире",
       "captainTag": "Готов быть капитаном",
-      "auditTitle": "Журнал изменений",
-      "noAudit": "История действий пуста",
+      "auditTitle": "Журнал изменений LoL-аккаунтов",
+      "noAudit": "Записей об изменениях аккаунтов пока нет",
       "actions": {
-        "LINK": "Привязан LoL-аккаунт",
-        "UNLINK": "Отвязан LoL-аккаунт",
-        "SET_PRIMARY": "Назначен основной аккаунт",
-        "RANK_UPDATE": "Обновлены ранг и статистика",
-        "TOURNAMENT_CREATE": "Создан турнир",
-        "TOURNAMENT_UPDATE": "Обновлён турнир",
-        "TOURNAMENT_DELETE": "Удалён турнир",
-        "USER_ROLE_CHANGE": "Изменена роль пользователя"
+        "LINK": "Привязан аккаунт",
+        "UNLINK": "Отвязан аккаунт",
+        "SET_PRIMARY": "Сменён основной аккаунт",
+        "RANK_UPDATE": "Обновлён ранг из Riot API",
+        "TOURNAMENT_JOIN": "Регистрация на турнир"
       }
-    }
+    },
+    "viewBgBtn": "Показать фоновый арт без интерфейса",
+    "viewBgShort": "Фон",
+    "exitBgPreview": "Вернуть интерфейс профиля"
   }
 }

@@ -1,16 +1,52 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, watch, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { useAuthStore, type LolAccount } from '@/stores/auth'
+import {
+  useAuthStore,
+  type LolAccount,
+  type ChampionTierRow,
+  type ChampionTierListBuild,
+  type ProfileGlassOpacity,
+} from '@/stores/auth'
 import { useNotificationsStore } from '@/stores/notifications'
 import { loadChampionCatalog, type ChampionCatalogData } from '@/utils/championCatalog'
+import {
+  createDefaultTierRows,
+  normalizeTierListBuilds,
+  sortBuildsDefaultFirst,
+} from '@/utils/tierList'
+import type { ChampionRole } from '@/types/drafter'
 import akaliHero from '@/assets/akali_hero_firestarter.jpg'
 
-interface AuditLogItem {
+interface PublicProfilePayload {
   id: number
-  action: string
-  details: Record<string, unknown>
-  createdAt: string | null
+  discordId?: string
+  discordUsername?: string | null
+  username: string
+  avatar: string | null
+  avatarUrl?: string | null
+  roles: string[]
+  profileBackground: string | null
+  profileGlassOpacity?: ProfileGlassOpacity
+  preferredRoles: string[]
+  championTierList?: ChampionTierListBuild[] | ChampionTierRow[]
+  bio: string | null
+  createdAt?: string | null
+}
+
+interface AchievementEntry {
+  tournamentId: number | null
+  tournamentName: string | null
+  unlockedAt: string
+}
+
+interface UserAchievementBadge {
+  code: string
+  count: number
+  tier: string | null
+  latestUnlockedAt: string
+  entries: AchievementEntry[]
 }
 
 interface RegistrationHistoryItem {
@@ -33,6 +69,15 @@ interface ChampionSkinItem {
   splashUrl: string
 }
 
+const ACHIEVEMENT_CATALOG_CODES = [
+  'TOURNAMENT_CHAMPION',
+  'UNDEFEATED_RUN',
+  'TOURNAMENT_FINALIST',
+  'FIRST_OVERALL_PICK',
+  'DRAFT_CAPTAIN',
+  'ARENA_VETERAN',
+] as const
+
 const REGIONS = [
   { value: 'euw1', label: 'EUW' },
   { value: 'eun1', label: 'EUNE' },
@@ -51,18 +96,61 @@ const LANE_OPTIONS = [
   { code: 'UTILITY', label: 'Support' },
 ]
 
+const TIER_ROLE_FILTERS: Array<{ code: 'all' | ChampionRole; label: string }> = [
+  { code: 'all', label: 'All' },
+  { code: 'top', label: 'Top' },
+  { code: 'jungle', label: 'Jungle' },
+  { code: 'mid', label: 'Mid' },
+  { code: 'adc', label: 'ADC' },
+  { code: 'support', label: 'Support' },
+]
+
+const TIER_PALETTE = [
+  '#ff7f7f',
+  '#ffbf7f',
+  '#ffdf7f',
+  '#ffff7f',
+  '#bfff7f',
+  '#7fff7f',
+  '#7fffff',
+  '#7fbfff',
+  '#bf7fff',
+  '#ff7fbf',
+]
+
+const MAX_TIER_BUILDS = 6
+
+const route = useRoute()
 const authStore = useAuthStore()
 const notifications = useNotificationsStore()
 const { t, te, locale } = useI18n({ useScope: 'global' })
 
+const targetPlayerId = computed<number | null>(() => {
+  const raw = route.params.id
+  if (!raw) return null
+  const num = Number(raw)
+  return Number.isFinite(num) && num > 0 ? num : null
+})
+
+const isOwnProfile = computed(() => {
+  if (!targetPlayerId.value) return true
+  return authStore.user?.id === targetPlayerId.value
+})
+
 const isLoadingProfile = ref(true)
+const profileNotFound = ref(false)
+const viewedProfile = ref<PublicProfilePayload | null>(null)
 const accounts = ref<LolAccount[]>([])
-const auditLogs = ref<AuditLogItem[]>([])
+const achievements = ref<UserAchievementBadge[]>([])
 const registrations = ref<RegistrationHistoryItem[]>([])
 
-// Модальное окно редактирования профиля
+// Режим просмотра чистого фона без карточек
+const isBgPreviewMode = ref(false)
+
+// Модальные окна
 const showEditModal = ref(false)
-const editTab = ref<'appearance' | 'accounts' | 'history'>('appearance')
+const editTab = ref<'appearance' | 'tierlist' | 'accounts'>('appearance')
+const showAchievementsModal = ref(false)
 
 // Каталог чемпионов и кэш их образов из Data Dragon
 const catalog = ref<ChampionCatalogData | null>(null)
@@ -79,8 +167,10 @@ const isLinking = ref(false)
 const syncingIds = ref<Record<number, boolean>>({})
 const actionLoadingIds = ref<Record<number, boolean>>({})
 
-// Настройки профиля и фона
+// Настройки профиля, никнейма, фона и прозрачности
+const editUsername = ref('')
 const selectedBackground = ref<string | null>(null)
+const glassOpacity = ref<ProfileGlassOpacity>('standard')
 const bgMode = ref<'presets' | 'upload'>('presets')
 const selectedRoles = ref<string[]>([])
 const bioText = ref('')
@@ -88,8 +178,140 @@ const isSavingProfile = ref(false)
 const isUploadingBg = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 
+// Снимки сохранённого состояния для подсветки кнопок сохранения при наличии изменений
+const savedAppearanceSnapshot = ref('')
+const savedTierBuildsSnapshot = ref('')
+
+// Состояние нескольких сборок тир-листов
+const tierBuilds = ref<ChampionTierListBuild[]>([])
+const activeEditBuildId = ref<string>('')
+const activeShowcaseBuildIndex = ref<number>(0)
+const showcaseCarouselRef = ref<HTMLElement | null>(null)
+
+const activeTierRowId = ref<string>('')
+const openColorPickerRowId = ref<string | null>(null)
+const tierChampSearch = ref('')
+const tierRoleFilter = ref<'all' | ChampionRole>('all')
+const hidePlacedChamps = ref(false)
+const isSavingTierList = ref(false)
+const dragPayload = ref<{ champId: string; fromRowId: string | null } | null>(null)
+const dragOverRowId = ref<string | null>(null)
+
+const displayUsername = computed(() => {
+  return viewedProfile.value?.username || (isOwnProfile.value ? authStore.user?.username : '') || ''
+})
+
+const displayDiscordTag = computed(() => {
+  return (
+    viewedProfile.value?.discordUsername ||
+    (isOwnProfile.value ? authStore.user?.discordUsername : null) ||
+    displayUsername.value
+  )
+})
+
+const displayAvatarUrl = computed(() => {
+  if (viewedProfile.value?.avatarUrl) return viewedProfile.value.avatarUrl
+  if (isOwnProfile.value) return authStore.avatarUrl
+  return 'https://cdn.discordapp.com/embed/avatars/0.png'
+})
+
+const displayIsAdmin = computed(() => {
+  return viewedProfile.value?.roles?.includes('ROLE_ADMIN') ?? false
+})
+
+const displayCreatedAt = computed(() => {
+  return viewedProfile.value?.createdAt || (isOwnProfile.value ? authStore.user?.createdAt : null) || null
+})
+
 const primaryAcc = computed<LolAccount | null>(() => {
   return accounts.value.find((a) => a.isPrimary) || accounts.value[0] || null
+})
+
+// Снимки для отслеживания несохранённых изменений
+function buildAppearanceStateString(): string {
+  return JSON.stringify({
+    username: editUsername.value.trim(),
+    bio: bioText.value,
+    preferredRoles: [...selectedRoles.value],
+    profileBackground: selectedBackground.value,
+    profileGlassOpacity: glassOpacity.value,
+  })
+}
+
+const hasAppearanceChanges = computed(() => {
+  if (!savedAppearanceSnapshot.value) return false
+  return buildAppearanceStateString() !== savedAppearanceSnapshot.value
+})
+
+const hasTierListChanges = computed(() => {
+  if (!savedTierBuildsSnapshot.value) return false
+  return JSON.stringify(tierBuilds.value) !== savedTierBuildsSnapshot.value
+})
+
+const canLinkAccount = computed(() => {
+  return newRiotId.value.trim().length >= 3 && !isLinking.value
+})
+
+// Полный каталог достижений (открытые + закрытые с условиями)
+const fullAchievementsCatalog = computed(() => {
+  const earnedMap = new Map<string, UserAchievementBadge>()
+  for (const item of achievements.value) {
+    earnedMap.set(item.code, item)
+  }
+
+  return ACHIEVEMENT_CATALOG_CODES.map((code) => {
+    const earned = earnedMap.get(code) ?? null
+    return {
+      code,
+      unlocked: Boolean(earned),
+      earned,
+    }
+  })
+})
+
+const showcaseBuilds = computed(() => {
+  const ordered = sortBuildsDefaultFirst(tierBuilds.value)
+  return ordered
+    .map((build) => ({
+      ...build,
+      nonEmptyRows: build.rows.filter((r) => Array.isArray(r.champions) && r.champions.length > 0),
+    }))
+    .filter((build) => build.nonEmptyRows.length > 0)
+})
+
+const currentEditBuild = computed<ChampionTierListBuild | null>(() => {
+  return tierBuilds.value.find((b) => b.id === activeEditBuildId.value) ?? tierBuilds.value[0] ?? null
+})
+
+const activeEditRows = computed<ChampionTierRow[]>(() => {
+  return currentEditBuild.value?.rows ?? []
+})
+
+const placedChampionsSet = computed(() => {
+  const set = new Set<string>()
+  for (const row of activeEditRows.value) {
+    for (const champId of row.champions) {
+      set.add(champId)
+    }
+  }
+  return set
+})
+
+const filteredTierBankChampions = computed(() => {
+  if (!catalog.value) return []
+  const q = tierChampSearch.value.trim().toLowerCase()
+  return catalog.value.champions.filter((c) => {
+    if (tierRoleFilter.value !== 'all' && !c.roles.includes(tierRoleFilter.value)) {
+      return false
+    }
+    if (hidePlacedChamps.value && placedChampionsSet.value.has(c.id)) {
+      return false
+    }
+    if (q && !c.name.toLowerCase().includes(q) && !c.id.toLowerCase().includes(q)) {
+      return false
+    }
+    return true
+  })
 })
 
 const championByNumericKey = computed(() => {
@@ -140,6 +362,17 @@ const primaryProfileIconUrl = computed(() => {
   return `https://ddragon.leagueoflegends.com/cdn/${ver}/img/profileicon/${iconId}.png`
 })
 
+function getChampionIconUrl(champId: string): string {
+  const found = catalog.value?.byId[champId]
+  if (found) return found.iconUrl
+  const ver = catalog.value?.version || '15.24.1'
+  return `https://ddragon.leagueoflegends.com/cdn/${ver}/img/champion/${champId}.png`
+}
+
+function getChampionName(champId: string): string {
+  return catalog.value?.byId[champId]?.name || champId
+}
+
 function formatDate(dateStr: string | null | undefined, withTime = false): string {
   if (!dateStr) return '—'
   const parsed = new Date(dateStr)
@@ -164,22 +397,56 @@ function formatMasteryPoints(pts: number): string {
   return String(pts)
 }
 
-function formatAuditAction(action: string): string {
-  const key = `profile.history.actions.${action}`
-  if (te(key)) {
-    return t(key)
-  }
-  return action.replace(/_/g, ' ')
+function formatAchievementTitle(code: string): string {
+  const key = `profile.achievements.items.${code}.title`
+  return te(key) ? t(key) : code
 }
 
-function formatAuditDetails(log: AuditLogItem): string {
-  const d = log.details || {}
-  const parts: string[] = []
-  if (typeof d.riotId === 'string' && d.riotId) parts.push(d.riotId)
-  if (typeof d.rank === 'string' && d.rank) parts.push(d.rank)
-  if (typeof d.tournamentName === 'string' && d.tournamentName) parts.push(d.tournamentName)
-  if (typeof d.name === 'string' && d.name) parts.push(d.name)
-  return parts.join(' · ')
+function formatAchievementCondition(code: string): string {
+  const key = `profile.achievements.items.${code}.condition`
+  return te(key) ? t(key) : ''
+}
+
+function formatAchievementSubtitle(ach: UserAchievementBadge): string {
+  if (ach.code === 'ARENA_VETERAN') {
+    return t('profile.achievements.items.ARENA_VETERAN.desc', { count: ach.count })
+  }
+  const names = ach.entries
+    .map((e) => e.tournamentName)
+    .filter((n): n is string => Boolean(n))
+  if (names.length === 0) {
+    const key = `profile.achievements.items.${ach.code}.desc`
+    return te(key) ? t(key) : ''
+  }
+  if (names.length <= 2) {
+    return names.join(', ')
+  }
+  return `${names.slice(0, 2).join(', ')} +${names.length - 2}`
+}
+
+// --- Навигация по карусели сборок тир-листов ---
+function selectShowcaseBuild(index: number) {
+  const total = showcaseBuilds.value.length
+  if (total === 0) return
+  const clamped = ((index % total) + total) % total
+  activeShowcaseBuildIndex.value = clamped
+
+  const container = showcaseCarouselRef.value
+  if (container) {
+    container.scrollTo({
+      left: clamped * container.clientWidth,
+      behavior: 'smooth',
+    })
+  }
+}
+
+function onShowcaseCarouselScroll() {
+  const container = showcaseCarouselRef.value
+  if (!container || container.clientWidth <= 0) return
+  const idx = Math.round(container.scrollLeft / container.clientWidth)
+  if (idx >= 0 && idx < showcaseBuilds.value.length && idx !== activeShowcaseBuildIndex.value) {
+    activeShowcaseBuildIndex.value = idx
+  }
 }
 
 async function fetchChampionSkins(champId: string) {
@@ -222,33 +489,85 @@ function selectChampionForSkins(champId: string) {
   void fetchChampionSkins(champId)
 }
 
-function openEditModal(tab: 'appearance' | 'accounts' | 'history' = 'appearance') {
+function ensureEditableTierBuild() {
+  if (tierBuilds.value.length === 0) {
+    const newBuild: ChampionTierListBuild = {
+      id: `build_${Date.now().toString(36)}`,
+      name: t('profile.tierList.defaultBuildName'),
+      isDefault: true,
+      rows: createDefaultTierRows(),
+    }
+    tierBuilds.value = [newBuild]
+    activeEditBuildId.value = newBuild.id
+  } else if (!activeEditBuildId.value || !tierBuilds.value.some((b) => b.id === activeEditBuildId.value)) {
+    const defaultBuild = tierBuilds.value.find((b) => b.isDefault) ?? tierBuilds.value[0]!
+    activeEditBuildId.value = defaultBuild.id
+  }
+
+  const rows = currentEditBuild.value?.rows ?? []
+  if (!activeTierRowId.value || !rows.some((r) => r.id === activeTierRowId.value)) {
+    activeTierRowId.value = rows[0]?.id || ''
+  }
+}
+
+function openEditModal(tab: 'appearance' | 'tierlist' | 'accounts' = 'appearance') {
+  if (!isOwnProfile.value) return
   editTab.value = tab
   showEditModal.value = true
   if (tab === 'appearance') {
     void fetchChampionSkins(activeSkinChampionId.value)
+  } else if (tab === 'tierlist') {
+    ensureEditableTierBuild()
   }
 }
 
 watch(editTab, (next) => {
   if (next === 'appearance') {
     void fetchChampionSkins(activeSkinChampionId.value)
+  } else if (next === 'tierlist') {
+    ensureEditableTierBuild()
   }
 })
 
 async function fetchProfileData() {
   isLoadingProfile.value = true
+  profileNotFound.value = false
   try {
-    const res = await fetch('/api/user/profile', { credentials: 'include' })
+    const endpoint = isOwnProfile.value
+      ? '/api/user/profile'
+      : `/api/players/${targetPlayerId.value}`
+
+    const res = await fetch(endpoint, { credentials: 'include' })
+    if (res.status === 404) {
+      profileNotFound.value = true
+      return
+    }
     if (!res.ok) return
     const data = await res.json()
 
     if (data.profile) {
+      viewedProfile.value = data.profile
+      editUsername.value = data.profile.username ?? ''
       selectedBackground.value = data.profile.profileBackground ?? null
+      glassOpacity.value = data.profile.profileGlassOpacity || 'standard'
       selectedRoles.value = Array.isArray(data.profile.preferredRoles)
         ? [...data.profile.preferredRoles]
         : []
+
+      tierBuilds.value = normalizeTierListBuilds(
+        data.profile.championTierList,
+        t('profile.tierList.defaultBuildName'),
+      )
+      savedTierBuildsSnapshot.value = JSON.stringify(tierBuilds.value)
+
+      activeShowcaseBuildIndex.value = 0
+      await nextTick()
+      if (showcaseCarouselRef.value) {
+        showcaseCarouselRef.value.scrollLeft = 0
+      }
+
       bioText.value = data.profile.bio ?? ''
+      savedAppearanceSnapshot.value = buildAppearanceStateString()
 
       if (selectedBackground.value?.startsWith('preset:')) {
         const slug = selectedBackground.value.slice('preset:'.length)
@@ -262,10 +581,12 @@ async function fetchProfileData() {
     }
 
     accounts.value = Array.isArray(data.accounts) ? data.accounts : []
-    authStore.accounts = [...accounts.value]
-    authStore.accountsLoaded = true
+    if (isOwnProfile.value) {
+      authStore.accounts = [...accounts.value]
+      authStore.accountsLoaded = true
+    }
 
-    auditLogs.value = Array.isArray(data.auditLogs) ? data.auditLogs : []
+    achievements.value = Array.isArray(data.achievements) ? data.achievements : []
     registrations.value = Array.isArray(data.registrations) ? data.registrations : []
   } catch (e) {
     console.error('Ошибка загрузки профиля:', e)
@@ -274,6 +595,210 @@ async function fetchProfileData() {
   }
 }
 
+watch([targetPlayerId, () => authStore.user?.id], () => {
+  showEditModal.value = false
+  isBgPreviewMode.value = false
+  void fetchProfileData()
+})
+
+// --- Управление сборками тир-листов ---
+function switchEditBuild(buildId: string) {
+  activeEditBuildId.value = buildId
+  openColorPickerRowId.value = null
+  const target = tierBuilds.value.find((b) => b.id === buildId)
+  activeTierRowId.value = target?.rows[0]?.id || ''
+}
+
+function addTierBuild() {
+  if (tierBuilds.value.length >= MAX_TIER_BUILDS) return
+  const nextIndex = tierBuilds.value.length + 1
+  const newId = `build_${Date.now().toString(36)}`
+  const rows = createDefaultTierRows()
+  tierBuilds.value.push({
+    id: newId,
+    name: `${t('profile.tierList.newBuildDefaultPrefix')} #${nextIndex}`,
+    isDefault: tierBuilds.value.length === 0,
+    rows,
+  })
+  activeEditBuildId.value = newId
+  activeTierRowId.value = rows[0]?.id || ''
+}
+
+function setDefaultTierBuild(buildId: string) {
+  for (const build of tierBuilds.value) {
+    build.isDefault = build.id === buildId
+  }
+}
+
+function removeTierBuild(buildId: string) {
+  if (tierBuilds.value.length <= 1) return
+  const removed = tierBuilds.value.find((b) => b.id === buildId)
+  tierBuilds.value = tierBuilds.value.filter((b) => b.id !== buildId)
+
+  if (removed?.isDefault && tierBuilds.value[0]) {
+    tierBuilds.value[0].isDefault = true
+  }
+  if (activeEditBuildId.value === buildId && tierBuilds.value[0]) {
+    switchEditBuild(tierBuilds.value[0].id)
+  }
+}
+
+// --- Управление строками и чемпионами в активной сборке ---
+function addTierRow() {
+  const build = currentEditBuild.value
+  if (!build || build.rows.length >= 8) return
+  const nextColor = TIER_PALETTE[build.rows.length % TIER_PALETTE.length] || '#7fbfff'
+  const newId = `tier_${Date.now().toString(36)}`
+  build.rows.push({
+    id: newId,
+    label: `Tier ${build.rows.length + 1}`,
+    color: nextColor,
+    champions: [],
+  })
+  activeTierRowId.value = newId
+}
+
+function removeTierRow(rowId: string) {
+  const build = currentEditBuild.value
+  if (!build || build.rows.length <= 1) return
+  build.rows = build.rows.filter((r) => r.id !== rowId)
+  if (activeTierRowId.value === rowId) {
+    activeTierRowId.value = build.rows[0]?.id || ''
+  }
+}
+
+function moveTierRow(index: number, delta: -1 | 1) {
+  const build = currentEditBuild.value
+  if (!build) return
+  const targetIdx = index + delta
+  if (targetIdx < 0 || targetIdx >= build.rows.length) return
+  const copy = [...build.rows]
+  const [moved] = copy.splice(index, 1)
+  if (!moved) return
+  copy.splice(targetIdx, 0, moved)
+  build.rows = copy
+}
+
+function setRowColor(rowId: string, color: string) {
+  const row = activeEditRows.value.find((r) => r.id === rowId)
+  if (row) {
+    row.color = color
+  }
+  openColorPickerRowId.value = null
+}
+
+function addChampionToTier(rowId: string, champId: string, beforeChampId?: string) {
+  const build = currentEditBuild.value
+  if (!build) return
+  const targetRow = build.rows.find((r) => r.id === rowId)
+  if (!targetRow) return
+
+  for (const r of build.rows) {
+    r.champions = r.champions.filter((c) => c !== champId)
+  }
+
+  if (beforeChampId) {
+    const insertIdx = targetRow.champions.indexOf(beforeChampId)
+    if (insertIdx !== -1) {
+      targetRow.champions.splice(insertIdx, 0, champId)
+      return
+    }
+  }
+  targetRow.champions.push(champId)
+}
+
+function removeChampionFromTier(rowId: string, champId: string) {
+  const row = activeEditRows.value.find((r) => r.id === rowId)
+  if (!row) return
+  row.champions = row.champions.filter((c) => c !== champId)
+}
+
+function handleBankChampionClick(champId: string) {
+  ensureEditableTierBuild()
+  const targetId = activeTierRowId.value || activeEditRows.value[0]?.id
+  if (!targetId) return
+  addChampionToTier(targetId, champId)
+}
+
+function onDragStartChamp(champId: string, fromRowId: string | null, e: DragEvent) {
+  dragPayload.value = { champId, fromRowId }
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData('text/plain', champId)
+  }
+}
+
+function onDropOnRow(rowId: string, beforeChampId?: string) {
+  if (!dragPayload.value) return
+  addChampionToTier(rowId, dragPayload.value.champId, beforeChampId)
+  activeTierRowId.value = rowId
+  dragPayload.value = null
+  dragOverRowId.value = null
+}
+
+function onDragEndChamp() {
+  dragPayload.value = null
+  dragOverRowId.value = null
+}
+
+function clearCurrentBuildChampions() {
+  for (const row of activeEditRows.value) {
+    row.champions = []
+  }
+}
+
+async function handleSaveTierList() {
+  if (!hasTierListChanges.value) return
+  isSavingTierList.value = true
+  try {
+    const cleanedBuilds = tierBuilds.value.map((b, idx) => ({
+      id: b.id,
+      name: b.name.trim() || `${t('profile.tierList.defaultBuildName')} #${idx + 1}`,
+      isDefault: b.isDefault,
+      rows: b.rows,
+    }))
+
+    const res = await fetch('/api/user/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        championTierList: cleanedBuilds,
+      }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      notifications.error(data.error || 'Не удалось сохранить тир-лист')
+      return
+    }
+
+    if (data.profile?.championTierList) {
+      tierBuilds.value = normalizeTierListBuilds(
+        data.profile.championTierList,
+        t('profile.tierList.defaultBuildName'),
+      )
+      if (authStore.user) {
+        authStore.user.championTierList = tierBuilds.value
+      }
+    }
+
+    savedTierBuildsSnapshot.value = JSON.stringify(tierBuilds.value)
+    activeShowcaseBuildIndex.value = 0
+    await nextTick()
+    if (showcaseCarouselRef.value) {
+      showcaseCarouselRef.value.scrollLeft = 0
+    }
+
+    notifications.success(t('profile.tierList.savedToast'))
+    showEditModal.value = false
+  } catch {
+    notifications.error('Ошибка сети при сохранении тир-листа')
+  } finally {
+    isSavingTierList.value = false
+  }
+}
+
+// --- Управление LoL-аккаунтами ---
 async function handleLinkAccount() {
   const riotId = newRiotId.value.trim()
   if (!riotId) return
@@ -308,7 +833,7 @@ async function handleLinkAccount() {
 }
 
 async function handleSetPrimary(account: LolAccount) {
-  if (account.isPrimary || actionLoadingIds.value[account.id]) return
+  if (!isOwnProfile.value || account.isPrimary || actionLoadingIds.value[account.id]) return
   actionLoadingIds.value[account.id] = true
   try {
     const res = await fetch(`/api/user/accounts/${account.id}/primary`, {
@@ -328,7 +853,7 @@ async function handleSetPrimary(account: LolAccount) {
 }
 
 async function handleUnlink(account: LolAccount) {
-  if (actionLoadingIds.value[account.id]) return
+  if (!isOwnProfile.value || actionLoadingIds.value[account.id]) return
   if (!window.confirm(t('profile.accounts.unlinkConfirm', { riotId: account.riotId }))) {
     return
   }
@@ -352,7 +877,7 @@ async function handleUnlink(account: LolAccount) {
 }
 
 async function handleSyncStats(account: LolAccount) {
-  if (syncingIds.value[account.id]) return
+  if (!isOwnProfile.value || syncingIds.value[account.id]) return
   syncingIds.value[account.id] = true
   try {
     const res = await fetch(`/api/user/accounts/${account.id}/sync`, {
@@ -465,9 +990,13 @@ async function handleBackgroundFileChange(event: Event) {
     }
 
     selectedBackground.value = data.profileBackground
+    if (viewedProfile.value) {
+      viewedProfile.value.profileBackground = data.profileBackground
+    }
     if (authStore.user) {
       authStore.user.profileBackground = data.profileBackground
     }
+    savedAppearanceSnapshot.value = buildAppearanceStateString()
     notifications.success(data.message || 'Фон профиля обновлён')
   } catch {
     notifications.error('Ошибка сети при загрузке файла')
@@ -478,6 +1007,13 @@ async function handleBackgroundFileChange(event: Event) {
 }
 
 async function handleSaveAppearance() {
+  if (!hasAppearanceChanges.value) return
+  const cleanName = editUsername.value.trim()
+  if (cleanName.length < 2 || cleanName.length > 32) {
+    notifications.error(t('profile.appearance.usernameLengthError'))
+    return
+  }
+
   isSavingProfile.value = true
   try {
     const res = await fetch('/api/user/profile', {
@@ -485,9 +1021,11 @@ async function handleSaveAppearance() {
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
       body: JSON.stringify({
+        username: cleanName,
         bio: bioText.value,
         preferredRoles: selectedRoles.value,
         profileBackground: selectedBackground.value,
+        profileGlassOpacity: glassOpacity.value,
       }),
     })
     const data = await res.json().catch(() => ({}))
@@ -496,11 +1034,29 @@ async function handleSaveAppearance() {
       return
     }
 
-    if (authStore.user && data.profile) {
-      authStore.user.bio = data.profile.bio
-      authStore.user.preferredRoles = data.profile.preferredRoles
-      authStore.user.profileBackground = data.profile.profileBackground
+    if (data.profile) {
+      const nextUsername = data.profile.username ?? editUsername.value.trim()
+      const nextDiscordUsername = data.profile.discordUsername ?? viewedProfile.value?.discordUsername ?? nextUsername
+      if (viewedProfile.value) {
+        viewedProfile.value.username = nextUsername
+        viewedProfile.value.discordUsername = nextDiscordUsername
+        viewedProfile.value.bio = data.profile.bio
+        viewedProfile.value.preferredRoles = data.profile.preferredRoles
+        viewedProfile.value.profileBackground = data.profile.profileBackground
+        viewedProfile.value.profileGlassOpacity = data.profile.profileGlassOpacity
+      }
+      if (authStore.user) {
+        authStore.user.username = nextUsername
+        authStore.user.discordUsername = nextDiscordUsername
+        authStore.user.bio = data.profile.bio
+        authStore.user.preferredRoles = data.profile.preferredRoles
+        authStore.user.profileBackground = data.profile.profileBackground
+        authStore.user.profileGlassOpacity = data.profile.profileGlassOpacity
+      }
+      editUsername.value = nextUsername
     }
+
+    savedAppearanceSnapshot.value = buildAppearanceStateString()
     notifications.success(data.message || 'Настройки профиля сохранены')
     showEditModal.value = false
   } catch {
@@ -523,388 +1079,726 @@ onMounted(async () => {
 
 <template>
   <div class="steam-profile-page">
-    <!-- Полноэкранный арт на всю ширину окна (как фон профиля в Steam) -->
+    <!-- Изолированный GPU-слой полноэкранного фона -->
     <div
       class="fullscreen-bg-artwork"
+      :class="{ 'preview-full': isBgPreviewMode }"
       :style="{ backgroundImage: `url(${resolvedHeroBackground})` }"
     ></div>
-    <div class="fullscreen-bg-vignette"></div>
+    <div class="fullscreen-bg-vignette" :class="{ 'preview-full': isBgPreviewMode }"></div>
 
-    <!-- Центральная стеклянная колонка витрины -->
-    <div class="steam-glass-shell">
-      <!-- ВЕРХНИЙ БЛОК ПРОФИЛЯ (Аватар + Имя + Уровень/Ранг + Кнопка Edit Profile) -->
-      <header class="steam-header">
-        <div class="steam-header-left">
-          <div class="steam-avatar-box">
-            <img :src="authStore.avatarUrl" alt="Avatar" class="steam-avatar-img" />
-            <span v-if="authStore.isAdmin" class="steam-admin-ribbon">ADMIN</span>
-          </div>
+    <!-- Плавающая кнопка выхода из режима чистого просмотра фона -->
+    <button
+      v-if="isBgPreviewMode"
+      type="button"
+      class="bg-preview-exit-btn"
+      @click="isBgPreviewMode = false"
+    >
+      ✕ {{ t('profile.exitBgPreview') }}
+    </button>
 
-          <div class="steam-persona">
-            <div class="persona-title-row">
-              <h1 class="persona-name">{{ authStore.user?.username }}</h1>
-              <span class="persona-discord-id">Discord #{{ authStore.user?.discordId }}</span>
+    <!-- Плавающая модульная сетка витрины поверх фона -->
+    <div
+      class="steam-floating-container"
+      :class="[`glass-${glassOpacity}`, { 'ui-hidden-preview': isBgPreviewMode }]"
+    >
+      <div v-if="profileNotFound" class="showcase-empty glass-card">
+        <h3>{{ t('profile.notFoundTitle') }}</h3>
+        <p>{{ t('profile.notFoundHint') }}</p>
+        <router-link to="/tournaments" class="steam-accent-btn inline-link">
+          {{ t('profile.backToTournaments') }}
+        </router-link>
+      </div>
+
+      <template v-else>
+        <!-- ВЕРХНИЙ БЛОК ПРОФИЛЯ -->
+        <header class="steam-header glass-card">
+          <div class="steam-header-left">
+            <div class="steam-avatar-box">
+              <img :src="displayAvatarUrl" alt="Avatar" class="steam-avatar-img" />
+              <span v-if="displayIsAdmin" class="steam-admin-ribbon">ADMIN</span>
             </div>
 
-            <p class="persona-bio" :class="{ placeholder: !bioText }">
-              {{ bioText || t('profile.noBio') }}
-            </p>
+            <div class="steam-persona">
+              <div class="persona-title-row">
+                <h1 class="persona-name">{{ displayUsername }}</h1>
+              </div>
 
-            <div class="persona-badges-row">
-              <span
-                v-for="roleCode in selectedRoles"
-                :key="roleCode"
-                class="persona-lane-chip"
+              <!-- Бейдж привязанного Discord под ником -->
+              <div v-if="displayDiscordTag" class="discord-handle-line">
+                <svg viewBox="0 0 24 24" class="discord-mini-icon" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994.021-.041.001-.09-.041-.106a13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.061 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.028zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z"
+                  />
+                </svg>
+                <span>{{ displayDiscordTag }}</span>
+              </div>
+
+              <p class="persona-bio" :class="{ placeholder: !bioText }">
+                {{ bioText || t('profile.noBio') }}
+              </p>
+
+              <div class="persona-badges-row">
+                <span
+                  v-for="roleCode in selectedRoles"
+                  :key="roleCode"
+                  class="persona-lane-chip"
+                >
+                  {{ formatLaneLabel(roleCode) }}
+                </span>
+
+                <span v-if="displayCreatedAt" class="persona-since-chip">
+                  {{ t('profile.memberSince', { date: formatDate(displayCreatedAt) }) }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="steam-header-right">
+            <div v-if="primaryAcc" class="steam-rank-emblem">
+              <div class="rank-emblem-top">
+                <span class="rank-emblem-label">{{ primaryAcc.region.toUpperCase() }}</span>
+                <span v-if="primaryAcc.statsJson?.solo" class="rank-emblem-lp">
+                  {{ primaryAcc.statsJson.solo.lp }} LP
+                </span>
+              </div>
+              <strong
+                class="rank-emblem-tier"
+                :class="`tier-color-${primaryAcc.tierSlug || 'unranked'}`"
               >
-                {{ formatLaneLabel(roleCode) }}
-              </span>
-
-              <span v-if="authStore.user?.createdAt" class="persona-since-chip">
-                {{ t('profile.memberSince', { date: formatDate(authStore.user.createdAt) }) }}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Правый блок шапки (аналог Level + Featured Badge + Edit Profile в Steam) -->
-        <div class="steam-header-right">
-          <div v-if="primaryAcc" class="steam-rank-emblem">
-            <div class="rank-emblem-top">
-              <span class="rank-emblem-label">{{ primaryAcc.region.toUpperCase() }}</span>
-              <span v-if="primaryAcc.statsJson?.summonerLevel" class="rank-emblem-lvl">
-                {{ t('profile.accounts.level', { lvl: primaryAcc.statsJson.summonerLevel }) }}
-              </span>
-            </div>
-            <strong class="rank-emblem-tier">
-              {{ primaryAcc.lolRank ? primaryAcc.lolRank.split(' (')[0] : t('profile.accounts.unranked') }}
-            </strong>
-            <span class="rank-emblem-riot">{{ primaryAcc.riotId }}</span>
-          </div>
-
-          <button type="button" class="steam-edit-btn" @click="openEditModal('appearance')">
-            {{ t('profile.editProfileBtn') }}
-          </button>
-        </div>
-      </header>
-
-      <!-- ДВУХКОЛОНОЧНАЯ СЕТКА ВИТРИНЫ (Слева витрины, справа сводка и аккаунты) -->
-      <div class="steam-columns">
-        <!-- ЛЕВАЯ ОСНОВНАЯ КОЛОНКА -->
-        <div class="steam-main-col">
-          <!-- ВИТРИНА 1: ОСНОВНОЙ LOL-АККАУНТ (как "Любимая игра" в Steam) -->
-          <section class="showcase-box">
-            <div class="showcase-bar">
-              <span class="showcase-bar-title">{{ t('profile.featuredAccountTitle') }}</span>
-
-              <button
-                v-if="primaryAcc"
-                type="button"
-                class="showcase-mini-btn"
-                :disabled="Boolean(syncingIds[primaryAcc.id])"
-                @click="handleSyncStats(primaryAcc)"
-              >
-                {{
-                  syncingIds[primaryAcc.id]
-                    ? t('profile.accounts.syncing')
-                    : t('profile.accounts.syncBtn')
-                }}
-              </button>
+                {{ primaryAcc.lolRank ? primaryAcc.lolRank.split(' (')[0] : t('profile.accounts.unranked') }}
+              </strong>
+              <span class="rank-emblem-riot">{{ primaryAcc.riotId }}</span>
             </div>
 
-            <div v-if="isLoadingProfile" class="showcase-empty">
-              <div class="spinner"></div>
-            </div>
-
-            <div v-else-if="!primaryAcc" class="showcase-empty">
-              <h3>{{ t('profile.noPrimaryAccountTitle') }}</h3>
-              <p>{{ t('profile.noPrimaryAccountHint') }}</p>
+            <div class="header-action-buttons">
               <button
                 type="button"
-                class="steam-accent-btn"
-                @click="openEditModal('accounts')"
+                class="steam-icon-btn"
+                :title="t('profile.viewBgBtn')"
+                @click="isBgPreviewMode = true"
               >
-                {{ t('profile.linkAccountShortBtn') }}
+                <svg viewBox="0 0 24 24" class="btn-svg-icon" aria-hidden="true">
+                  <path
+                    fill="currentColor"
+                    d="M12 5c-7 0-11 7-11 7s4 7 11 7 11-7 11-7-4-7-11-7Zm0 11.5a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9Zm0-7a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z"
+                  />
+                </svg>
+                <span>{{ t('profile.viewBgShort') }}</span>
+              </button>
+
+              <button
+                v-if="isOwnProfile"
+                type="button"
+                class="steam-edit-btn"
+                @click="openEditModal('appearance')"
+              >
+                {{ t('profile.editProfileBtn') }}
               </button>
             </div>
+          </div>
+        </header>
 
-            <div v-else class="featured-account-body">
-              <!-- Верхняя карточка призывателя -->
-              <div class="fa-identity">
-                <img
-                  v-if="primaryProfileIconUrl"
-                  :src="primaryProfileIconUrl"
-                  alt="Summoner Icon"
-                  class="fa-summoner-icon"
-                />
-                <div class="fa-title-wrap">
-                  <div class="fa-name-line">
-                    <strong class="fa-riot-id">{{ primaryAcc.riotId }}</strong>
-                    <span class="fa-region-pill">{{ primaryAcc.region.toUpperCase() }}</span>
-                    <span v-if="primaryAcc.statsJson?.summonerLevel" class="fa-lvl-pill">
-                      {{ t('profile.accounts.level', { lvl: primaryAcc.statsJson.summonerLevel }) }}
+        <!-- ДВУХКОЛОНОЧНАЯ СЕТКА ВИТРИН -->
+        <div class="steam-columns">
+          <!-- ЛЕВАЯ ОСНОВНАЯ КОЛОНКА -->
+          <div class="steam-main-col">
+            <!-- ВИТРИНА 1: ОСНОВНОЙ LOL-АККАУНТ -->
+            <section class="showcase-box glass-card">
+              <div class="showcase-bar">
+                <span class="showcase-bar-title">{{ t('profile.featuredAccountTitle') }}</span>
+
+                <button
+                  v-if="isOwnProfile && primaryAcc"
+                  type="button"
+                  class="showcase-mini-btn"
+                  :disabled="Boolean(syncingIds[primaryAcc.id])"
+                  @click="handleSyncStats(primaryAcc)"
+                >
+                  {{
+                    syncingIds[primaryAcc.id]
+                      ? t('profile.accounts.syncing')
+                      : t('profile.accounts.syncBtn')
+                  }}
+                </button>
+              </div>
+
+              <div v-if="isLoadingProfile" class="showcase-empty">
+                <div class="spinner"></div>
+              </div>
+
+              <div v-else-if="!primaryAcc" class="showcase-empty">
+                <h3>{{ t('profile.noPrimaryAccountTitle') }}</h3>
+                <p v-if="isOwnProfile">{{ t('profile.noPrimaryAccountHint') }}</p>
+                <button
+                  v-if="isOwnProfile"
+                  type="button"
+                  class="steam-accent-btn"
+                  @click="openEditModal('accounts')"
+                >
+                  {{ t('profile.linkAccountShortBtn') }}
+                </button>
+              </div>
+
+              <div v-else class="featured-account-body">
+                <div class="fa-identity">
+                  <img
+                    v-if="primaryProfileIconUrl"
+                    :src="primaryProfileIconUrl"
+                    alt="Summoner Icon"
+                    class="fa-summoner-icon"
+                  />
+                  <div class="fa-title-wrap">
+                    <div class="fa-name-line">
+                      <strong class="fa-riot-id">{{ primaryAcc.riotId }}</strong>
+                      <span class="fa-region-pill">{{ primaryAcc.region.toUpperCase() }}</span>
+                      <span v-if="primaryAcc.statsJson?.summonerLevel" class="fa-lvl-pill">
+                        {{ t('profile.accounts.level', { lvl: primaryAcc.statsJson.summonerLevel }) }}
+                      </span>
+                    </div>
+                    <span class="fa-sync-note">
+                      {{
+                        primaryAcc.statsUpdatedAt
+                          ? t('profile.accounts.updatedAt', { date: formatDate(primaryAcc.statsUpdatedAt, true) })
+                          : t('profile.accounts.neverSynced')
+                      }}
                     </span>
                   </div>
-                  <span class="fa-sync-note">
-                    {{
-                      primaryAcc.statsUpdatedAt
-                        ? t('profile.accounts.updatedAt', { date: formatDate(primaryAcc.statsUpdatedAt, true) })
-                        : t('profile.accounts.neverSynced')
-                    }}
-                  </span>
-                </div>
-              </div>
-
-              <!-- Ключевые цифры (как Часы / Достижения в Steam) -->
-              <div class="fa-stats-strip">
-                <div class="fa-stat-cell">
-                  <span class="fa-stat-big gold">
-                    {{
-                      primaryAcc.statsJson?.solo
-                        ? `${primaryAcc.statsJson.solo.tier} ${primaryAcc.statsJson.solo.division}`
-                        : primaryAcc.lolRank?.split(' (')[0] || t('profile.accounts.unranked')
-                    }}
-                  </span>
-                  <span class="fa-stat-caption">
-                    {{ t('profile.accounts.soloQueue') }}
-                    <template v-if="primaryAcc.statsJson?.solo">
-                      · {{ primaryAcc.statsJson.solo.lp }} LP
-                    </template>
-                  </span>
                 </div>
 
-                <div class="fa-stat-cell">
-                  <span class="fa-stat-big">
-                    {{
-                      primaryAcc.statsJson?.solo
-                        ? `${primaryAcc.statsJson.solo.winrate}%`
-                        : '—'
-                    }}
-                  </span>
-                  <span class="fa-stat-caption">
-                    {{ t('profile.accounts.winrate') }}
-                    <template v-if="primaryAcc.statsJson?.solo">
-                      ({{ primaryAcc.statsJson.solo.wins }}W/{{ primaryAcc.statsJson.solo.losses }}L)
-                    </template>
-                  </span>
-                </div>
-
-                <div class="fa-stat-cell">
-                  <span class="fa-stat-big">
-                    {{ primaryAcc.statsJson?.recentKda ?? '—' }}
-                  </span>
-                  <span class="fa-stat-caption">
-                    {{ t('profile.accounts.kda') }}
-                  </span>
-                </div>
-
-                <div class="fa-stat-cell">
-                  <span class="fa-stat-big">
-                    {{
-                      primaryAcc.statsJson?.flex
-                        ? `${primaryAcc.statsJson.flex.tier} ${primaryAcc.statsJson.flex.division}`
-                        : t('profile.accounts.unranked')
-                    }}
-                  </span>
-                  <span class="fa-stat-caption">
-                    {{ t('profile.accounts.flexQueue') }}
-                  </span>
-                </div>
-              </div>
-
-              <!-- Полоса достижений: топ-3 чемпиона и основные линии -->
-              <div
-                v-if="
-                  primaryAcc.statsJson?.topChampions?.length ||
-                  primaryAcc.statsJson?.mainRoles?.length
-                "
-                class="fa-mastery-strip"
-              >
-                <div v-if="primaryAcc.statsJson?.topChampions?.length" class="fa-champs-group">
-                  <span class="fa-sub-label">{{ t('profile.accounts.topChampions') }}</span>
-                  <div class="fa-champs-row">
-                    <div
-                      v-for="tc in primaryAcc.statsJson.topChampions"
-                      :key="tc.championId"
-                      class="fa-champ-badge"
+                <div class="fa-stats-strip">
+                  <div class="fa-stat-cell">
+                    <span
+                      class="fa-stat-big"
+                      :class="`tier-color-${primaryAcc.tierSlug || 'unranked'}`"
                     >
-                      <img
-                        v-if="championByNumericKey.get(tc.championId)"
-                        :src="championByNumericKey.get(tc.championId)?.iconUrl"
-                        :alt="championByNumericKey.get(tc.championId)?.name"
-                      />
-                      <div class="fa-champ-meta">
-                        <strong>
-                          {{ championByNumericKey.get(tc.championId)?.name || `#${tc.championId}` }}
-                        </strong>
-                        <span>
-                          M{{ tc.masteryLevel }} · {{ formatMasteryPoints(tc.masteryPoints) }}
-                        </span>
+                      {{
+                        primaryAcc.statsJson?.solo
+                          ? `${primaryAcc.statsJson.solo.tier} ${primaryAcc.statsJson.solo.division}`
+                          : primaryAcc.lolRank?.split(' (')[0] || t('profile.accounts.unranked')
+                      }}
+                    </span>
+                    <span class="fa-stat-caption">
+                      {{ t('profile.accounts.soloQueue') }}
+                      <template v-if="primaryAcc.statsJson?.solo">
+                        · {{ primaryAcc.statsJson.solo.lp }} LP
+                      </template>
+                    </span>
+                  </div>
+
+                  <div class="fa-stat-cell">
+                    <span class="fa-stat-big">
+                      {{
+                        primaryAcc.statsJson?.solo
+                          ? `${primaryAcc.statsJson.solo.winrate}%`
+                          : '—'
+                      }}
+                    </span>
+                    <span class="fa-stat-caption">
+                      {{ t('profile.accounts.winrate') }}
+                      <template v-if="primaryAcc.statsJson?.solo">
+                        ({{ primaryAcc.statsJson.solo.wins }}W/{{ primaryAcc.statsJson.solo.losses }}L)
+                      </template>
+                    </span>
+                  </div>
+
+                  <div class="fa-stat-cell">
+                    <span class="fa-stat-big">
+                      {{ primaryAcc.statsJson?.recentKda ?? '—' }}
+                    </span>
+                    <span class="fa-stat-caption">
+                      {{ t('profile.accounts.kda') }}
+                    </span>
+                  </div>
+
+                  <div class="fa-stat-cell">
+                    <span class="fa-stat-big">
+                      {{
+                        primaryAcc.statsJson?.flex
+                          ? `${primaryAcc.statsJson.flex.tier} ${primaryAcc.statsJson.flex.division}`
+                          : t('profile.accounts.unranked')
+                      }}
+                    </span>
+                    <span class="fa-stat-caption">
+                      {{ t('profile.accounts.flexQueue') }}
+                    </span>
+                  </div>
+                </div>
+
+                <div
+                  v-if="
+                    primaryAcc.statsJson?.topChampions?.length ||
+                    primaryAcc.statsJson?.mainRoles?.length
+                  "
+                  class="fa-mastery-strip"
+                >
+                  <div v-if="primaryAcc.statsJson?.topChampions?.length" class="fa-champs-group">
+                    <span class="fa-sub-label">{{ t('profile.accounts.topChampions') }}</span>
+                    <div class="fa-champs-row">
+                      <div
+                        v-for="tc in primaryAcc.statsJson.topChampions"
+                        :key="tc.championId"
+                        class="fa-champ-badge"
+                      >
+                        <img
+                          v-if="championByNumericKey.get(tc.championId)"
+                          :src="championByNumericKey.get(tc.championId)?.iconUrl"
+                          :alt="championByNumericKey.get(tc.championId)?.name"
+                        />
+                        <div class="fa-champ-meta">
+                          <strong>
+                            {{ championByNumericKey.get(tc.championId)?.name || `#${tc.championId}` }}
+                          </strong>
+                          <span>
+                            M{{ tc.masteryLevel }} · {{ formatMasteryPoints(tc.masteryPoints) }}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div v-if="primaryAcc.statsJson?.mainRoles?.length" class="fa-roles-group">
+                    <span class="fa-sub-label">{{ t('profile.accounts.mainRoles') }}</span>
+                    <div class="fa-roles-row">
+                      <span
+                        v-for="r in primaryAcc.statsJson.mainRoles"
+                        :key="r"
+                        class="fa-role-tag"
+                      >
+                        {{ formatLaneLabel(r) }}
+                        <template v-if="primaryAcc.statsJson.rolePercentages?.[r]">
+                          {{ primaryAcc.statsJson.rolePercentages[r] }}%
+                        </template>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- ВИТРИНА 2: ПУЛ ЧЕМПИОНОВ (НЕСКОЛЬКО СБОРОК С КАРУСЕЛЬЮ) -->
+            <section v-if="showcaseBuilds.length > 0 || isOwnProfile" class="showcase-box glass-card">
+              <div class="showcase-bar">
+                <div class="showcase-bar-left">
+                  <span class="showcase-bar-title">{{ t('profile.tierList.showcaseTitle') }}</span>
+                  <span
+                    v-if="showcaseBuilds.length === 1 && showcaseBuilds[0]"
+                    class="single-build-badge"
+                  >
+                    {{ showcaseBuilds[0].name }}
+                  </span>
+                </div>
+
+                <button
+                  v-if="isOwnProfile"
+                  type="button"
+                  class="showcase-mini-btn"
+                  @click="openEditModal('tierlist')"
+                >
+                  {{ t('profile.tierList.editBtn') }}
+                </button>
+              </div>
+
+              <div v-if="showcaseBuilds.length === 0" class="showcase-empty compact">
+                <p>{{ t('profile.tierList.emptyHint') }}</p>
+                <button
+                  v-if="isOwnProfile"
+                  type="button"
+                  class="steam-accent-btn"
+                  @click="openEditModal('tierlist')"
+                >
+                  {{ t('profile.tierList.setupBtn') }}
+                </button>
+              </div>
+
+              <template v-else>
+                <div v-if="showcaseBuilds.length > 1" class="showcase-builds-nav">
+                  <div class="showcase-builds-pills">
+                    <button
+                      v-for="(build, idx) in showcaseBuilds"
+                      :key="build.id"
+                      type="button"
+                      class="build-switch-pill"
+                      :class="{ active: activeShowcaseBuildIndex === idx }"
+                      @click="selectShowcaseBuild(idx)"
+                    >
+                      <span v-if="build.isDefault" class="build-star">★</span>
+                      <span>{{ build.name }}</span>
+                    </button>
+                  </div>
+
+                  <div class="showcase-carousel-arrows">
+                    <button
+                      type="button"
+                      class="carousel-arrow-btn"
+                      :title="t('profile.tierList.prevBuild')"
+                      @click="selectShowcaseBuild(activeShowcaseBuildIndex - 1)"
+                    >
+                      ‹
+                    </button>
+                    <span class="carousel-counter">
+                      {{ activeShowcaseBuildIndex + 1 }}/{{ showcaseBuilds.length }}
+                    </span>
+                    <button
+                      type="button"
+                      class="carousel-arrow-btn"
+                      :title="t('profile.tierList.nextBuild')"
+                      @click="selectShowcaseBuild(activeShowcaseBuildIndex + 1)"
+                    >
+                      ›
+                    </button>
+                  </div>
+                </div>
+
+                <div
+                  ref="showcaseCarouselRef"
+                  class="showcase-tier-carousel"
+                  @scroll.passive="onShowcaseCarouselScroll"
+                >
+                  <div
+                    v-for="build in showcaseBuilds"
+                    :key="build.id"
+                    class="showcase-tier-slide"
+                  >
+                    <div class="showcase-tier-board">
+                      <div
+                        v-for="row in build.nonEmptyRows"
+                        :key="row.id"
+                        class="showcase-tier-row"
+                      >
+                        <div
+                          class="showcase-tier-label"
+                          :style="{ backgroundColor: row.color || '#ff7f7f' }"
+                        >
+                          {{ row.label }}
+                        </div>
+
+                        <div class="showcase-tier-champs">
+                          <div
+                            v-for="champId in row.champions"
+                            :key="champId"
+                            class="showcase-tier-champ"
+                            :title="getChampionName(champId)"
+                          >
+                            <img
+                              :src="getChampionIconUrl(champId)"
+                              :alt="getChampionName(champId)"
+                              loading="lazy"
+                            />
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
                 </div>
+              </template>
+            </section>
 
-                <div v-if="primaryAcc.statsJson?.mainRoles?.length" class="fa-roles-group">
-                  <span class="fa-sub-label">{{ t('profile.accounts.mainRoles') }}</span>
-                  <div class="fa-roles-row">
-                    <span
-                      v-for="r in primaryAcc.statsJson.mainRoles"
-                      :key="r"
-                      class="fa-role-tag"
-                    >
-                      {{ formatLaneLabel(r) }}
-                      <template v-if="primaryAcc.statsJson.rolePercentages?.[r]">
-                        {{ primaryAcc.statsJson.rolePercentages[r] }}%
+            <!-- ВИТРИНА 3: УЧАСТИЕ В ТУРНИРАХ -->
+            <section class="showcase-box glass-card">
+              <div class="showcase-bar">
+                <span class="showcase-bar-title">{{ t('profile.history.tournamentsTitle') }}</span>
+                <span class="showcase-bar-counter">{{ registrations.length }}</span>
+              </div>
+
+              <div v-if="registrations.length === 0" class="showcase-empty compact">
+                <p>{{ t('profile.history.noTournaments') }}</p>
+              </div>
+
+              <div v-else class="tournament-activity-list">
+                <router-link
+                  v-for="reg in registrations"
+                  :key="reg.id"
+                  :to="reg.tournamentId ? `/tournaments/${reg.tournamentId}` : '/tournaments'"
+                  class="activity-item"
+                >
+                  <div class="activity-item-left">
+                    <strong class="activity-title">
+                      {{ reg.tournamentName || `Tournament #${reg.tournamentId}` }}
+                    </strong>
+                    <span class="activity-sub">
+                      {{ reg.riotId }} · {{ reg.lolRank || t('profile.accounts.unranked') }}
+                      <template v-if="reg.isCaptainWilling">
+                        · {{ t('profile.history.captainTag') }}
                       </template>
                     </span>
                   </div>
-                </div>
+
+                  <div class="activity-item-right">
+                    <span class="activity-status">{{ reg.tournamentStatus }}</span>
+                    <span class="activity-date">{{ formatDate(reg.registeredAt) }}</span>
+                  </div>
+                </router-link>
               </div>
-            </div>
-          </section>
+            </section>
+          </div>
 
-          <!-- ВИТРИНА 2: УЧАСТИЕ В ТУРНИРАХ (как "Recent Activity" в Steam) -->
-          <section class="showcase-box">
-            <div class="showcase-bar">
-              <span class="showcase-bar-title">{{ t('profile.history.tournamentsTitle') }}</span>
-              <span class="showcase-bar-counter">{{ registrations.length }}</span>
-            </div>
+          <!-- ПРАВЫЙ САЙДБАР -->
+          <aside class="steam-side-col">
+            <section class="side-box glass-card">
+              <div class="online-status-line">
+                <span class="online-dot"></span>
+                <span>{{ t('profile.statusReady') }}</span>
+              </div>
 
-            <div v-if="registrations.length === 0" class="showcase-empty compact">
-              <p>{{ t('profile.history.noTournaments') }}</p>
-            </div>
-
-            <div v-else class="tournament-activity-list">
-              <router-link
-                v-for="reg in registrations"
-                :key="reg.id"
-                :to="reg.tournamentId ? `/tournaments/${reg.tournamentId}` : '/tournaments'"
-                class="activity-item"
-              >
-                <div class="activity-item-left">
-                  <strong class="activity-title">
-                    {{ reg.tournamentName || `Tournament #${reg.tournamentId}` }}
+              <div class="side-counters">
+                <div class="side-counter-row">
+                  <span>{{ t('profile.summaryTournaments') }}</span>
+                  <strong>{{ registrations.length }}</strong>
+                </div>
+                <div class="side-counter-row">
+                  <span>{{ t('profile.summaryAccounts') }}</span>
+                  <strong>{{ accounts.length }}</strong>
+                </div>
+                <div
+                  v-if="primaryAcc?.statsJson?.totalMasteryScore"
+                  class="side-counter-row"
+                >
+                  <span>{{ t('profile.summaryMastery') }}</span>
+                  <strong>{{ primaryAcc.statsJson.totalMasteryScore }}</strong>
+                </div>
+                <div class="side-counter-row">
+                  <span>{{ t('profile.summaryRoles') }}</span>
+                  <strong>
+                    {{
+                      selectedRoles.length
+                        ? selectedRoles.map(formatLaneLabel).join(' / ')
+                        : t('profile.rolesNotSet')
+                    }}
                   </strong>
-                  <span class="activity-sub">
-                    {{ reg.riotId }} · {{ reg.lolRank || t('profile.accounts.unranked') }}
-                    <template v-if="reg.isCaptainWilling">
-                      · {{ t('profile.history.captainTag') }}
-                    </template>
-                  </span>
                 </div>
+              </div>
+            </section>
 
-                <div class="activity-item-right">
-                  <span class="activity-status">{{ reg.tournamentStatus }}</span>
-                  <span class="activity-date">{{ formatDate(reg.registeredAt) }}</span>
+            <!-- ВИТРИНА ДОСТИЖЕНИЙ (КЛИКАБЕЛЬНАЯ, ОТКРЫВАЕТ КАТАЛОГ ВСЕХ ДОСТИЖЕНИЙ) -->
+            <section class="side-box glass-card">
+              <div class="side-box-head">
+                <h3>{{ t('profile.achievements.title') }}</h3>
+                <button
+                  type="button"
+                  class="side-link-btn"
+                  @click="showAchievementsModal = true"
+                >
+                  {{ achievements.length }}/{{ ACHIEVEMENT_CATALOG_CODES.length }} · {{ t('profile.achievements.viewAllBtn') }}
+                </button>
+              </div>
+
+              <div v-if="achievements.length === 0" class="side-muted">
+                {{ t('profile.achievements.emptyHint') }}
+              </div>
+
+              <div v-else class="achievements-list">
+                <button
+                  v-for="ach in achievements"
+                  :key="ach.code"
+                  type="button"
+                  class="achievement-row clickable-ach"
+                  :class="[`ach-${ach.code.toLowerCase()}`, ach.tier ? `tier-${ach.tier}` : '']"
+                  @click="showAchievementsModal = true"
+                >
+                  <div class="ach-emblem">
+                    <svg v-if="ach.code === 'TOURNAMENT_CHAMPION'" viewBox="0 0 24 24" class="ach-svg">
+                      <path fill="currentColor" d="M6 3h12v5a6 6 0 0 1-5 5.91V17h3v2H8v-2h3v-3.09A6 6 0 0 1 6 8V3Zm-3 2h2v3a3 3 0 0 1-2-2.83V5Zm18 0v.17A3 3 0 0 1 19 8V5h2Z"/>
+                    </svg>
+                    <svg v-else-if="ach.code === 'UNDEFEATED_RUN'" viewBox="0 0 24 24" class="ach-svg">
+                      <path fill="currentColor" d="M12 2L4 5.5v6.09c0 5.05 3.41 9.76 8 10.91c4.59-1.15 8-5.86 8-10.91V5.5L12 2Zm-1.1 13.5l-3.4-3.4l1.41-1.41l1.99 1.98l4.59-4.59L16.9 9.5l-6 6Z"/>
+                    </svg>
+                    <svg v-else-if="ach.code === 'TOURNAMENT_FINALIST'" viewBox="0 0 24 24" class="ach-svg">
+                      <path fill="currentColor" d="M12 2l2.6 5.26L20.4 8.1l-4.2 4.09l.99 5.78L12 15.24l-5.19 2.73l.99-5.78L3.6 8.1l5.8-.84L12 2Z"/>
+                    </svg>
+                    <svg v-else-if="ach.code === 'FIRST_OVERALL_PICK'" viewBox="0 0 24 24" class="ach-svg">
+                      <path fill="currentColor" d="M12 2L4.5 9.5L12 22l7.5-12.5L12 2Zm0 4.2l4.3 4.3L12 17.7l-4.3-7.2L12 6.2Z"/>
+                    </svg>
+                    <svg v-else-if="ach.code === 'DRAFT_CAPTAIN'" viewBox="0 0 24 24" class="ach-svg">
+                      <path fill="currentColor" d="M5 16L3 6l5.5 4L12 4l3.5 6L21 6l-2 10H5Zm14 3H5v-2h14v2Z"/>
+                    </svg>
+                    <svg v-else viewBox="0 0 24 24" class="ach-svg">
+                      <path fill="currentColor" d="M12 3L5 6v6c0 4.5 3 8.7 7 9.9c4-1.2 7-5.4 7-9.9V6l-7-3Zm0 4.5l1.6 3.2l3.5.5l-2.5 2.5l.6 3.5L12 15.6l-3.2 1.6l.6-3.5l-2.5-2.5l3.5-.5L12 7.5Z"/>
+                    </svg>
+                  </div>
+
+                  <div class="ach-info">
+                    <div class="ach-title-line">
+                      <strong>{{ formatAchievementTitle(ach.code) }}</strong>
+                      <span v-if="ach.code !== 'ARENA_VETERAN' && ach.count > 1" class="ach-count">
+                        ×{{ ach.count }}
+                      </span>
+                    </div>
+                    <span class="ach-sub">{{ formatAchievementSubtitle(ach) }}</span>
+                  </div>
+                </button>
+              </div>
+            </section>
+
+            <!-- Привязанные LoL-аккаунты -->
+            <section class="side-box glass-card">
+              <div class="side-box-head">
+                <h3>{{ t('profile.summaryAccounts') }}</h3>
+                <button
+                  v-if="isOwnProfile"
+                  type="button"
+                  class="side-link-btn"
+                  @click="openEditModal('accounts')"
+                >
+                  + {{ t('profile.linkAccountShortBtn') }}
+                </button>
+              </div>
+
+              <div v-if="accounts.length === 0" class="side-muted">
+                {{ t('profile.accounts.emptyTitle') }}
+              </div>
+
+              <div v-else class="side-accounts-list">
+                <div
+                  v-for="acc in accounts"
+                  :key="acc.id"
+                  class="side-acc-card"
+                  :class="{ primary: acc.isPrimary }"
+                >
+                  <div class="side-acc-top">
+                    <span class="side-acc-riot">{{ acc.riotId }}</span>
+                    <span v-if="acc.isPrimary" class="side-primary-tag">★</span>
+                  </div>
+
+                  <div class="side-acc-bottom">
+                    <span class="side-acc-rank">
+                      {{ acc.region.toUpperCase() }} ·
+                      {{ acc.lolRank ? acc.lolRank.split(' (')[0] : t('profile.accounts.unranked') }}
+                    </span>
+
+                    <button
+                      v-if="isOwnProfile && !acc.isPrimary"
+                      type="button"
+                      class="side-tiny-btn"
+                      @click="handleSetPrimary(acc)"
+                    >
+                      {{ t('profile.accounts.setPrimary') }}
+                    </button>
+                  </div>
                 </div>
-              </router-link>
-            </div>
-          </section>
+              </div>
+            </section>
+          </aside>
         </div>
-
-        <!-- ПРАВЫЙ САЙДБАР (как правая колонка в Steam) -->
-        <aside class="steam-side-col">
-          <!-- Статус и счётчики -->
-          <section class="side-box">
-            <div class="online-status-line">
-              <span class="online-dot"></span>
-              <span>{{ t('profile.statusReady') }}</span>
-            </div>
-
-            <div class="side-counters">
-              <div class="side-counter-row">
-                <span>{{ t('profile.summaryTournaments') }}</span>
-                <strong>{{ registrations.length }}</strong>
-              </div>
-              <div class="side-counter-row">
-                <span>{{ t('profile.summaryAccounts') }}</span>
-                <strong>{{ accounts.length }}</strong>
-              </div>
-              <div
-                v-if="primaryAcc?.statsJson?.totalMasteryScore"
-                class="side-counter-row"
-              >
-                <span>{{ t('profile.summaryMastery') }}</span>
-                <strong>{{ primaryAcc.statsJson.totalMasteryScore }}</strong>
-              </div>
-              <div class="side-counter-row">
-                <span>{{ t('profile.summaryRoles') }}</span>
-                <strong>
-                  {{
-                    selectedRoles.length
-                      ? selectedRoles.map(formatLaneLabel).join(' / ')
-                      : t('profile.rolesNotSet')
-                  }}
-                </strong>
-              </div>
-            </div>
-          </section>
-
-          <!-- Привязанные LoL-аккаунты (как витрина значков в Steam) -->
-          <section class="side-box">
-            <div class="side-box-head">
-              <h3>{{ t('profile.summaryAccounts') }}</h3>
-              <button
-                type="button"
-                class="side-link-btn"
-                @click="openEditModal('accounts')"
-              >
-                + {{ t('profile.linkAccountShortBtn') }}
-              </button>
-            </div>
-
-            <div v-if="accounts.length === 0" class="side-muted">
-              {{ t('profile.accounts.emptyTitle') }}
-            </div>
-
-            <div v-else class="side-accounts-list">
-              <div
-                v-for="acc in accounts"
-                :key="acc.id"
-                class="side-acc-card"
-                :class="{ primary: acc.isPrimary }"
-              >
-                <div class="side-acc-top">
-                  <span class="side-acc-riot">{{ acc.riotId }}</span>
-                  <span v-if="acc.isPrimary" class="side-primary-tag">★</span>
-                </div>
-
-                <div class="side-acc-bottom">
-                  <span class="side-acc-rank">
-                    {{ acc.region.toUpperCase() }} ·
-                    {{ acc.lolRank ? acc.lolRank.split(' (')[0] : t('profile.accounts.unranked') }}
-                  </span>
-
-                  <button
-                    v-if="!acc.isPrimary"
-                    type="button"
-                    class="side-tiny-btn"
-                    @click="handleSetPrimary(acc)"
-                  >
-                    {{ t('profile.accounts.setPrimary') }}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <!-- Скрытый технический журнал (открывается в модалке по клику) -->
-          <button
-            type="button"
-            class="side-audit-trigger"
-            @click="openEditModal('history')"
-          >
-            <span>{{ t('profile.openAuditLogBtn') }}</span>
-            <span>{{ auditLogs.length }} →</span>
-          </button>
-        </aside>
-      </div>
+      </template>
     </div>
 
-    <!-- МОДАЛЬНОЕ ОКНО РЕДАКТИРОВАНИЯ ПРОФИЛЯ -->
+    <!-- МОДАЛЬНОЕ ОКНО КАТАЛОГА ДОСТИЖЕНИЙ -->
     <Teleport to="body">
       <div
-        v-if="showEditModal"
+        v-if="showAchievementsModal"
+        class="edit-modal-backdrop"
+        @click.self="showAchievementsModal = false"
+      >
+        <div class="edit-modal-card achievements-modal-card">
+          <div class="edit-modal-header">
+            <div class="ach-modal-title-wrap">
+              <h3>{{ t('profile.achievements.catalogTitle') }}</h3>
+              <span class="ach-progress-pill">
+                {{
+                  t('profile.achievements.unlockedProgress', {
+                    unlocked: achievements.length,
+                    total: ACHIEVEMENT_CATALOG_CODES.length,
+                  })
+                }}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              class="modal-close-btn"
+              @click="showAchievementsModal = false"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div class="edit-modal-body">
+            <div class="ach-catalog-grid">
+              <div
+                v-for="item in fullAchievementsCatalog"
+                :key="item.code"
+                class="ach-catalog-card"
+                :class="[
+                  `ach-${item.code.toLowerCase()}`,
+                  item.unlocked ? 'unlocked' : 'locked',
+                ]"
+              >
+                <div class="ach-catalog-top">
+                  <div class="ach-emblem large">
+                    <svg v-if="item.code === 'TOURNAMENT_CHAMPION'" viewBox="0 0 24 24" class="ach-svg">
+                      <path fill="currentColor" d="M6 3h12v5a6 6 0 0 1-5 5.91V17h3v2H8v-2h3v-3.09A6 6 0 0 1 6 8V3Zm-3 2h2v3a3 3 0 0 1-2-2.83V5Zm18 0v.17A3 3 0 0 1 19 8V5h2Z"/>
+                    </svg>
+                    <svg v-else-if="item.code === 'UNDEFEATED_RUN'" viewBox="0 0 24 24" class="ach-svg">
+                      <path fill="currentColor" d="M12 2L4 5.5v6.09c0 5.05 3.41 9.76 8 10.91c4.59-1.15 8-5.86 8-10.91V5.5L12 2Zm-1.1 13.5l-3.4-3.4l1.41-1.41l1.99 1.98l4.59-4.59L16.9 9.5l-6 6Z"/>
+                    </svg>
+                    <svg v-else-if="item.code === 'TOURNAMENT_FINALIST'" viewBox="0 0 24 24" class="ach-svg">
+                      <path fill="currentColor" d="M12 2l2.6 5.26L20.4 8.1l-4.2 4.09l.99 5.78L12 15.24l-5.19 2.73l.99-5.78L3.6 8.1l5.8-.84L12 2Z"/>
+                    </svg>
+                    <svg v-else-if="item.code === 'FIRST_OVERALL_PICK'" viewBox="0 0 24 24" class="ach-svg">
+                      <path fill="currentColor" d="M12 2L4.5 9.5L12 22l7.5-12.5L12 2Zm0 4.2l4.3 4.3L12 17.7l-4.3-7.2L12 6.2Z"/>
+                    </svg>
+                    <svg v-else-if="item.code === 'DRAFT_CAPTAIN'" viewBox="0 0 24 24" class="ach-svg">
+                      <path fill="currentColor" d="M5 16L3 6l5.5 4L12 4l3.5 6L21 6l-2 10H5Zm14 3H5v-2h14v2Z"/>
+                    </svg>
+                    <svg v-else viewBox="0 0 24 24" class="ach-svg">
+                      <path fill="currentColor" d="M12 3L5 6v6c0 4.5 3 8.7 7 9.9c4-1.2 7-5.4 7-9.9V6l-7-3Zm0 4.5l1.6 3.2l3.5.5l-2.5 2.5l.6 3.5L12 15.6l-3.2 1.6l.6-3.5l-2.5-2.5l3.5-.5L12 7.5Z"/>
+                    </svg>
+                  </div>
+
+                  <div class="ach-catalog-heading">
+                    <div class="ach-catalog-title-row">
+                      <strong>{{ formatAchievementTitle(item.code) }}</strong>
+                      <span
+                        v-if="item.unlocked && item.earned && item.earned.code !== 'ARENA_VETERAN' && item.earned.count > 1"
+                        class="ach-count"
+                      >
+                        ×{{ item.earned.count }}
+                      </span>
+                    </div>
+
+                    <span v-if="item.unlocked" class="ach-status-pill unlocked">
+                      ✓ {{ t('profile.achievements.unlockedBadge') }}
+                    </span>
+                    <span v-else class="ach-status-pill locked">
+                      🔒 {{ t('profile.achievements.lockedBadge') }}
+                    </span>
+                  </div>
+                </div>
+
+                <p class="ach-condition-text">
+                  <span class="condition-prefix">{{ t('profile.achievements.conditionLabel') }}:</span>
+                  {{ formatAchievementCondition(item.code) }}
+                </p>
+
+                <div v-if="item.unlocked && item.earned" class="ach-earned-meta">
+                  <span v-if="item.earned.code === 'ARENA_VETERAN'">
+                    {{ t('profile.achievements.items.ARENA_VETERAN.desc', { count: item.earned.count }) }}
+                  </span>
+                  <span v-else-if="item.earned.entries.length">
+                    {{
+                      item.earned.entries
+                        .map((e) => e.tournamentName)
+                        .filter(Boolean)
+                        .join(', ')
+                    }}
+                  </span>
+                  <span class="ach-earned-date">
+                    {{ formatDate(item.earned.latestUnlockedAt) }}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
+    <!-- МОДАЛЬНОЕ ОКНО РЕДАКТИРОВАНИЯ ПРОФИЛЯ (БЕЗ ЖУРНАЛА ИЗМЕНЕНИЙ) -->
+    <Teleport to="body">
+      <div
+        v-if="isOwnProfile && showEditModal"
         class="edit-modal-backdrop"
         @click.self="showEditModal = false"
       >
@@ -922,18 +1816,18 @@ onMounted(async () => {
               <button
                 type="button"
                 class="modal-tab-btn"
-                :class="{ active: editTab === 'accounts' }"
-                @click="editTab = 'accounts'"
+                :class="{ active: editTab === 'tierlist' }"
+                @click="editTab = 'tierlist'"
               >
-                {{ t('profile.tabs.accounts') }} ({{ accounts.length }})
+                {{ t('profile.tabs.tierList') }}
               </button>
               <button
                 type="button"
                 class="modal-tab-btn"
-                :class="{ active: editTab === 'history' }"
-                @click="editTab = 'history'"
+                :class="{ active: editTab === 'accounts' }"
+                @click="editTab = 'accounts'"
               >
-                {{ t('profile.tabs.history') }}
+                {{ t('profile.tabs.accounts') }} ({{ accounts.length }})
               </button>
             </div>
 
@@ -947,7 +1841,7 @@ onMounted(async () => {
           </div>
 
           <div class="edit-modal-body">
-            <!-- ВКЛАДКА 1: ВЫБОР ЛЮБОГО ОБРАЗА ЧЕМПИОНА + АНКЕТА -->
+            <!-- ВКЛАДКА 1: ОФОРМЛЕНИЕ, НИКНЕЙМ И АНКЕТА -->
             <div v-if="editTab === 'appearance'" class="modal-appearance-layout">
               <div class="modal-bg-col">
                 <div class="modal-section-top">
@@ -985,7 +1879,6 @@ onMounted(async () => {
                   </button>
                 </div>
 
-                <!-- ВСЕ ЧЕМПИОНЫ И ВСЕ ИХ СКИНЫ -->
                 <div v-if="bgMode === 'presets'" class="skins-browser">
                   <input
                     v-model="championSearch"
@@ -994,7 +1887,6 @@ onMounted(async () => {
                     :placeholder="t('profile.appearance.searchChampion')"
                   />
 
-                  <!-- Горизонтальный список всех ~170 чемпионов -->
                   <div class="champions-strip">
                     <button
                       v-for="champ in filteredChampions"
@@ -1009,7 +1901,6 @@ onMounted(async () => {
                     </button>
                   </div>
 
-                  <!-- Все образы выбранного чемпиона -->
                   <div v-if="activeChampionObj" class="skins-section">
                     <div class="skins-section-title">
                       {{
@@ -1036,14 +1927,18 @@ onMounted(async () => {
                         }"
                         @click="selectSkinBackground(activeChampionObj.id, skin.num)"
                       >
-                        <img :src="skin.splashUrl" :alt="skin.name" loading="lazy" @error="removeBrokenSkin(activeChampionObj.id, skin.num)" />
+                        <img
+                          :src="skin.splashUrl"
+                          :alt="skin.name"
+                          loading="lazy"
+                          @error="removeBrokenSkin(activeChampionObj.id, skin.num)"
+                        />
                         <span class="splash-caption">{{ skin.name }}</span>
                       </button>
                     </div>
                   </div>
                 </div>
 
-                <!-- Загрузка собственного файла -->
                 <div v-else class="upload-block">
                   <input
                     ref="fileInputRef"
@@ -1071,9 +1966,53 @@ onMounted(async () => {
                 </div>
               </div>
 
-              <!-- Правая колонка модалки: роли и био -->
               <div class="modal-bio-col">
                 <h3>{{ t('profile.appearance.bioTitle') }}</h3>
+
+                <label class="field-group">
+                  <span>{{ t('profile.appearance.usernameLabel') }}</span>
+                  <input
+                    v-model="editUsername"
+                    type="text"
+                    minlength="2"
+                    maxlength="32"
+                    class="dark-input"
+                    :placeholder="t('profile.appearance.usernamePlaceholder')"
+                  />
+                  <small class="field-sub-hint">
+                    Discord: {{ displayDiscordTag }}
+                  </small>
+                </label>
+
+                <div class="field-group">
+                  <span>{{ t('profile.appearance.glassLabel') }}</span>
+                  <div class="glass-mode-pills">
+                    <button
+                      type="button"
+                      class="lane-pill-btn"
+                      :class="{ active: glassOpacity === 'transparent' }"
+                      @click="glassOpacity = 'transparent'"
+                    >
+                      {{ t('profile.appearance.glassTransparent') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="lane-pill-btn"
+                      :class="{ active: glassOpacity === 'standard' }"
+                      @click="glassOpacity = 'standard'"
+                    >
+                      {{ t('profile.appearance.glassStandard') }}
+                    </button>
+                    <button
+                      type="button"
+                      class="lane-pill-btn"
+                      :class="{ active: glassOpacity === 'solid' }"
+                      @click="glassOpacity = 'solid'"
+                    >
+                      {{ t('profile.appearance.glassSolid') }}
+                    </button>
+                  </div>
+                </div>
 
                 <div class="field-group">
                   <span>{{ t('profile.appearance.rolesLabel') }}</span>
@@ -1095,7 +2034,7 @@ onMounted(async () => {
                   <span>{{ t('profile.appearance.bioLabel') }} ({{ bioText.length }}/240)</span>
                   <textarea
                     v-model="bioText"
-                    rows="4"
+                    rows="3"
                     maxlength="240"
                     class="dark-input dark-textarea"
                     :placeholder="t('profile.appearance.bioPlaceholder')"
@@ -1105,7 +2044,8 @@ onMounted(async () => {
                 <button
                   type="button"
                   class="primary-cta-btn"
-                  :disabled="isSavingProfile"
+                  :class="{ dirty: hasAppearanceChanges }"
+                  :disabled="!hasAppearanceChanges || isSavingProfile"
                   @click="handleSaveAppearance"
                 >
                   {{
@@ -1117,8 +2057,267 @@ onMounted(async () => {
               </div>
             </div>
 
-            <!-- ВКЛАДКА 2: УПРАВЛЕНИЕ LOL-АККАУНТАМИ -->
-            <div v-else-if="editTab === 'accounts'" class="modal-accounts-layout">
+            <!-- ВКЛАДКА 2: КОНСТРУКТОР НЕСКОЛЬКИХ СБОРОК ТИР-ЛИСТОВ -->
+            <div v-else-if="editTab === 'tierlist'" class="tiermaker-editor">
+              <div class="builds-manager-bar">
+                <div class="builds-tabs-strip">
+                  <button
+                    v-for="build in tierBuilds"
+                    :key="build.id"
+                    type="button"
+                    class="build-tab-chip"
+                    :class="{ active: currentEditBuild?.id === build.id }"
+                    @click="switchEditBuild(build.id)"
+                  >
+                    <span v-if="build.isDefault" class="build-star">★</span>
+                    <span>{{ build.name || t('profile.tierList.defaultBuildName') }}</span>
+                  </button>
+
+                  <button
+                    v-if="tierBuilds.length < MAX_TIER_BUILDS"
+                    type="button"
+                    class="ghost-btn accent"
+                    @click="addTierBuild"
+                  >
+                    + {{ t('profile.tierList.newBuildBtn') }}
+                  </button>
+                </div>
+
+                <div v-if="currentEditBuild" class="build-settings-strip">
+                  <div class="build-name-field">
+                    <label>{{ t('profile.tierList.buildNameLabel') }}</label>
+                    <input
+                      v-model="currentEditBuild.name"
+                      type="text"
+                      maxlength="32"
+                      class="dark-input build-name-input"
+                      :placeholder="t('profile.tierList.buildNamePlaceholder')"
+                    />
+                  </div>
+
+                  <div class="build-actions-group">
+                    <button
+                      type="button"
+                      class="ghost-btn"
+                      :class="{ 'is-default-active': currentEditBuild.isDefault }"
+                      @click="setDefaultTierBuild(currentEditBuild.id)"
+                    >
+                      {{
+                        currentEditBuild.isDefault
+                          ? `★ ${t('profile.tierList.isDefaultBadge')}`
+                          : `☆ ${t('profile.tierList.setDefaultBtn')}`
+                      }}
+                    </button>
+
+                    <button
+                      v-if="tierBuilds.length > 1"
+                      type="button"
+                      class="ghost-btn danger"
+                      @click="removeTierBuild(currentEditBuild.id)"
+                    >
+                      {{ t('profile.tierList.deleteBuildBtn') }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tiermaker-toolbar">
+                <div class="tiermaker-toolbar-left">
+                  <button
+                    type="button"
+                    class="ghost-btn accent"
+                    :disabled="activeEditRows.length >= 8"
+                    @click="addTierRow"
+                  >
+                    + {{ t('profile.tierList.addRowBtn') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="ghost-btn"
+                    @click="clearCurrentBuildChampions"
+                  >
+                    {{ t('profile.tierList.clearBtn') }}
+                  </button>
+                </div>
+
+                <span class="tiermaker-hint">{{ t('profile.tierList.editorHint') }}</span>
+
+                <button
+                  type="button"
+                  class="primary-cta-btn compact-save"
+                  :class="{ dirty: hasTierListChanges }"
+                  :disabled="!hasTierListChanges || isSavingTierList"
+                  @click="handleSaveTierList"
+                >
+                  {{
+                    isSavingTierList
+                      ? t('profile.appearance.saving')
+                      : t('profile.tierList.saveBtn')
+                  }}
+                </button>
+              </div>
+
+              <div class="tiermaker-rows">
+                <div
+                  v-for="(row, rowIdx) in activeEditRows"
+                  :key="row.id"
+                  class="tiermaker-row"
+                  :class="{
+                    'active-target': activeTierRowId === row.id,
+                    'drag-over': dragOverRowId === row.id,
+                  }"
+                  @click="activeTierRowId = row.id"
+                  @dragover.prevent="dragOverRowId = row.id"
+                  @dragleave="dragOverRowId === row.id && (dragOverRowId = null)"
+                  @drop.prevent="onDropOnRow(row.id)"
+                >
+                  <div
+                    class="tiermaker-label-cell"
+                    :style="{ backgroundColor: row.color || '#ff7f7f' }"
+                  >
+                    <input
+                      v-model="row.label"
+                      type="text"
+                      maxlength="24"
+                      class="tiermaker-label-input"
+                      :aria-label="row.label"
+                      @click.stop="activeTierRowId = row.id"
+                    />
+                  </div>
+
+                  <div class="tiermaker-drop-area">
+                    <div
+                      v-for="champId in row.champions"
+                      :key="champId"
+                      class="tiermaker-placed-champ"
+                      draggable="true"
+                      :title="`${getChampionName(champId)} — ${t('profile.tierList.clickToRemove')}`"
+                      @dragstart.stop="onDragStartChamp(champId, row.id, $event)"
+                      @dragend="onDragEndChamp"
+                      @dragover.prevent.stop
+                      @drop.prevent.stop="onDropOnRow(row.id, champId)"
+                      @click.stop="removeChampionFromTier(row.id, champId)"
+                    >
+                      <img
+                        :src="getChampionIconUrl(champId)"
+                        :alt="getChampionName(champId)"
+                      />
+                      <span class="remove-champ-x">✕</span>
+                    </div>
+
+                    <span v-if="row.champions.length === 0" class="tiermaker-drop-placeholder">
+                      {{ t('profile.tierList.dropPlaceholder') }}
+                    </span>
+                  </div>
+
+                  <div class="tiermaker-row-controls" @click.stop>
+                    <div class="color-picker-wrap">
+                      <button
+                        type="button"
+                        class="tm-ctrl-btn"
+                        :title="t('profile.tierList.colorTooltip')"
+                        @click="
+                          openColorPickerRowId =
+                            openColorPickerRowId === row.id ? null : row.id
+                        "
+                      >
+                        ⚙
+                      </button>
+
+                      <div v-if="openColorPickerRowId === row.id" class="tm-color-popover">
+                        <button
+                          v-for="swatch in TIER_PALETTE"
+                          :key="swatch"
+                          type="button"
+                          class="tm-swatch"
+                          :class="{ selected: row.color === swatch }"
+                          :style="{ backgroundColor: swatch }"
+                          @click="setRowColor(row.id, swatch)"
+                        ></button>
+                      </div>
+                    </div>
+
+                    <div class="tm-arrows">
+                      <button
+                        type="button"
+                        class="tm-arrow-btn"
+                        :disabled="rowIdx === 0"
+                        @click="moveTierRow(rowIdx, -1)"
+                      >
+                        ▲
+                      </button>
+                      <button
+                        type="button"
+                        class="tm-arrow-btn"
+                        :disabled="rowIdx === activeEditRows.length - 1"
+                        @click="moveTierRow(rowIdx, 1)"
+                      >
+                        ▼
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      class="tm-ctrl-btn danger"
+                      :disabled="activeEditRows.length <= 1"
+                      :title="t('profile.tierList.deleteRowTooltip')"
+                      @click="removeTierRow(row.id)"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="tiermaker-bank">
+                <div class="tiermaker-bank-filters">
+                  <input
+                    v-model="tierChampSearch"
+                    type="text"
+                    class="dark-input bank-search-input"
+                    :placeholder="t('profile.appearance.searchChampion')"
+                  />
+
+                  <div class="bank-role-pills">
+                    <button
+                      v-for="rf in TIER_ROLE_FILTERS"
+                      :key="rf.code"
+                      type="button"
+                      class="lane-pill-btn"
+                      :class="{ active: tierRoleFilter === rf.code }"
+                      @click="tierRoleFilter = rf.code"
+                    >
+                      {{ rf.label }}
+                    </button>
+                  </div>
+
+                  <label class="checkbox-row">
+                    <input v-model="hidePlacedChamps" type="checkbox" />
+                    <span>{{ t('profile.tierList.hidePlaced') }}</span>
+                  </label>
+                </div>
+
+                <div class="tiermaker-bank-grid">
+                  <button
+                    v-for="champ in filteredTierBankChampions"
+                    :key="champ.id"
+                    type="button"
+                    class="bank-champ-tile"
+                    :class="{ placed: placedChampionsSet.has(champ.id) }"
+                    draggable="true"
+                    :title="champ.name"
+                    @dragstart="onDragStartChamp(champ.id, null, $event)"
+                    @dragend="onDragEndChamp"
+                    @click="handleBankChampionClick(champ.id)"
+                  >
+                    <img :src="champ.iconUrl" :alt="champ.name" loading="lazy" />
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- ВКЛАДКА 3: УПРАВЛЕНИЕ LOL-АККАУНТАМИ -->
+            <div v-else class="modal-accounts-layout">
               <div class="modal-accounts-list">
                 <div v-if="accounts.length === 0" class="showcase-empty compact">
                   <p>{{ t('profile.accounts.emptyHint') }}</p>
@@ -1207,27 +2406,15 @@ onMounted(async () => {
                   <span>{{ t('profile.accounts.makePrimaryCheckbox') }}</span>
                 </label>
 
-                <button type="submit" class="primary-cta-btn" :disabled="isLinking">
+                <button
+                  type="submit"
+                  class="primary-cta-btn"
+                  :class="{ dirty: canLinkAccount }"
+                  :disabled="!canLinkAccount"
+                >
                   {{ isLinking ? t('profile.accounts.linking') : t('profile.accounts.linkBtn') }}
                 </button>
               </form>
-            </div>
-
-            <!-- ВКЛАДКА 3: ЖУРНАЛ ИЗМЕНЕНИЙ -->
-            <div v-else class="modal-audit-list">
-              <div v-if="auditLogs.length === 0" class="showcase-empty compact">
-                <p>{{ t('profile.history.noAudit') }}</p>
-              </div>
-
-              <div v-for="log in auditLogs" :key="log.id" class="audit-row">
-                <div class="hr-main">
-                  <strong>{{ formatAuditAction(log.action) }}</strong>
-                  <span v-if="formatAuditDetails(log)" class="hr-sub">
-                    {{ formatAuditDetails(log) }}
-                  </span>
-                </div>
-                <span class="hr-date">{{ formatDate(log.createdAt, true) }}</span>
-              </div>
             </div>
           </div>
         </div>
@@ -1244,7 +2431,7 @@ onMounted(async () => {
   background: #07060b;
 }
 
-/* Полноэкранный арт за профилем */
+/* Изолированные GPU-слои фона */
 .fullscreen-bg-artwork {
   position: fixed;
   inset: 0;
@@ -1252,6 +2439,9 @@ onMounted(async () => {
   background-size: cover;
   background-position: center 18%;
   background-repeat: no-repeat;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  contain: strict;
   transition: background-image 0.4s ease;
 }
 
@@ -1260,30 +2450,73 @@ onMounted(async () => {
   inset: 0;
   z-index: 1;
   pointer-events: none;
+  transform: translate3d(0, 0, 0);
+  contain: strict;
   background:
-    radial-gradient(circle at 50% 20%, rgba(7, 6, 11, 0.12) 0%, rgba(7, 6, 11, 0.65) 100%),
-    linear-gradient(180deg, rgba(7, 6, 11, 0.35) 0%, rgba(7, 6, 11, 0.78) 100%);
+    radial-gradient(circle at 50% 22%, rgba(7, 6, 11, 0.04) 0%, rgba(7, 6, 11, 0.46) 100%),
+    linear-gradient(180deg, rgba(7, 6, 11, 0.18) 0%, rgba(7, 6, 11, 0.56) 100%);
+  transition: opacity 0.25s ease;
 }
 
-/* Центральная стеклянная витрина в духе Steam */
-.steam-glass-shell {
+.fullscreen-bg-vignette.preview-full {
+  opacity: 0.15;
+}
+
+.bg-preview-exit-btn {
+  position: fixed;
+  bottom: 28px;
+  right: 28px;
+  z-index: 20;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(13, 11, 20, 0.88);
+  border: 1px solid rgba(216, 195, 165, 0.45);
+  color: #f4f1f8;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.7);
+}
+
+.bg-preview-exit-btn:hover {
+  border-color: #d8c3a5;
+  background: rgba(25, 21, 38, 0.95);
+}
+
+/* Плавающий контейнер: арт открыто виден между карточками и вокруг них */
+.steam-floating-container {
   position: relative;
   z-index: 2;
   width: 100%;
   max-width: 1120px;
-  min-height: calc(100vh - var(--header-height, 56px));
   margin: 0 auto;
-  padding: 32px 32px 64px;
-  background: linear-gradient(
-    180deg,
-    rgba(13, 11, 20, 0.82) 0%,
-    rgba(9, 8, 15, 0.90) 38%,
-    rgba(8, 7, 13, 0.94) 100%
-  );
-  backdrop-filter: blur(18px) saturate(1.12);
-  border-left: 1px solid rgba(255, 255, 255, 0.08);
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 0 80px rgba(0, 0, 0, 0.75);
+  padding: 36px 24px 72px;
+  transition: opacity 0.25s ease;
+}
+
+.steam-floating-container.ui-hidden-preview {
+  opacity: 0.04;
+  pointer-events: none;
+}
+
+/* Полупрозрачные стеклянные карточки с 3 уровнями прозрачности */
+.glass-card {
+  background: rgba(13, 11, 20, 0.76);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  transition: background-color 0.2s ease;
+}
+
+.steam-floating-container.glass-transparent .glass-card {
+  background: rgba(13, 11, 20, 0.50);
+  backdrop-filter: blur(5px);
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+.steam-floating-container.glass-solid .glass-card {
+  background: rgba(11, 10, 18, 0.92);
+  backdrop-filter: blur(10px);
 }
 
 /* Шапка профиля */
@@ -1292,9 +2525,9 @@ onMounted(async () => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
-  padding-bottom: 28px;
-  margin-bottom: 26px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 24px 26px;
+  margin-bottom: 24px;
+  border-radius: 12px;
 }
 
 .steam-header-left {
@@ -1306,13 +2539,13 @@ onMounted(async () => {
 
 .steam-avatar-box {
   position: relative;
-  width: 124px;
-  height: 124px;
+  width: 120px;
+  height: 120px;
   flex-shrink: 0;
   border-radius: 10px;
   padding: 3px;
-  background: linear-gradient(135deg, rgba(216, 195, 165, 0.75), rgba(225, 29, 72, 0.65));
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+  background: linear-gradient(135deg, rgba(216, 195, 165, 0.8), rgba(225, 29, 72, 0.7));
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
 }
 
 .steam-avatar-img {
@@ -1335,14 +2568,13 @@ onMounted(async () => {
   letter-spacing: 0.12em;
   background: #e11d48;
   color: #fff;
-  box-shadow: 0 4px 12px rgba(225, 29, 72, 0.55);
 }
 
 .steam-persona {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 4px;
+  gap: 7px;
+  padding-top: 2px;
 }
 
 .persona-title-row {
@@ -1357,29 +2589,42 @@ onMounted(async () => {
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: 34px;
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.08;
   color: #f4f1f8;
 }
 
-.persona-discord-id {
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
-  color: #9892a6;
-  padding: 3px 8px;
+/* Иконка Discord + тег под именем */
+.discord-handle-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  padding: 2px 9px;
   border-radius: 5px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgba(88, 101, 242, 0.16);
+  border: 1px solid rgba(88, 101, 242, 0.34);
+  color: #c7d2fe;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.discord-mini-icon {
+  width: 14px;
+  height: 14px;
+  color: #818cf8;
+  flex-shrink: 0;
 }
 
 .persona-bio {
-  margin: 0;
+  margin: 2px 0 0;
   font-size: 13.5px;
   line-height: 1.45;
-  color: #d6d0e0;
+  color: #e2dce9;
   max-width: 540px;
 }
 
 .persona-bio.placeholder {
-  color: #847e94;
+  color: #938da3;
   font-style: italic;
 }
 
@@ -1387,7 +2632,7 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: 3px;
 }
 
 .persona-lane-chip {
@@ -1396,19 +2641,18 @@ onMounted(async () => {
   font-size: 11.5px;
   font-weight: 700;
   color: #d8c3a5;
-  background: rgba(216, 195, 165, 0.12);
-  border: 1px solid rgba(216, 195, 165, 0.32);
+  background: rgba(216, 195, 165, 0.14);
+  border: 1px solid rgba(216, 195, 165, 0.34);
 }
 
 .persona-since-chip {
   padding: 3px 10px;
   border-radius: 5px;
   font-size: 11.5px;
-  color: #9892a6;
-  background: rgba(255, 255, 255, 0.04);
+  color: #a9a3b8;
+  background: rgba(255, 255, 255, 0.05);
 }
 
-/* Правый блок шапки (ранг + Edit Profile) */
 .steam-header-right {
   display: flex;
   flex-direction: column;
@@ -1421,8 +2665,8 @@ onMounted(async () => {
   min-width: 210px;
   padding: 10px 14px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(216, 195, 165, 0.25);
+  background: rgba(0, 0, 0, 0.28);
+  border: 1px solid rgba(216, 195, 165, 0.28);
   display: flex;
   flex-direction: column;
   gap: 2px;
@@ -1434,36 +2678,68 @@ onMounted(async () => {
   justify-content: space-between;
   font-size: 10.5px;
   font-weight: 700;
-  color: #9892a6;
+  color: #a39db3;
+}
+
+.rank-emblem-lp {
+  color: #d8c3a5;
 }
 
 .rank-emblem-tier {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 800;
   color: #d8c3a5;
 }
 
 .rank-emblem-riot {
   font-size: 11.5px;
-  color: #c5bfd1;
+  color: #cfc9db;
 }
 
+.tier-color-challenger { color: #38bdf8 !important; }
+.tier-color-grandmaster { color: #f87171 !important; }
+.tier-color-master { color: #c084fc !important; }
+.tier-color-diamond { color: #60a5fa !important; }
+.tier-color-emerald { color: #34d399 !important; }
+.tier-color-platinum { color: #2dd4bf !important; }
+.tier-color-gold { color: #fbbf24 !important; }
+.tier-color-silver { color: #cbd5e1 !important; }
+.tier-color-bronze { color: #d97706 !important; }
+.tier-color-iron { color: #94a3b8 !important; }
+
+.header-action-buttons {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.steam-icon-btn,
 .steam-edit-btn {
-  padding: 8px 16px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   color: #f4f1f8;
   font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
 }
 
+.steam-icon-btn:hover,
 .steam-edit-btn:hover {
-  background: rgba(216, 195, 165, 0.18);
+  background: rgba(216, 195, 165, 0.2);
   border-color: rgba(216, 195, 165, 0.45);
   color: #fff;
+}
+
+.btn-svg-icon {
+  width: 15px;
+  height: 15px;
+  color: #d8c3a5;
 }
 
 /* Двухколоночная сетка витрин */
@@ -1478,24 +2754,31 @@ onMounted(async () => {
 .steam-side-col {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 22px;
 }
 
 /* Карточка-витрина */
 .showcase-box {
   border-radius: 10px;
   overflow: hidden;
-  background: rgba(15, 13, 24, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  contain: layout style;
 }
 
 .showcase-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 10px;
   padding: 10px 16px;
-  background: linear-gradient(90deg, rgba(225, 29, 72, 0.22), rgba(216, 195, 165, 0.12));
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  background: linear-gradient(90deg, rgba(225, 29, 72, 0.24), rgba(216, 195, 165, 0.12));
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.showcase-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .showcase-bar-title {
@@ -1503,6 +2786,16 @@ onMounted(async () => {
   font-weight: 700;
   letter-spacing: 0.02em;
   color: #f4f1f8;
+}
+
+.single-build-badge {
+  padding: 2px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #d8c3a5;
+  background: rgba(216, 195, 165, 0.14);
+  border: 1px solid rgba(216, 195, 165, 0.28);
 }
 
 .showcase-bar-counter {
@@ -1520,6 +2813,7 @@ onMounted(async () => {
   font-size: 11.5px;
   font-weight: 600;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .showcase-mini-btn:hover:not(:disabled) {
@@ -1529,8 +2823,9 @@ onMounted(async () => {
 .showcase-empty {
   padding: 36px 20px;
   text-align: center;
-  color: #9892a6;
+  color: #a39db3;
   font-size: 13px;
+  border-radius: 10px;
 }
 
 .showcase-empty.compact {
@@ -1553,6 +2848,11 @@ onMounted(async () => {
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
+}
+
+.steam-accent-btn.inline-link {
+  display: inline-block;
+  text-decoration: none;
 }
 
 /* Внутри витрины основного аккаунта */
@@ -1603,7 +2903,7 @@ onMounted(async () => {
   display: block;
   margin-top: 3px;
   font-size: 11.5px;
-  color: #847e94;
+  color: #938da3;
 }
 
 .fa-stats-strip {
@@ -1613,7 +2913,7 @@ onMounted(async () => {
   padding: 14px;
   border-radius: 8px;
   background: rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .fa-stat-cell {
@@ -1628,13 +2928,9 @@ onMounted(async () => {
   color: #f4f1f8;
 }
 
-.fa-stat-big.gold {
-  color: #d8c3a5;
-}
-
 .fa-stat-caption {
   font-size: 11px;
-  color: #8f899e;
+  color: #9d97ad;
 }
 
 .fa-mastery-strip {
@@ -1645,13 +2941,13 @@ onMounted(async () => {
   gap: 14px;
   padding: 12px 14px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.025);
+  background: rgba(0, 0, 0, 0.2);
 }
 
 .fa-sub-label {
   display: block;
   font-size: 11px;
-  color: #8f899e;
+  color: #9d97ad;
   margin-bottom: 7px;
 }
 
@@ -1692,7 +2988,7 @@ onMounted(async () => {
 
 .fa-champ-meta span {
   font-size: 10.5px;
-  color: #9892a6;
+  color: #9d97ad;
 }
 
 .fa-role-tag {
@@ -1701,8 +2997,165 @@ onMounted(async () => {
   font-size: 12px;
   font-weight: 700;
   color: #d8c3a5;
-  background: rgba(216, 195, 165, 0.11);
-  border: 1px solid rgba(216, 195, 165, 0.25);
+  background: rgba(216, 195, 165, 0.13);
+  border: 1px solid rgba(216, 195, 165, 0.28);
+}
+
+/* Навигация и горизонтальная карусель сборок тир-листа */
+.showcase-builds-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 14px 0;
+}
+
+.showcase-builds-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.build-switch-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.28);
+  color: #a39db3;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.build-switch-pill:hover {
+  color: #f4f1f8;
+  border-color: rgba(216, 195, 165, 0.35);
+}
+
+.build-switch-pill.active {
+  background: rgba(216, 195, 165, 0.2);
+  border-color: #d8c3a5;
+  color: #f4f1f8;
+}
+
+.build-star {
+  color: #fbbf24;
+  font-size: 11px;
+}
+
+.showcase-carousel-arrows {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.carousel-arrow-btn {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(0, 0, 0, 0.3);
+  color: #f4f1f8;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.carousel-arrow-btn:hover {
+  border-color: #d8c3a5;
+  background: rgba(216, 195, 165, 0.18);
+}
+
+.carousel-counter {
+  font-size: 11px;
+  font-weight: 700;
+  color: #9d97ad;
+  min-width: 28px;
+  text-align: center;
+}
+
+.showcase-tier-carousel {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+}
+
+.showcase-tier-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.showcase-tier-slide {
+  flex: 0 0 100%;
+  width: 100%;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.showcase-tier-board {
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.showcase-tier-row {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  min-height: 48px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.36);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.showcase-tier-label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 8px;
+  color: #10121a;
+  font-size: 13px;
+  font-weight: 900;
+  text-align: center;
+  word-break: break-word;
+}
+
+.showcase-tier-champs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+}
+
+.showcase-tier-champ {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(216, 195, 165, 0.35);
+  transition: transform 0.14s ease;
+}
+
+.showcase-tier-champ:hover {
+  transform: scale(1.08);
+  border-color: #d8c3a5;
+}
+
+.showcase-tier-champ img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 /* Список турниров */
@@ -1720,16 +3173,15 @@ onMounted(async () => {
   gap: 12px;
   padding: 12px 14px;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.07);
   text-decoration: none;
   color: inherit;
-  transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .activity-item:hover {
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(216, 195, 165, 0.35);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(216, 195, 165, 0.38);
 }
 
 .activity-item-left {
@@ -1745,7 +3197,7 @@ onMounted(async () => {
 
 .activity-sub {
   font-size: 12px;
-  color: #8f899e;
+  color: #9d97ad;
 }
 
 .activity-item-right {
@@ -1761,21 +3213,20 @@ onMounted(async () => {
   font-size: 10px;
   font-weight: 800;
   text-transform: uppercase;
-  background: rgba(52, 211, 153, 0.14);
+  background: rgba(52, 211, 153, 0.16);
   color: #34d399;
 }
 
 .activity-date {
   font-size: 11px;
-  color: #7d778c;
+  color: #8f899e;
 }
 
 /* Правый сайдбар */
 .side-box {
   padding: 16px;
   border-radius: 10px;
-  background: rgba(15, 13, 24, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  contain: layout style;
 }
 
 .online-status-line {
@@ -1787,7 +3238,7 @@ onMounted(async () => {
   color: #34d399;
   padding-bottom: 12px;
   margin-bottom: 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .online-dot {
@@ -1795,7 +3246,6 @@ onMounted(async () => {
   height: 8px;
   border-radius: 50%;
   background: #34d399;
-  box-shadow: 0 0 8px #34d399;
 }
 
 .side-counters {
@@ -1809,7 +3259,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   font-size: 12.5px;
-  color: #9892a6;
+  color: #a39db3;
 }
 
 .side-counter-row strong {
@@ -1831,6 +3281,12 @@ onMounted(async () => {
   color: #f4f1f8;
 }
 
+.side-muted {
+  font-size: 12px;
+  line-height: 1.45;
+  color: #938da3;
+}
+
 .side-link-btn {
   background: transparent;
   border: 0;
@@ -1844,6 +3300,266 @@ onMounted(async () => {
   text-decoration: underline;
 }
 
+/* Достижения */
+.achievements-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.achievement-row {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: inherit;
+}
+
+.achievement-row.clickable-ach {
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.achievement-row.clickable-ach:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(216, 195, 165, 0.42);
+}
+
+.ach-emblem {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(216, 195, 165, 0.14);
+  border: 1px solid rgba(216, 195, 165, 0.35);
+  color: #d8c3a5;
+}
+
+.ach-emblem.large {
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+}
+
+.ach-svg {
+  width: 20px;
+  height: 20px;
+}
+
+.ach-tournament_champion .ach-emblem {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.25), rgba(217, 119, 6, 0.2));
+  border-color: rgba(251, 191, 36, 0.6);
+  color: #fbbf24;
+}
+
+.ach-undefeated_run .ach-emblem {
+  background: linear-gradient(135deg, rgba(225, 29, 72, 0.26), rgba(251, 191, 36, 0.18));
+  border-color: rgba(251, 113, 133, 0.55);
+  color: #fda4af;
+}
+
+.ach-tournament_finalist .ach-emblem {
+  background: rgba(96, 165, 250, 0.16);
+  border-color: rgba(96, 165, 250, 0.45);
+  color: #93c5fd;
+}
+
+.ach-first_overall_pick .ach-emblem {
+  background: rgba(192, 132, 252, 0.18);
+  border-color: rgba(192, 132, 252, 0.48);
+  color: #d8b4fe;
+}
+
+.ach-draft_captain .ach-emblem {
+  background: rgba(52, 211, 153, 0.16);
+  border-color: rgba(52, 211, 153, 0.45);
+  color: #6ee7b7;
+}
+
+.ach-arena_veteran.tier-gold .ach-emblem {
+  border-color: rgba(251, 191, 36, 0.5);
+  color: #fbbf24;
+}
+
+.ach-arena_veteran.tier-master .ach-emblem {
+  border-color: rgba(192, 132, 252, 0.55);
+  color: #c084fc;
+}
+
+.ach-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ach-title-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ach-title-line strong {
+  font-size: 12.5px;
+  color: #f4f1f8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ach-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  background: rgba(216, 195, 165, 0.18);
+  color: #d8c3a5;
+}
+
+.ach-sub {
+  font-size: 11px;
+  color: #9d97ad;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Модальное окно каталога достижений */
+.achievements-modal-card {
+  max-width: 780px;
+}
+
+.ach-modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 0;
+}
+
+.ach-modal-title-wrap h3 {
+  margin: 0;
+  font-size: 16px;
+  color: #f4f1f8;
+}
+
+.ach-progress-pill {
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 700;
+  background: rgba(216, 195, 165, 0.15);
+  border: 1px solid rgba(216, 195, 165, 0.35);
+  color: #d8c3a5;
+}
+
+.ach-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.ach-catalog-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 15px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.ach-catalog-card.unlocked {
+  background: rgba(216, 195, 165, 0.05);
+  border-color: rgba(216, 195, 165, 0.32);
+}
+
+.ach-catalog-card.locked {
+  opacity: 0.72;
+}
+
+.ach-catalog-card.locked .ach-emblem {
+  filter: grayscale(0.85);
+  opacity: 0.65;
+}
+
+.ach-catalog-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.ach-catalog-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.ach-catalog-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.ach-catalog-title-row strong {
+  font-size: 14px;
+  color: #f4f1f8;
+}
+
+.ach-status-pill {
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.ach-status-pill.unlocked {
+  background: rgba(52, 211, 153, 0.15);
+  color: #34d399;
+}
+
+.ach-status-pill.locked {
+  background: rgba(255, 255, 255, 0.06);
+  color: #938da3;
+}
+
+.ach-condition-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #cfc9db;
+}
+
+.condition-prefix {
+  color: #8f899e;
+  font-weight: 600;
+}
+
+.ach-earned-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 11.5px;
+  color: #d8c3a5;
+}
+
+.ach-earned-date {
+  color: #8f899e;
+  flex-shrink: 0;
+}
+
 .side-accounts-list {
   display: flex;
   flex-direction: column;
@@ -1853,12 +3569,12 @@ onMounted(async () => {
 .side-acc-card {
   padding: 10px 11px;
   border-radius: 7px;
-  background: rgba(0, 0, 0, 0.28);
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid rgba(255, 255, 255, 0.07);
 }
 
 .side-acc-card.primary {
-  border-color: rgba(216, 195, 165, 0.32);
+  border-color: rgba(216, 195, 165, 0.35);
 }
 
 .side-acc-top {
@@ -1888,37 +3604,17 @@ onMounted(async () => {
 
 .side-acc-rank {
   font-size: 11.5px;
-  color: #9892a6;
+  color: #a39db3;
 }
 
 .side-tiny-btn {
   padding: 2px 7px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.12);
   color: #d8c3a5;
   font-size: 10.5px;
   cursor: pointer;
-}
-
-.side-audit-trigger {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  padding: 11px 14px;
-  border-radius: 8px;
-  background: rgba(15, 13, 24, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  color: #9892a6;
-  font-size: 12px;
-  cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
-}
-
-.side-audit-trigger:hover {
-  color: #f4f1f8;
-  border-color: rgba(216, 195, 165, 0.35);
 }
 
 /* МОДАЛЬНОЕ ОКНО РЕДАКТИРОВАНИЯ */
@@ -1926,8 +3622,7 @@ onMounted(async () => {
   position: fixed;
   inset: 0;
   z-index: 90;
-  background: rgba(5, 4, 9, 0.72);
-  backdrop-filter: blur(6px);
+  background: rgba(5, 4, 9, 0.78);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1936,14 +3631,14 @@ onMounted(async () => {
 
 .edit-modal-card {
   width: 100%;
-  max-width: 980px;
-  max-height: 88vh;
+  max-width: 1020px;
+  max-height: 90vh;
   display: flex;
   flex-direction: column;
   border-radius: 14px;
-  background: rgba(13, 11, 21, 0.97);
+  background: #0d0b15;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.85);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.85);
   overflow: hidden;
 }
 
@@ -1958,6 +3653,7 @@ onMounted(async () => {
 
 .edit-modal-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -1994,7 +3690,7 @@ onMounted(async () => {
 
 .modal-appearance-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 290px;
+  grid-template-columns: minmax(0, 1fr) 305px;
   gap: 22px;
   align-items: start;
 }
@@ -2052,7 +3748,6 @@ onMounted(async () => {
   gap: 12px;
 }
 
-/* Полоса выбора из всех ~170 чемпионов */
 .champions-strip {
   display: flex;
   gap: 8px;
@@ -2073,7 +3768,6 @@ onMounted(async () => {
   align-items: center;
   gap: 5px;
   cursor: pointer;
-  transition: all 0.14s ease;
 }
 
 .champ-selector-item:hover {
@@ -2114,7 +3808,7 @@ onMounted(async () => {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 10px;
-  max-height: 320px;
+  max-height: 330px;
   overflow-y: auto;
   padding-right: 4px;
 }
@@ -2128,17 +3822,14 @@ onMounted(async () => {
   border: 2px solid transparent;
   background: #12101c;
   cursor: pointer;
-  transition: transform 0.14s ease, border-color 0.14s ease;
 }
 
 .splash-tile:hover {
-  transform: translateY(-2px);
   border-color: rgba(216, 195, 165, 0.45);
 }
 
 .splash-tile.selected {
   border-color: #e11d48;
-  box-shadow: 0 0 14px rgba(225, 29, 72, 0.5);
 }
 
 .splash-tile img {
@@ -2163,11 +3854,385 @@ onMounted(async () => {
 .modal-link-box {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 13px;
   padding: 16px;
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.field-sub-hint {
+  font-size: 11px;
+  color: #818cf8;
+}
+
+.glass-mode-pills,
+.lanes-selector {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* КОНСТРУКТОР НЕСКОЛЬКИХ СБОРОК ТИР-ЛИСТОВ */
+.tiermaker-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.builds-manager-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.builds-tabs-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.build-tab-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  background: rgba(7, 6, 11, 0.7);
+  color: #b7b1c6;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.build-tab-chip.active {
+  border-color: #d8c3a5;
+  background: rgba(216, 195, 165, 0.18);
+  color: #fff;
+}
+
+.build-settings-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.build-name-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.build-name-field label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #9892a6;
+  white-space: nowrap;
+}
+
+.build-name-input {
+  width: 220px;
+  padding: 6px 10px;
+}
+
+.build-actions-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ghost-btn.is-default-active {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: rgba(251, 191, 36, 0.12);
+  color: #fbbf24;
+}
+
+.tiermaker-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tiermaker-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tiermaker-hint {
+  font-size: 12px;
+  color: #8f899e;
+}
+
+.primary-cta-btn.compact-save {
+  width: auto;
+  padding: 8px 18px;
+}
+
+.tiermaker-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: #09080f;
+  padding: 6px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+.tiermaker-row {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 82px;
+  min-height: 62px;
+  background: #14121f;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 6px;
+}
+
+.tiermaker-row.active-target {
+  border-color: rgba(216, 195, 165, 0.55);
+}
+
+.tiermaker-row.drag-over {
+  border-color: #e11d48;
+  background: rgba(225, 29, 72, 0.09);
+}
+
+.tiermaker-label-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-top-left-radius: 5px;
+  border-bottom-left-radius: 5px;
+  padding: 4px;
+}
+
+.tiermaker-label-input {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  color: #10121a;
+  font-size: 14px;
+  font-weight: 900;
+  text-align: center;
+  outline: none;
+}
+
+.tiermaker-drop-area {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 8px;
+}
+
+.tiermaker-drop-placeholder {
+  font-size: 11.5px;
+  color: #5e586e;
+  padding-left: 4px;
+}
+
+.tiermaker-placed-champ {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(216, 195, 165, 0.35);
+  cursor: pointer;
+}
+
+.tiermaker-placed-champ img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.remove-champ-x {
+  position: absolute;
+  inset: 0;
+  background: rgba(7, 6, 11, 0.72);
+  color: #fda4af;
+  font-size: 13px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+}
+
+.tiermaker-placed-champ:hover .remove-champ-x {
+  opacity: 1;
+}
+
+.tiermaker-row-controls {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding: 0 8px;
+  background: rgba(0, 0, 0, 0.25);
+  border-top-right-radius: 5px;
+  border-bottom-right-radius: 5px;
+}
+
+.color-picker-wrap {
+  position: relative;
+}
+
+.tm-ctrl-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: #c5bfd1;
+  font-size: 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tm-ctrl-btn:hover:not(:disabled) {
+  border-color: #d8c3a5;
+  color: #fff;
+}
+
+.tm-ctrl-btn.danger:hover:not(:disabled) {
+  border-color: #f87171;
+  color: #f87171;
+}
+
+.tm-ctrl-btn:disabled,
+.tm-arrow-btn:disabled {
+  opacity: 0.3;
+  cursor: not-allowed;
+}
+
+.tm-color-popover {
+  position: absolute;
+  right: 0;
+  top: 28px;
+  z-index: 20;
+  width: 146px;
+  padding: 7px;
+  border-radius: 8px;
+  background: #181526;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 5px;
+}
+
+.tm-swatch {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: 2px solid transparent;
+  cursor: pointer;
+}
+
+.tm-swatch.selected {
+  border-color: #fff;
+}
+
+.tm-arrows {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tm-arrow-btn {
+  width: 20px;
+  height: 15px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.05);
+  color: #b7b1c6;
+  font-size: 9px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tm-arrow-btn:hover:not(:disabled) {
+  background: rgba(216, 195, 165, 0.2);
+  color: #fff;
+}
+
+.tiermaker-bank {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.tiermaker-bank-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.bank-search-input {
+  max-width: 230px;
+}
+
+.bank-role-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.tiermaker-bank-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(46px, 1fr));
+  gap: 5px;
+  max-height: 210px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.bank-champ-tile {
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #12101c;
+  cursor: pointer;
+}
+
+.bank-champ-tile:hover {
+  border-color: #d8c3a5;
+}
+
+.bank-champ-tile.placed {
+  opacity: 0.32;
+}
+
+.bank-champ-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
 }
 
 .modal-accounts-layout {
@@ -2177,15 +4242,13 @@ onMounted(async () => {
   align-items: start;
 }
 
-.modal-accounts-list,
-.modal-audit-list {
+.modal-accounts-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.modal-acc-row,
-.audit-row {
+.modal-acc-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2225,8 +4288,7 @@ onMounted(async () => {
   color: #d8c3a5;
 }
 
-.sync-timestamp,
-.hr-sub {
+.sync-timestamp {
   font-size: 12px;
   color: #8f899e;
 }
@@ -2248,6 +4310,11 @@ onMounted(async () => {
   cursor: pointer;
 }
 
+.ghost-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
 .ghost-btn.accent {
   border-color: rgba(216, 195, 165, 0.35);
   color: #d8c3a5;
@@ -2261,7 +4328,7 @@ onMounted(async () => {
 .field-group {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
   font-size: 12px;
   font-weight: 600;
   color: #b7b1c6;
@@ -2284,14 +4351,8 @@ onMounted(async () => {
 
 .dark-textarea {
   resize: vertical;
-  min-height: 84px;
+  min-height: 76px;
   font-family: inherit;
-}
-
-.lanes-selector {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
 }
 
 .lane-pill-btn {
@@ -2320,16 +4381,31 @@ onMounted(async () => {
   cursor: pointer;
 }
 
+/* Кнопка сохранения: тусклая по умолчанию и подсвечивается, когда есть изменения */
 .primary-cta-btn {
   width: 100%;
   padding: 10px 14px;
   border-radius: 8px;
-  border: 1px solid rgba(225, 29, 72, 0.6);
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.85), rgba(190, 18, 60, 0.9));
-  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.06);
+  color: #7d778c;
   font-size: 13px;
   font-weight: 700;
+  cursor: not-allowed;
+  transition: all 0.2s ease;
+}
+
+.primary-cta-btn.dirty:not(:disabled) {
+  border-color: rgba(244, 63, 94, 0.8);
+  background: linear-gradient(135deg, #e11d48, #be123c);
+  color: #fff;
   cursor: pointer;
+  box-shadow: 0 0 18px rgba(225, 29, 72, 0.45);
+}
+
+.primary-cta-btn.dirty:not(:disabled):hover {
+  background: linear-gradient(135deg, #f43f5e, #e11d48);
+  box-shadow: 0 0 24px rgba(244, 63, 94, 0.6);
 }
 
 .hidden-file-input {
@@ -2355,22 +4431,6 @@ onMounted(async () => {
   color: #8f899e;
 }
 
-.hr-main {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.hr-main strong {
-  font-size: 13px;
-  color: #f4f1f8;
-}
-
-.hr-date {
-  font-size: 11px;
-  color: #7d778c;
-}
-
 .spinner {
   width: 24px;
   height: 24px;
@@ -2390,7 +4450,8 @@ onMounted(async () => {
 @media (max-width: 920px) {
   .steam-columns,
   .modal-appearance-layout,
-  .modal-accounts-layout {
+  .modal-accounts-layout,
+  .ach-catalog-grid {
     grid-template-columns: 1fr;
   }
 
@@ -2404,6 +4465,10 @@ onMounted(async () => {
 
   .fa-stats-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tiermaker-row {
+    grid-template-columns: 74px minmax(0, 1fr) 72px;
   }
 }
 </style>

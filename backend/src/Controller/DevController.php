@@ -170,7 +170,10 @@ class DevController extends AbstractController
 
             $botUser = new User();
             $botUser->setDiscordId(self::BOT_PREFIX . bin2hex(random_bytes(6)));
+            $botUser->setDiscordUsername($riotId);
+        if ($botUser->getId() === null || $botUser->getUsername() === '' || $botUser->getUsername() === null) {
             $botUser->setUsername($riotId);
+        }
             $botUser->setAvatar(null);
             $em->persist($botUser);
 

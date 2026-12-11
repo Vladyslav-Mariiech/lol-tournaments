@@ -5,6 +5,7 @@ export interface User {
   id: number
   discordId: string
   username: string
+  discordUsername?: string | null
   avatar: string | null
   roles: string[]
   profileBackground: string | null

@@ -7,6 +7,7 @@ namespace App\Service\Draft;
 use App\Entity\DraftPick;
 use App\Entity\Tournament;
 use App\Entity\TournamentRegistration;
+use App\Service\Achievement\AchievementService;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 
