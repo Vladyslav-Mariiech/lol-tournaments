@@ -169,8 +169,8 @@ const actionLoadingIds = ref<Record<number, boolean>>({})
 
 // Настройки профиля, никнейма, фона и прозрачности
 const editUsername = ref('')
-const selectedBackground = ref<string | null>(null)
-const glassOpacity = ref<ProfileGlassOpacity>('standard')
+const selectedBackground = ref<string | null>(!targetPlayerId.value ? (authStore.user?.profileBackground ?? null) : null)
+const glassOpacity = ref<ProfileGlassOpacity>((!targetPlayerId.value ? authStore.user?.profileGlassOpacity : null) ?? 'standard')
 const bgMode = ref<'presets' | 'upload'>('presets')
 const selectedRoles = ref<string[]>([])
 const bioText = ref('')
@@ -231,7 +231,7 @@ const primaryAcc = computed<LolAccount | null>(() => {
 function buildAppearanceStateString(): string {
   return JSON.stringify({
     username: editUsername.value.trim(),
-    bio: bioText.value,
+    bio: bioText.value.replace(/\s+/g, ' ').trim(),
     preferredRoles: [...selectedRoles.value],
     profileBackground: selectedBackground.value,
     profileGlassOpacity: glassOpacity.value,
@@ -1022,7 +1022,7 @@ async function handleSaveAppearance() {
       credentials: 'include',
       body: JSON.stringify({
         username: cleanName,
-        bio: bioText.value,
+        bio: bioText.value.replace(/\s+/g, ' ').trim(),
         preferredRoles: selectedRoles.value,
         profileBackground: selectedBackground.value,
         profileGlassOpacity: glassOpacity.value,
@@ -1054,6 +1054,7 @@ async function handleSaveAppearance() {
         authStore.user.profileGlassOpacity = data.profile.profileGlassOpacity
       }
       editUsername.value = nextUsername
+      bioText.value = data.profile.bio ?? ''
     }
 
     savedAppearanceSnapshot.value = buildAppearanceStateString()
@@ -2112,11 +2113,11 @@ onMounted(async () => {
                 </div>
 
                 <label class="field-group">
-                  <span>{{ t('profile.appearance.bioLabel') }} ({{ bioText.length }}/240)</span>
+                  <span>{{ t('profile.appearance.bioLabel') }} ({{ bioText.length }}/120)</span>
                   <textarea
                     v-model="bioText"
-                    rows="3"
-                    maxlength="240"
+                    rows="2"
+                    maxlength="120"
                     class="dark-input dark-textarea"
                     :placeholder="t('profile.appearance.bioPlaceholder')"
                   ></textarea>
@@ -2524,7 +2525,6 @@ onMounted(async () => {
   transform: translate3d(0, 0, 0);
   will-change: transform;
   contain: strict;
-  transition: background-image 0.4s ease;
 }
 
 .fullscreen-bg-vignette {

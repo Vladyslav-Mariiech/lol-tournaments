@@ -131,9 +131,11 @@ class UserController extends AbstractController
         }
 
         if (array_key_exists('bio', $payload)) {
-            $bio = $payload['bio'] !== null ? trim((string) $payload['bio']) : null;
-            if ($bio !== null && mb_strlen($bio) > 240) {
-                return $this->json(['error' => 'Описание профиля не должно превышать 240 символов'], Response::HTTP_BAD_REQUEST);
+            $bio = $payload['bio'] !== null
+                ? trim((string) preg_replace('/\s+/u', ' ', (string) $payload['bio']))
+                : null;
+            if ($bio !== null && mb_strlen($bio) > 120) {
+                return $this->json(['error' => 'Описание профиля не должно превышать 120 символов'], Response::HTTP_BAD_REQUEST);
             }
             $user->setBio($bio === '' ? null : $bio);
         }

@@ -52,7 +52,7 @@ class User implements UserInterface
     #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '[]'])]
     private array $championTierList = [];
 
-    #[ORM\Column(length: 240, nullable: true)]
+    #[ORM\Column(length: 120, nullable: true)]
     private ?string $bio = null;
 
     #[ORM\Column]
