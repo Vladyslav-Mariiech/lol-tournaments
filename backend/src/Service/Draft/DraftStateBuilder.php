@@ -257,6 +257,7 @@ final class DraftStateBuilder
             'tierSlug' => $this->rankResolver->getTierSlug($lolRank),
             'tierOrder' => $this->rankResolver->getTierOrder($lolRank),
             'secondaryAccounts' => $reg->getSecondaryAccounts(),
+            'championTierList' => $user?->getChampionTierList() ?? [],
             'stats' => $this->resolvePlayerStats($reg),
             'links' => [
                 'opgg' => $reg->getOpggUrl(),

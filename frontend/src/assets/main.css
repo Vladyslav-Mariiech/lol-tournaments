@@ -40,12 +40,11 @@ button {
 /* Плавный переход между страницами */
 .view-fade-enter-active,
 .view-fade-leave-active {
-  transition: opacity 0.14s ease, transform 0.14s ease;
+  transition: opacity 0.14s ease;
 }
 
 .view-fade-enter-from {
   opacity: 0;
-  transform: translateY(4px);
 }
 
 .view-fade-leave-to {

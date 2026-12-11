@@ -7,3 +7,10 @@ import AppToastContainer from '@/components/AppToastContainer.vue'
   <RouterView />
   <AppToastContainer />
 </template>
+
+<style>
+html {
+  color-scheme: dark;
+  overflow-y: scroll;
+}
+</style>

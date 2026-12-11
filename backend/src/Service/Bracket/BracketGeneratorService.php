@@ -9,6 +9,7 @@ use App\Entity\DraftTeam;
 use App\Entity\Tournament;
 use App\Entity\TournamentBracket;
 use App\Entity\TournamentMatch;
+use App\Service\Achievement\AchievementService;
 use App\Service\League\RankTierResolver;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -17,6 +18,7 @@ final class BracketGeneratorService
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly RankTierResolver $rankResolver,
+        private readonly AchievementService $achievementService,
     ) {}
 
     public function getOrInitBracket(Tournament $tournament): ?TournamentBracket
@@ -744,6 +746,10 @@ final class BracketGeneratorService
         $bracket->setStatus('completed');
         $bracket->touch();
 
-        $bracket->getTournament()?->setStatus('completed');
+        $tournament = $bracket->getTournament();
+        if ($tournament !== null) {
+            $tournament->setStatus('completed');
+            $this->achievementService->onBracketCompleted($tournament, $bracket, $allMatches);
+        }
     }
 }

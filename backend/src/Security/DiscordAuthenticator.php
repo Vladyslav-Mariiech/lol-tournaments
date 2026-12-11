@@ -55,7 +55,10 @@ class DiscordAuthenticator extends OAuth2Authenticator implements Authentication
                 }
 
                 // Актуализируем никнейм и хэш аватара при каждом входе
-                $user->setUsername($discordUser->getUsername());
+                $user->setDiscordUsername($discordUser->getUsername());
+        if ($user->getId() === null || $user->getUsername() === null || $user->getUsername() === '') {
+            $user->setUsername($discordUser->getUsername());
+        }
                 $user->setAvatar($discordUser->getAvatarHash());
 
                 $this->entityManager->persist($user);

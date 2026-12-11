@@ -26,7 +26,8 @@
     "searchHint": "Search",
     "activeAccountLabel": "Active Riot ID",
     "noLinkedAccount": "No Riot account linked",
-    "championDrafter": "Champion Drafter"
+    "championDrafter": "Champion Drafter",
+    "profileSettings": "My Profile"
   },
   "portal": {
     "welcome": "WELCOME BACK, {name}",
@@ -260,7 +261,9 @@
       "unranked": "Unranked",
       "pickPlayer": "Draft to Team",
       "insufficientBudget": "Insufficient budget ({cost} pts)",
-      "awaitingTurn": "Waiting for your turn"
+      "awaitingTurn": "Waiting for your turn",
+      "championTierPool": "CHAMPION POOL (TIER LIST)",
+      "openProfile": "Profile"
     }
   },
   "adminPanel": {
@@ -833,5 +836,176 @@
       "botActiveBadge": "Bot Active"
     },
     "createBotDraftBtn": "Test vs Bot (Admin)"
+  },
+  "profile": {
+    "editProfileBtn": "Edit Profile",
+    "closeModal": "Close",
+    "memberSince": "Member since {date}",
+    "noBio": "No player bio set",
+    "statusReady": "Ready for tournaments",
+    "featuredAccountTitle": "Featured Account Showcase",
+    "noPrimaryAccountTitle": "No LoL account linked yet",
+    "noPrimaryAccountHint": "Link your Riot ID to showcase your rank, winrate, and top champions",
+    "linkAccountShortBtn": "Link Riot ID",
+    "notFoundTitle": "Player not found",
+    "notFoundHint": "This profile does not exist or has been removed",
+    "backToTournaments": "Back to Tournaments",
+    "summaryTitle": "Player Summary",
+    "summaryTournaments": "Tournaments",
+    "summaryAccounts": "LoL Accounts",
+    "summaryMastery": "Mastery Score",
+    "summaryRoles": "Preferred Lanes",
+    "rolesNotSet": "Not set",
+    "openAuditLogBtn": "Account Activity Log",
+    "tabs": {
+      "appearance": "Appearance & Bio",
+      "tierList": "Champion Pool",
+      "accounts": "LoL Accounts",
+      "history": "Activity Log"
+    },
+    "tierList": {
+      "showcaseTitle": "Champion Pool (Tier List)",
+      "editBtn": "Edit Tier List",
+      "setupBtn": "Build Tier List",
+      "emptyHint": "Create your custom champion tier list — captains will see it on your profile and during drafts",
+      "addRowBtn": "Add Tier Row",
+      "clearBtn": "Clear",
+      "saveBtn": "Save Tier List",
+      "savedToast": "Champion tier list saved",
+      "editorHint": "Drag champions into tier rows or click icons from the pool below",
+      "dropPlaceholder": "Drag champions here or click below to add",
+      "clickToRemove": "click to remove",
+      "colorTooltip": "Row color",
+      "deleteRowTooltip": "Delete row",
+      "hidePlaced": "Hide placed",
+      "defaultBuildName": "Main Pool",
+      "newBuildBtn": "New Build",
+      "newBuildDefaultPrefix": "Pool",
+      "buildNameLabel": "Build name:",
+      "buildNamePlaceholder": "e.g. Top Lane or Mid Lane",
+      "setDefaultBtn": "Set as Default",
+      "isDefaultBadge": "Default",
+      "deleteBuildBtn": "Delete Build",
+      "prevBuild": "Previous build",
+      "nextBuild": "Next build"
+    },
+    "achievements": {
+      "title": "Achievements",
+      "emptyHint": "Click \"View All\" to see available achievements and unlock conditions",
+      "items": {
+        "TOURNAMENT_CHAMPION": {
+          "title": "Tournament Champion",
+          "desc": "Won a tournament bracket",
+          "condition": "Win the Grand Final and finish 1st in an official tournament"
+        },
+        "UNDEFEATED_RUN": {
+          "title": "Undefeated Run",
+          "desc": "Won a tournament without dropping a series",
+          "condition": "Win an entire tournament bracket without losing a single series"
+        },
+        "TOURNAMENT_FINALIST": {
+          "title": "Tournament Finalist",
+          "desc": "Reached a tournament Grand Final",
+          "condition": "Advance to the Grand Final match of a tournament"
+        },
+        "FIRST_OVERALL_PICK": {
+          "title": "First Overall Pick",
+          "desc": "Drafted #1 overall from the player pool",
+          "condition": "Be selected as the #1 overall pick during a captain player draft"
+        },
+        "DRAFT_CAPTAIN": {
+          "title": "Team Captain",
+          "desc": "Led a drafted roster as team captain",
+          "condition": "Lead a team as captain in a tournament player draft"
+        },
+        "ARENA_VETERAN": {
+          "title": "Arena Veteran",
+          "desc": "Tournaments played: {count}",
+          "condition": "Compete in official platform tournaments (badge tier upgrades as you play more)"
+        }
+      },
+      "viewAllBtn": "View All",
+      "catalogTitle": "Platform Achievements",
+      "unlockedProgress": "Unlocked {unlocked} of {total}",
+      "unlockedBadge": "Unlocked",
+      "lockedBadge": "Locked",
+      "conditionLabel": "How to unlock"
+    },
+    "accounts": {
+      "linkedTitle": "Linked League of Legends Accounts",
+      "linkedHint": "Your primary account is automatically used when registering for tournaments and drafts",
+      "primaryBadge": "Primary",
+      "setPrimary": "Set Primary",
+      "syncBtn": "Sync Stats",
+      "syncing": "Syncing...",
+      "unlinkBtn": "Unlink",
+      "unlinkConfirm": "Unlink {riotId} from your profile?",
+      "neverSynced": "Stats not synced yet",
+      "updatedAt": "Updated: {date}",
+      "soloQueue": "Solo/Duo",
+      "flexQueue": "Flex 5v5",
+      "unranked": "Unranked",
+      "winrate": "Winrate",
+      "kda": "Avg KDA",
+      "level": "Lvl {lvl}",
+      "topChampions": "Top Champions",
+      "mainRoles": "Main Roles",
+      "emptyTitle": "No linked accounts",
+      "emptyHint": "Link your League of Legends account on the right to enter tournaments",
+      "linkNewTitle": "Link New Account",
+      "riotIdLabel": "Riot ID (GameName#Tag)",
+      "riotIdPlaceholder": "e.g. Faker#KR1",
+      "regionLabel": "Server / Region",
+      "makePrimaryCheckbox": "Set as primary account",
+      "linkBtn": "Link Account",
+      "linking": "Verifying via Riot API..."
+    },
+    "appearance": {
+      "bgTitle": "Profile Showcase Background",
+      "bgHint": "Pick any League of Legends champion skin splash art or upload your own custom artwork",
+      "resetBg": "Reset to Default",
+      "modePresets": "Champion Skins",
+      "modeUpload": "Custom Image",
+      "searchChampion": "Search champion by name...",
+      "skinsForChampion": "Skins: {name} ({count})",
+      "defaultSkinName": "Classic Skin",
+      "uploadDropTitle": "Click to select background image",
+      "uploadDropHint": "PNG, JPG or WebP up to 5 MB (automatically converted to WebP)",
+      "uploading": "Uploading & optimizing...",
+      "pendingUploadBadge": "Unsaved — click \"Save Changes\" to apply",
+      "currentCustomBg": "Current custom background",
+      "changeImageBtn": "Choose another",
+      "cancelPendingBtn": "Cancel",
+      "bioTitle": "Player Bio & Lanes",
+      "glassLabel": "Backdrop Opacity",
+      "glassTransparent": "Transparent",
+      "glassStandard": "Standard",
+      "glassSolid": "Dense Dark",
+      "rolesLabel": "Preferred Roles (up to 2)",
+      "bioLabel": "Profile Header Status / Bio",
+      "bioPlaceholder": "e.g. Control mage mid main, happy to captain in drafts",
+      "saveBtn": "Save Changes",
+      "saving": "Saving...",
+      "usernameLabel": "Display Nickname",
+      "usernamePlaceholder": "Enter your display nickname",
+      "usernameLengthError": "Nickname must be between 2 and 32 characters"
+    },
+    "history": {
+      "tournamentsTitle": "Tournament Activity",
+      "noTournaments": "You have not registered for any tournaments yet",
+      "captainTag": "Captain Willing",
+      "auditTitle": "LoL Account Activity Log",
+      "noAudit": "No account activity recorded yet",
+      "actions": {
+        "LINK": "Account Linked",
+        "UNLINK": "Account Unlinked",
+        "SET_PRIMARY": "Primary Account Changed",
+        "RANK_UPDATE": "Rank Synced via Riot API",
+        "TOURNAMENT_JOIN": "Joined Tournament"
+      }
+    },
+    "viewBgBtn": "Preview background artwork without UI",
+    "viewBgShort": "Artwork",
+    "exitBgPreview": "Show profile UI"
   }
 }
