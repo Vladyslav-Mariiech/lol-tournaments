@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch, nextTick } from 'vue'
+import { ref, computed, onMounted, watch, nextTick , onUnmounted} from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import {
@@ -1066,6 +1066,86 @@ async function handleSaveAppearance() {
   }
 }
 
+const CHAMPIONS_BATCH_SIZE = 24
+const SKINS_BATCH_SIZE = 8
+const visibleChampionsCount = ref(CHAMPIONS_BATCH_SIZE)
+const visibleSkinsCount = ref(SKINS_BATCH_SIZE)
+const championsStripRef = ref<HTMLElement | null>(null)
+const championsSentinelRef = ref<HTMLElement | null>(null)
+const editModalBodyRef = ref<HTMLElement | null>(null)
+const skinsSentinelRef = ref<HTMLElement | null>(null)
+let skinsAbortController: AbortController | null = null
+let championsObserver: IntersectionObserver | null = null
+let skinsObserver: IntersectionObserver | null = null
+
+const displayedChampions = computed(() =>
+  filteredChampions.value.slice(0, visibleChampionsCount.value)
+)
+
+const displayedSkins = computed(() =>
+  activeChampionSkins.value.slice(0, visibleSkinsCount.value)
+)
+
+watch(championSearch, () => {
+  visibleChampionsCount.value = CHAMPIONS_BATCH_SIZE
+  if (championsStripRef.value) {
+    championsStripRef.value.scrollLeft = 0
+  }
+})
+
+watch(activeSkinChampionId, () => {
+  visibleSkinsCount.value = SKINS_BATCH_SIZE
+})
+
+function setupProgressiveObservers() {
+  championsObserver?.disconnect()
+  skinsObserver?.disconnect()
+
+  if (championsSentinelRef.value) {
+    championsObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting) && visibleChampionsCount.value < filteredChampions.value.length) {
+          visibleChampionsCount.value += CHAMPIONS_BATCH_SIZE
+        }
+      },
+      { root: championsStripRef.value, rootMargin: '160px' }
+    )
+    championsObserver.observe(championsSentinelRef.value)
+  }
+
+  if (skinsSentinelRef.value) {
+    skinsObserver = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting) && visibleSkinsCount.value < activeChampionSkins.value.length) {
+          visibleSkinsCount.value += SKINS_BATCH_SIZE
+        }
+      },
+      { root: editModalBodyRef.value, rootMargin: '180px' }
+    )
+    skinsObserver.observe(skinsSentinelRef.value)
+  }
+}
+
+watch(
+  [showEditModal, editTab, bgMode, championsSentinelRef, skinsSentinelRef],
+  () => {
+    if (showEditModal.value && editTab.value === 'appearance') {
+      requestAnimationFrame(() => setupProgressiveObservers())
+    }
+  },
+  { flush: 'post' }
+)
+
+onUnmounted(() => {
+  document.body.style.overflow = ''
+  championsObserver?.disconnect()
+  skinsObserver?.disconnect()
+  skinsAbortController?.abort()
+})
+
+watch([showEditModal, showAchievementsModal], ([editOpen, achOpen]) => {
+  document.body.style.overflow = editOpen || achOpen ? 'hidden' : ''
+})
 onMounted(async () => {
   await Promise.all([
     fetchProfileData(),
@@ -1714,7 +1794,7 @@ onMounted(async () => {
             </button>
           </div>
 
-          <div class="edit-modal-body">
+          <div ref="editModalBodyRef" class="edit-modal-body">
             <div class="ach-catalog-grid">
               <div
                 v-for="item in fullAchievementsCatalog"
@@ -1840,7 +1920,7 @@ onMounted(async () => {
             </button>
           </div>
 
-          <div class="edit-modal-body">
+          <div ref="editModalBodyRef" class="edit-modal-body">
             <!-- ВКЛАДКА 1: ОФОРМЛЕНИЕ, НИКНЕЙМ И АНКЕТА -->
             <div v-if="editTab === 'appearance'" class="modal-appearance-layout">
               <div class="modal-bg-col">
@@ -1887,9 +1967,9 @@ onMounted(async () => {
                     :placeholder="t('profile.appearance.searchChampion')"
                   />
 
-                  <div class="champions-strip">
+                  <div ref="championsStripRef" class="champions-strip" @scroll.passive="handleChampionsStripScroll">
                     <button
-                      v-for="champ in filteredChampions"
+                      v-for="champ in displayedChampions"
                       :key="champ.id"
                       type="button"
                       class="champ-selector-item"
@@ -1899,6 +1979,7 @@ onMounted(async () => {
                       <img :src="champ.iconUrl" :alt="champ.name" loading="lazy" />
                       <span>{{ champ.name }}</span>
                     </button>
+                    <span ref="championsSentinelRef" class="strip-sentinel" aria-hidden="true"></span>
                   </div>
 
                   <div v-if="activeChampionObj" class="skins-section">
@@ -2435,6 +2516,7 @@ onMounted(async () => {
 .fullscreen-bg-artwork {
   position: fixed;
   inset: 0;
+  overscroll-behavior: contain;
   z-index: 0;
   background-size: cover;
   background-position: center 18%;
@@ -2448,6 +2530,7 @@ onMounted(async () => {
 .fullscreen-bg-vignette {
   position: fixed;
   inset: 0;
+  overscroll-behavior: contain;
   z-index: 1;
   pointer-events: none;
   transform: translate3d(0, 0, 0);
@@ -2499,24 +2582,22 @@ onMounted(async () => {
   pointer-events: none;
 }
 
-/* Полупрозрачные стеклянные карточки с 3 уровнями прозрачности */
+/* Полупрозрачные карточки без динамического blur (максимальный FPS при скролле) */
 .glass-card {
-  background: rgba(13, 11, 20, 0.76);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-  transition: background-color 0.2s ease;
+  background: rgba(13, 11, 20, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  transition: background-color 0.18s ease, border-color 0.18s ease;
 }
 
 .steam-floating-container.glass-transparent .glass-card {
-  background: rgba(13, 11, 20, 0.50);
-  backdrop-filter: blur(5px);
-  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(13, 11, 20, 0.62);
+  border-color: rgba(255, 255, 255, 0.16);
 }
 
 .steam-floating-container.glass-solid .glass-card {
-  background: rgba(11, 10, 18, 0.92);
-  backdrop-filter: blur(10px);
+  background: rgba(11, 10, 18, 0.94);
+  border-color: rgba(255, 255, 255, 0.09);
 }
 
 /* Шапка профиля */
@@ -3621,6 +3702,7 @@ onMounted(async () => {
 .edit-modal-backdrop {
   position: fixed;
   inset: 0;
+  overscroll-behavior: contain;
   z-index: 90;
   background: rgba(5, 4, 9, 0.78);
   display: flex;
@@ -3686,6 +3768,7 @@ onMounted(async () => {
 .edit-modal-body {
   padding: 22px;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .modal-appearance-layout {
@@ -4470,5 +4553,29 @@ onMounted(async () => {
   .tiermaker-row {
     grid-template-columns: 74px minmax(0, 1fr) 72px;
   }
+}
+
+.strip-sentinel {
+  display: inline-block;
+  flex: 0 0 8px;
+  height: 1px;
+}
+
+.skins-sentinel {
+  grid-column: 1 / -1;
+  height: 4px;
+}
+
+.bio-col-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.bio-col-footer {
+  margin-top: auto;
+  padding-top: 6px;
 }
 </style>
