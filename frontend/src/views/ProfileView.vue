@@ -177,6 +177,17 @@ const bioText = ref('')
 const isSavingProfile = ref(false)
 const isUploadingBg = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
+const pendingBgFile = ref<File | null>(null)
+const pendingBgPreviewUrl = ref<string | null>(null)
+const pendingBgFileName = ref('')
+
+const customUploadPreviewUrl = computed(() => {
+  if (pendingBgPreviewUrl.value) return pendingBgPreviewUrl.value
+  if (selectedBackground.value && !selectedBackground.value.startsWith('preset:')) {
+    return selectedBackground.value
+  }
+  return null
+})
 
 // Снимки сохранённого состояния для подсветки кнопок сохранения при наличии изменений
 const savedAppearanceSnapshot = ref('')
@@ -910,11 +921,36 @@ function toggleRole(code: string) {
   selectedRoles.value.push(code)
 }
 
+function clearPendingBackgroundFile() {
+  if (pendingBgPreviewUrl.value) {
+    URL.revokeObjectURL(pendingBgPreviewUrl.value)
+    pendingBgPreviewUrl.value = null
+  }
+  pendingBgFile.value = null
+  pendingBgFileName.value = ''
+}
+
+function cancelPendingUpload() {
+  clearPendingBackgroundFile()
+  if (savedAppearanceSnapshot.value) {
+    try {
+      const saved = JSON.parse(savedAppearanceSnapshot.value)
+      selectedBackground.value = saved.profileBackground ?? null
+      return
+    } catch {
+      // fallback ниже
+    }
+  }
+  selectedBackground.value = viewedProfile.value?.profileBackground ?? null
+}
+
 function selectSkinBackground(champId: string, skinNum: number) {
+  clearPendingBackgroundFile()
   selectedBackground.value = `preset:${champId}_${skinNum}`
 }
 
 function resetBackground() {
+  clearPendingBackgroundFile()
   selectedBackground.value = null
 }
 
@@ -972,34 +1008,28 @@ async function handleBackgroundFileChange(event: Event) {
   const file = input.files?.[0]
   if (!file) return
 
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
+    notifications.error('Поддерживаются только PNG, JPG и WebP')
+    input.value = ''
+    return
+  }
+
   isUploadingBg.value = true
   try {
     const preparedFile = await optimizeBackgroundImage(file)
-    const formData = new FormData()
-    formData.append('file', preparedFile, preparedFile.name)
-
-    const res = await fetch('/api/user/profile/background', {
-      method: 'POST',
-      credentials: 'include',
-      body: formData,
-    })
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok) {
-      notifications.error(data.error || 'Не удалось загрузить фон')
+    if (preparedFile.size > 5 * 1024 * 1024) {
+      notifications.error('Максимальный размер файла — 5 МБ')
       return
     }
 
-    selectedBackground.value = data.profileBackground
-    if (viewedProfile.value) {
-      viewedProfile.value.profileBackground = data.profileBackground
-    }
-    if (authStore.user) {
-      authStore.user.profileBackground = data.profileBackground
-    }
-    savedAppearanceSnapshot.value = buildAppearanceStateString()
-    notifications.success(data.message || 'Фон профиля обновлён')
+    clearPendingBackgroundFile()
+    const previewUrl = URL.createObjectURL(preparedFile)
+    pendingBgFile.value = preparedFile
+    pendingBgPreviewUrl.value = previewUrl
+    pendingBgFileName.value = file.name
+    selectedBackground.value = previewUrl
   } catch {
-    notifications.error('Ошибка сети при загрузке файла')
+    notifications.error('Не удалось подготовить изображение')
   } finally {
     isUploadingBg.value = false
     input.value = ''
@@ -1016,6 +1046,31 @@ async function handleSaveAppearance() {
 
   isSavingProfile.value = true
   try {
+    if (pendingBgFile.value) {
+      const formData = new FormData()
+      formData.append('file', pendingBgFile.value, pendingBgFile.value.name)
+
+      const uploadRes = await fetch('/api/user/profile/background', {
+        method: 'POST',
+        credentials: 'include',
+        body: formData,
+      })
+      const uploadData = await uploadRes.json().catch(() => ({}))
+      if (!uploadRes.ok || !uploadData.profileBackground) {
+        notifications.error(uploadData.error || 'Не удалось загрузить фон')
+        return
+      }
+
+      selectedBackground.value = uploadData.profileBackground
+      if (viewedProfile.value) {
+        viewedProfile.value.profileBackground = uploadData.profileBackground
+      }
+      if (authStore.user) {
+        authStore.user.profileBackground = uploadData.profileBackground
+      }
+      clearPendingBackgroundFile()
+    }
+
     const res = await fetch('/api/user/profile', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -1139,6 +1194,7 @@ watch(
 
 onUnmounted(() => {
   document.body.style.overflow = ''
+  clearPendingBackgroundFile()
   championsObserver?.disconnect()
   skinsObserver?.disconnect()
   skinsAbortController?.abort()
@@ -1146,6 +1202,19 @@ onUnmounted(() => {
 
 watch([showEditModal, showAchievementsModal], ([editOpen, achOpen]) => {
   document.body.style.overflow = editOpen || achOpen ? 'hidden' : ''
+  if (!editOpen && savedAppearanceSnapshot.value && hasAppearanceChanges.value) {
+    clearPendingBackgroundFile()
+    try {
+      const saved = JSON.parse(savedAppearanceSnapshot.value)
+      editUsername.value = saved.username ?? editUsername.value
+      bioText.value = saved.bio ?? ''
+      selectedRoles.value = Array.isArray(saved.preferredRoles) ? [...saved.preferredRoles] : []
+      selectedBackground.value = saved.profileBackground ?? null
+      glassOpacity.value = saved.profileGlassOpacity || 'standard'
+    } catch {
+      // ignore malformed snapshot
+    }
+  }
 })
 onMounted(async () => {
   await Promise.all([
@@ -2030,7 +2099,51 @@ onMounted(async () => {
                     @change="handleBackgroundFileChange"
                   />
 
+                  <div v-if="customUploadPreviewUrl" class="custom-upload-preview">
+                    <div class="custom-upload-thumb">
+                      <img :src="customUploadPreviewUrl" alt="Background preview" />
+                    </div>
+                    <div class="custom-upload-footer">
+                      <div class="custom-upload-meta">
+                        <span
+                          class="custom-upload-badge"
+                          :class="{ pending: Boolean(pendingBgFile) }"
+                        >
+                          {{
+                            pendingBgFile
+                              ? t('profile.appearance.pendingUploadBadge')
+                              : t('profile.appearance.currentCustomBg')
+                          }}
+                        </span>
+                        <strong v-if="pendingBgFileName" class="custom-upload-filename">
+                          {{ pendingBgFileName }}
+                        </strong>
+                      </div>
+
+                      <div class="custom-upload-actions">
+                        <button
+                          type="button"
+                          class="ghost-btn"
+                          :disabled="isUploadingBg || isSavingProfile"
+                          @click="fileInputRef?.click()"
+                        >
+                          {{ t('profile.appearance.changeImageBtn') }}
+                        </button>
+                        <button
+                          v-if="pendingBgFile"
+                          type="button"
+                          class="ghost-btn"
+                          :disabled="isSavingProfile"
+                          @click="cancelPendingUpload"
+                        >
+                          {{ t('profile.appearance.cancelPendingBtn') }}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
                   <button
+                    v-else
                     type="button"
                     class="upload-dropzone"
                     :disabled="isUploadingBg"
@@ -4512,6 +4625,68 @@ onMounted(async () => {
 .upload-dropzone span {
   font-size: 11.5px;
   color: #8f899e;
+}
+
+.custom-upload-preview {
+  border-radius: 10px;
+  border: 1px solid rgba(216, 195, 165, 0.28);
+  background: rgba(255, 255, 255, 0.025);
+  overflow: hidden;
+}
+
+.custom-upload-thumb {
+  width: 100%;
+  aspect-ratio: 16 / 7;
+  background: #09080f;
+  overflow: hidden;
+}
+
+.custom-upload-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.custom-upload-footer {
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.custom-upload-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.custom-upload-badge {
+  font-size: 12px;
+  font-weight: 600;
+  color: #a9a2b8;
+}
+
+.custom-upload-badge.pending {
+  color: #fda4af;
+}
+
+.custom-upload-filename {
+  font-size: 12px;
+  color: #f4f1f8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 260px;
+}
+
+.custom-upload-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .spinner {
