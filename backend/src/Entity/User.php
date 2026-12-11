@@ -5,6 +5,7 @@ namespace App\Entity;
 use App\Repository\UserRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Security\Core\User\UserInterface;
 
@@ -32,6 +33,18 @@ class User implements UserInterface
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $avatar = null;
+
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $profileBackground = null;
+
+    /**
+     * @var list<string>
+     */
+    #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '[]'])]
+    private array $preferredRoles = [];
+
+    #[ORM\Column(length: 240, nullable: true)]
+    private ?string $bio = null;
 
     #[ORM\Column]
     private ?\DateTimeImmutable $createdAt = null;
@@ -129,6 +142,45 @@ class User implements UserInterface
         }
 
         return sprintf('https://cdn.discordapp.com/avatars/%s/%s.png?size=256', $this->discordId, $this->avatar);
+    }
+
+    public function getProfileBackground(): ?string
+    {
+        return $this->profileBackground;
+    }
+
+    public function setProfileBackground(?string $profileBackground): static
+    {
+        $this->profileBackground = $profileBackground;
+        return $this;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getPreferredRoles(): array
+    {
+        return array_values($this->preferredRoles);
+    }
+
+    /**
+     * @param list<string> $preferredRoles
+     */
+    public function setPreferredRoles(array $preferredRoles): static
+    {
+        $this->preferredRoles = array_values($preferredRoles);
+        return $this;
+    }
+
+    public function getBio(): ?string
+    {
+        return $this->bio;
+    }
+
+    public function setBio(?string $bio): static
+    {
+        $this->bio = $bio;
+        return $this;
     }
 
     public function getCreatedAt(): ?\DateTimeImmutable

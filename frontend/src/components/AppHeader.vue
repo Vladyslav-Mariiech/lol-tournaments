@@ -359,6 +359,10 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <router-link to="/profile" class="dropdown-action" @click="closeAllMenus">
+            {{ t('header.profileSettings') }}
+          </router-link>
+
           <button type="button" class="dropdown-action space-between" @click="openPalette">
             <span>{{ t('header.commandPalette') }}</span>
             <kbd class="kbd-hint">Ctrl K</kbd>

@@ -16,6 +16,12 @@ const router = createRouter({
           component: HomeView,
         },
         {
+          path: 'profile',
+          name: 'profile',
+          component: () => import('@/views/ProfileView.vue'),
+          meta: { requiresAuth: true },
+        },
+        {
           path: 'admin',
           name: 'admin-panel',
           component: () => import('../views/AdminPanelView.vue'),
@@ -72,6 +78,10 @@ router.beforeEach(async (to) => {
   const authStore = useAuthStore()
   if (!authStore.isInitialized) {
     await authStore.fetchUser()
+  }
+
+  if (to.meta.requiresAuth && !authStore.isAuthenticated) {
+    return '/'
   }
 
   if (to.meta.requiresAdmin && !authStore.isAdmin) {

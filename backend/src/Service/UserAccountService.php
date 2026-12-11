@@ -135,6 +135,16 @@ class UserAccountService
         $this->registrationSyncService->syncUserOpenRegistrations($user);
     }
 
+    public function recordRankSync(User $user, UserRiotLeagueAccount $account): void
+    {
+        $this->logAction($user, 'RANK_UPDATE', [
+            'accountId' => $account->getId(),
+            'riotId' => $account->getRiotId(),
+            'rank' => $account->getLolRank(),
+        ]);
+        $this->em->flush();
+    }
+
     private function logAction(User $user, string $action, array $details): void
     {
         $log = new AccountAuditLog();

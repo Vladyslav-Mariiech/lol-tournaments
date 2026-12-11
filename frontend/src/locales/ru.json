@@ -26,7 +26,8 @@
     "searchHint": "Поиск",
     "activeAccountLabel": "Активный Riot ID",
     "noLinkedAccount": "Riot-аккаунт не привязан",
-    "championDrafter": "Драфтер чемпионов"
+    "championDrafter": "Драфтер чемпионов",
+    "profileSettings": "Мой профиль"
   },
   "portal": {
     "welcome": "ДОБРО ПОЖАЛОВАТЬ, {name}",
@@ -833,5 +834,94 @@
       "botActiveBadge": "Бот в комнате"
     },
     "createBotDraftBtn": "Тест против бота (Админ)"
+  },
+  "profile": {
+    "editProfileBtn": "Редактировать профиль",
+    "closeModal": "Закрыть",
+    "memberSince": "На платформе с {date}",
+    "noBio": "Статус игрока не указан",
+    "statusReady": "Готов к турнирам",
+    "featuredAccountTitle": "Витрина основного аккаунта",
+    "noPrimaryAccountTitle": "LoL-аккаунт ещё не привязан",
+    "noPrimaryAccountHint": "Добавьте ваш Riot ID, чтобы отображать ранг, винрейт и топ чемпионов на витрине",
+    "linkAccountShortBtn": "Привязать Riot ID",
+    "summaryTitle": "Сводка игрока",
+    "summaryTournaments": "Турниры",
+    "summaryAccounts": "LoL аккаунты",
+    "summaryMastery": "Очки мастерства",
+    "summaryRoles": "Основные линии",
+    "rolesNotSet": "Не выбраны",
+    "openAuditLogBtn": "Журнал изменений аккаунта",
+    "tabs": {
+      "appearance": "Оформление и анкета",
+      "accounts": "LoL аккаунты",
+      "history": "Журнал изменений"
+    },
+    "accounts": {
+      "linkedTitle": "Привязанные аккаунты League of Legends",
+      "linkedHint": "Основной аккаунт автоматически подставляется при подаче заявки на турниры и в драфтер",
+      "primaryBadge": "Основной",
+      "setPrimary": "Сделать основным",
+      "syncBtn": "Обновить стату",
+      "syncing": "Обновление...",
+      "unlinkBtn": "Отвязать",
+      "unlinkConfirm": "Отвязать аккаунт {riotId} от профиля?",
+      "neverSynced": "Статистика ещё не загружена",
+      "updatedAt": "Обновлено: {date}",
+      "soloQueue": "Solo/Duo",
+      "flexQueue": "Flex 5v5",
+      "unranked": "Без ранга",
+      "winrate": "Винрейт",
+      "kda": "Средний KDA",
+      "level": "Ур. {lvl}",
+      "topChampions": "Топ чемпионов",
+      "mainRoles": "Основные линии",
+      "linkNewTitle": "Привязать новый аккаунт",
+      "riotIdLabel": "Riot ID (Имя#Тег)",
+      "riotIdPlaceholder": "Например, Hide on bush#KR1",
+      "regionLabel": "Сервер",
+      "makePrimaryCheckbox": "Сделать основным аккаунтом",
+      "linkBtn": "Привязать аккаунт",
+      "linking": "Проверка Riot ID...",
+      "emptyTitle": "Нет привязанных аккаунтов",
+      "emptyHint": "Привяжите ваш Riot ID, чтобы подтянуть ранг, винрейт и участвовать в турнирах"
+    },
+    "appearance": {
+      "bgTitle": "Фон витрины профиля",
+      "bgHint": "Выберите чемпиона и любой его образ из League of Legends или загрузите собственное изображение",
+      "modePresets": "Образы чемпионов",
+      "modeUpload": "Своё изображение",
+      "resetBg": "Сбросить по умолчанию",
+      "searchChampion": "Поиск чемпиона (например: Ahri, Yasuo, Zed)...",
+      "skinsForChampion": "Образы: {name} ({count})",
+      "defaultSkinName": "Базовый образ",
+      "loadingSkins": "Загрузка образов чемпиона...",
+      "uploadDropTitle": "Нажмите для выбора изображения фона",
+      "uploadDropHint": "PNG, JPG или WebP до 5 МБ (автоматически конвертируется в WebP)",
+      "uploading": "Загрузка и оптимизация...",
+      "bioTitle": "Анкета и линии",
+      "rolesLabel": "Предпочитаемые роли (до 2)",
+      "bioLabel": "Статус / описание в шапке профиля",
+      "bioPlaceholder": "Например: Мейню контроль-магов, готов капитанить в турнирах",
+      "saveBtn": "Сохранить оформление",
+      "saving": "Сохранение..."
+    },
+    "history": {
+      "tournamentsTitle": "Участие в турнирах",
+      "noTournaments": "Вы ещё не регистрировались на турниры",
+      "captainTag": "Готов быть капитаном",
+      "auditTitle": "Журнал изменений",
+      "noAudit": "История действий пуста",
+      "actions": {
+        "LINK": "Привязан LoL-аккаунт",
+        "UNLINK": "Отвязан LoL-аккаунт",
+        "SET_PRIMARY": "Назначен основной аккаунт",
+        "RANK_UPDATE": "Обновлены ранг и статистика",
+        "TOURNAMENT_CREATE": "Создан турнир",
+        "TOURNAMENT_UPDATE": "Обновлён турнир",
+        "TOURNAMENT_DELETE": "Удалён турнир",
+        "USER_ROLE_CHANGE": "Изменена роль пользователя"
+      }
+    }
   }
 }

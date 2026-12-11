@@ -7,15 +7,56 @@ export interface User {
   username: string
   avatar: string | null
   roles: string[]
+  profileBackground: string | null
+  preferredRoles: string[]
+  bio: string | null
+  createdAt?: string | null
+}
+
+export interface RankedQueueStats {
+  tier: string
+  division: string
+  lp: number
+  wins: number
+  losses: number
+  games: number
+  winrate: number
+  hotStreak: boolean
+}
+
+export interface TopChampionMastery {
+  championId: number
+  masteryLevel: number
+  masteryPoints: number
+}
+
+export interface AccountStatsJson {
+  profileIconId?: number
+  summonerLevel?: number
+  solo?: RankedQueueStats | null
+  flex?: RankedQueueStats | null
+  hotStreak?: boolean
+  mainRoles?: string[]
+  rolePercentages?: Record<string, number>
+  topChampions?: TopChampionMastery[]
+  totalMasteryScore?: number | null
+  recentKda?: number | null
+  sampleGames?: number
 }
 
 export interface LolAccount {
   id: number
   riotId: string
+  gameName?: string
+  tagLine?: string
   region: string
   lolRank: string | null
+  tierSlug?: string
   isPrimary: boolean
   isUnlinked: boolean
+  statsJson?: AccountStatsJson | null
+  statsUpdatedAt?: string | null
+  createdAt?: string | null
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -29,7 +70,6 @@ export const useAuthStore = defineStore('auth', () => {
   let fetchPromise: Promise<void> | null = null
   let fetchAccountsPromise: Promise<LolAccount[]> | null = null
 
-  // Динамическая ссылка на аватар пользователя в Discord CDN
   const avatarUrl = computed(() => {
     if (!user.value || !user.value.avatar) {
       return 'https://cdn.discordapp.com/embed/avatars/0.png'
@@ -80,7 +120,6 @@ export const useAuthStore = defineStore('auth', () => {
     return fetchAccountsPromise
   }
 
-  // Проверка сессии при загрузке приложения (с защитой от дублирующих запросов)
   async function fetchUser() {
     if (fetchPromise) {
       return fetchPromise

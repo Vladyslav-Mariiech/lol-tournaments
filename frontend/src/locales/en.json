@@ -26,7 +26,8 @@
     "searchHint": "Search",
     "activeAccountLabel": "Active Riot ID",
     "noLinkedAccount": "No Riot account linked",
-    "championDrafter": "Champion Drafter"
+    "championDrafter": "Champion Drafter",
+    "profileSettings": "My Profile"
   },
   "portal": {
     "welcome": "WELCOME BACK, {name}",
@@ -833,5 +834,94 @@
       "botActiveBadge": "Bot Active"
     },
     "createBotDraftBtn": "Test vs Bot (Admin)"
+  },
+  "profile": {
+    "editProfileBtn": "Edit Profile",
+    "closeModal": "Close",
+    "memberSince": "Member since {date}",
+    "noBio": "No player bio set",
+    "statusReady": "Ready for tournaments",
+    "featuredAccountTitle": "Featured Account Showcase",
+    "noPrimaryAccountTitle": "No LoL account linked yet",
+    "noPrimaryAccountHint": "Link your Riot ID to showcase your rank, winrate, and top champions",
+    "linkAccountShortBtn": "Link Riot ID",
+    "summaryTitle": "Player Summary",
+    "summaryTournaments": "Tournaments",
+    "summaryAccounts": "LoL Accounts",
+    "summaryMastery": "Mastery Score",
+    "summaryRoles": "Preferred Lanes",
+    "rolesNotSet": "Not set",
+    "openAuditLogBtn": "Account Activity Log",
+    "tabs": {
+      "appearance": "Appearance & Bio",
+      "accounts": "LoL Accounts",
+      "history": "Activity Log"
+    },
+    "accounts": {
+      "linkedTitle": "Linked League of Legends Accounts",
+      "linkedHint": "Your primary account is automatically used when registering for tournaments and drafts",
+      "primaryBadge": "Primary",
+      "setPrimary": "Set Primary",
+      "syncBtn": "Sync Stats",
+      "syncing": "Syncing...",
+      "unlinkBtn": "Unlink",
+      "unlinkConfirm": "Unlink {riotId} from your profile?",
+      "neverSynced": "Stats not synced yet",
+      "updatedAt": "Updated: {date}",
+      "soloQueue": "Solo/Duo",
+      "flexQueue": "Flex 5v5",
+      "unranked": "Unranked",
+      "winrate": "Winrate",
+      "kda": "Recent KDA",
+      "level": "Lvl {lvl}",
+      "topChampions": "Top Champions",
+      "mainRoles": "Detected Roles",
+      "linkNewTitle": "Link New Account",
+      "riotIdLabel": "Riot ID (GameName#TAG)",
+      "riotIdPlaceholder": "e.g. Hide on bush#KR1",
+      "regionLabel": "Region",
+      "makePrimaryCheckbox": "Set as primary account",
+      "linkBtn": "Link Account",
+      "linking": "Verifying Riot ID...",
+      "emptyTitle": "No linked accounts",
+      "emptyHint": "Link your Riot ID to fetch your rank, winrate, and join tournaments"
+    },
+    "appearance": {
+      "bgTitle": "Profile Showcase Background",
+      "bgHint": "Pick any League of Legends champion and skin splash art, or upload your own banner",
+      "modePresets": "Champion Skins",
+      "modeUpload": "Custom Image",
+      "resetBg": "Reset to Default",
+      "searchChampion": "Search champion (e.g. Ahri, Yasuo, Zed)...",
+      "skinsForChampion": "Skins: {name} ({count})",
+      "defaultSkinName": "Default Skin",
+      "loadingSkins": "Loading champion skins...",
+      "uploadDropTitle": "Click to choose background image",
+      "uploadDropHint": "PNG, JPG, or WebP up to 5 MB (auto-converted to WebP)",
+      "uploading": "Uploading & optimizing...",
+      "bioTitle": "Player Card & Lanes",
+      "rolesLabel": "Preferred Roles (up to 2)",
+      "bioLabel": "Profile Header Bio / Status",
+      "bioPlaceholder": "e.g. Control mage main, open to team captaincy",
+      "saveBtn": "Save Appearance",
+      "saving": "Saving..."
+    },
+    "history": {
+      "tournamentsTitle": "Tournament Activity",
+      "noTournaments": "You have not registered for any tournaments yet",
+      "captainTag": "Captain willing",
+      "auditTitle": "Account Activity Log",
+      "noAudit": "No audit records yet",
+      "actions": {
+        "LINK": "Linked LoL account",
+        "UNLINK": "Unlinked LoL account",
+        "SET_PRIMARY": "Set primary account",
+        "RANK_UPDATE": "Synced rank & stats",
+        "TOURNAMENT_CREATE": "Created tournament",
+        "TOURNAMENT_UPDATE": "Updated tournament",
+        "TOURNAMENT_DELETE": "Deleted tournament",
+        "USER_ROLE_CHANGE": "Changed user role"
+      }
+    }
   }
 }

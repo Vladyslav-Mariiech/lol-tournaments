@@ -10,9 +10,6 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 class AuthController extends AbstractController
 {
-    /**
-     * Возвращает информацию о текущем авторизованном пользователе.
-     */
     #[Route('/api/auth/me', name: 'app_auth_me', methods: ['GET'])]
     public function me(#[CurrentUser] ?User $user): JsonResponse
     {
@@ -30,13 +27,14 @@ class AuthController extends AbstractController
                 'username' => $user->getUsername(),
                 'avatar' => $user->getAvatar(),
                 'roles' => $user->getRoles(),
+                'profileBackground' => $user->getProfileBackground(),
+                'preferredRoles' => $user->getPreferredRoles(),
+                'bio' => $user->getBio(),
+                'createdAt' => $user->getCreatedAt()?->format(\DateTimeInterface::ATOM),
             ],
         ]);
     }
 
-    /**
-     * Точка выхода из системы (перехватывается файрволом Symfony).
-     */
     #[Route('/api/auth/logout', name: 'app_auth_logout', methods: ['GET', 'POST'])]
     public function logout(): void
     {
