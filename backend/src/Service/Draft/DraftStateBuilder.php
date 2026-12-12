@@ -241,6 +241,7 @@ final class DraftStateBuilder
     private function formatPlayer(TournamentRegistration $reg): array
     {
         $user = $reg->getUser();
+        $discordId = $user?->getDiscordId() ?? '';
         $primaryAcc = $user?->getPrimaryRiotLeagueAccount();
         $riotId = $reg->getRiotId() ?? $primaryAcc?->getRiotId() ?? $user?->getUsername() ?? 'Unknown';
         $lolRank = $reg->getLolRank() ?? 'Unranked';
@@ -252,6 +253,8 @@ final class DraftStateBuilder
             'region' => $reg->getRegion() ?? $primaryAcc?->getRegion() ?? 'EUW',
             'avatar' => $user?->getAvatar(),
             'avatarUrl' => $user?->getAvatarUrl(),
+            'profileBackground' => $user?->getProfileBackground(),
+            'isBot' => str_starts_with($discordId, 'dev_bot_'),
             'lolRank' => $lolRank,
             'tier' => $this->rankResolver->extractTier($lolRank),
             'tierSlug' => $this->rankResolver->getTierSlug($lolRank),

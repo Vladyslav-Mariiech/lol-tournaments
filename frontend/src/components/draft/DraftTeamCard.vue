@@ -2,6 +2,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
+import { loadChampionCatalog, type ChampionCatalogData } from '@/utils/championCatalog'
 import {
   extractPlayerRoles,
   getRoleIconUrl,
@@ -37,9 +38,15 @@ const { t } = useI18n()
 const cardRef = ref<HTMLElement | null>(null)
 const cardWidth = ref(1200)
 const cardHeight = ref(410)
+const catalog = ref<ChampionCatalogData | null>(null)
+const failedArtUrls = ref<Record<string, boolean>>({})
 let resizeObserver: ResizeObserver | null = null
 
 onMounted(() => {
+  void loadChampionCatalog().then((data) => {
+    catalog.value = data
+  })
+
   if (!cardRef.value) return
   resizeObserver = new ResizeObserver((entries) => {
     const entry = entries[0]
@@ -133,6 +140,66 @@ function getMemberRoleTooltip(member: DraftTeamMember, role: CanonicalRole, idx:
   const pct = getRolePercentage(member.stats?.rolePercentages, role)
   return pct !== null ? `${roleName} · ${tag} (${pct}%)` : `${roleName} · ${tag}`
 }
+const championsByKey = computed<Record<number, string>>(() => {
+  const map: Record<number, string> = {}
+  if (!catalog.value) return map
+  for (const champ of catalog.value.champions) {
+    map[champ.key] = champ.loadingUrl
+  }
+  return map
+})
+
+function hashSeed(seed: string): number {
+  let h = 2166136261
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i)
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+function normalizeProfileArtUrl(rawUrl?: string | null): string | null {
+  if (!rawUrl || typeof rawUrl !== 'string') return null
+  const trimmed = rawUrl.trim()
+  if (!trimmed.includes('ddragon.leagueoflegends.com/cdn/img/champion/')) {
+    return null
+  }
+  return trimmed.replace('/champion/splash/', '/champion/loading/')
+}
+
+function getMemberChampionArt(member: DraftTeamMember): string | null {
+  // 1. Официальный скин из профиля игрока (если выбран арт из LoL, а не кастомная загрузка)
+  const profileSkinUrl = normalizeProfileArtUrl(member.profileBackground)
+  if (profileSkinUrl && !failedArtUrls.value[profileSkinUrl]) {
+    return profileSkinUrl
+  }
+
+  // 2. Топ-1 чемпион по очкам мастерства
+  const topChampId = member.stats?.topChampions?.[0]?.championId
+  if (typeof topChampId === 'number' && topChampId > 0) {
+    const masteryUrl = championsByKey.value[topChampId]
+    if (masteryUrl && !failedArtUrls.value[masteryUrl]) {
+      return masteryUrl
+    }
+  }
+
+  // 3. Детерминированный случайный чемпион для ботов
+  const list = catalog.value?.champions
+  if (member.isBot && list && list.length > 0) {
+    const idx = hashSeed(`${member.registrationId}-${member.username}`) % list.length
+    const botUrl = list[idx]?.loadingUrl
+    if (botUrl && !failedArtUrls.value[botUrl]) {
+      return botUrl
+    }
+  }
+
+  return null
+}
+
+function handleSlotArtError(url: string | null) {
+  if (!url) return
+  failedArtUrls.value = { ...failedArtUrls.value, [url]: true }
+}
 </script>
 
 <template>
@@ -213,6 +280,21 @@ function getMemberRoleTooltip(member: DraftTeamMember, role: CanonicalRole, idx:
         @keydown.space.prevent="slot.member && emit('inspectPlayer', slot.member)"
       >
         <template v-if="slot.member">
+          <div
+            v-if="getMemberChampionArt(slot.member)"
+            class="slot-art-layer"
+            aria-hidden="true"
+          >
+            <img
+              :src="getMemberChampionArt(slot.member)!"
+              alt=""
+              class="slot-art-img"
+              loading="lazy"
+              @error="handleSlotArtError(getMemberChampionArt(slot.member))"
+            />
+            <div class="slot-art-vignette"></div>
+          </div>
+
           <div class="cell-top-badges">
             <span v-if="slot.isCaptain" class="role-tag captain">
               {{ t('draft.team.captain') }}
@@ -516,6 +598,7 @@ function getMemberRoleTooltip(member: DraftTeamMember, role: CanonicalRole, idx:
 .player-cell {
   --slot-aura: transparent;
   position: relative;
+  overflow: hidden;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -528,6 +611,47 @@ function getMemberRoleTooltip(member: DraftTeamMember, role: CanonicalRole, idx:
     background-color 0.2s ease,
     border-color 0.2s ease,
     transform 0.2s ease;
+}
+
+.slot-art-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  overflow: hidden;
+}
+
+.slot-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  opacity: 0.24;
+  filter: saturate(0.88) contrast(1.06);
+  transform: scale(1.03);
+  transition:
+    opacity 0.35s ease,
+    transform 0.45s ease;
+}
+
+.player-cell.filled:hover .slot-art-img {
+  opacity: 0.35;
+  transform: scale(1.07);
+}
+
+.slot-art-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 82% 58% at 50% 42%, transparent 15%, rgba(11, 10, 18, 0.56) 100%),
+    linear-gradient(
+      180deg,
+      rgba(11, 10, 18, 0.62) 0%,
+      rgba(11, 10, 18, 0.2) 38%,
+      rgba(11, 10, 18, 0.78) 76%,
+      rgba(11, 10, 18, 0.96) 100%
+    );
 }
 
 .player-cell.filled {
@@ -601,6 +725,7 @@ function getMemberRoleTooltip(member: DraftTeamMember, role: CanonicalRole, idx:
 
 .avatar-orbit {
   position: relative;
+  z-index: 2;
   flex: 1;
   width: 100%;
   display: flex;
@@ -628,6 +753,7 @@ function getMemberRoleTooltip(member: DraftTeamMember, role: CanonicalRole, idx:
   font-size: 13.5px;
   font-weight: 700;
   color: #f4f1f8;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
