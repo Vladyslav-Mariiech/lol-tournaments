@@ -2,6 +2,12 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
+import {
+  extractPlayerRoles,
+  getRoleIconUrl,
+  getRolePercentage,
+  type CanonicalRole,
+} from '@/utils/lolRoles'
 import type { DraftTeam, DraftTeamMember, PoolPlayer } from '@/types/draft'
 
 interface UnifiedSlot {
@@ -115,6 +121,17 @@ function splitName(full: string): { name: string; tag: string } {
   const idx = full.indexOf('#')
   if (idx === -1) return { name: full, tag: '' }
   return { name: full.slice(0, idx), tag: full.slice(idx) }
+}
+
+function getMemberRoles(member: DraftTeamMember): CanonicalRole[] {
+  return extractPlayerRoles(member.stats?.mainRoles)
+}
+
+function getMemberRoleTooltip(member: DraftTeamMember, role: CanonicalRole, idx: number): string {
+  const roleName = t(`draft.pool.roles.`)
+  const tag = idx === 0 ? t('draft.pool.rolePrimaryTag') : t('draft.pool.roleSecondaryTag')
+  const pct = getRolePercentage(member.stats?.rolePercentages, role)
+  return pct !== null ? `${roleName} · ${tag} (${pct}%)` : `${roleName} · ${tag}`
 }
 </script>
 
@@ -246,6 +263,18 @@ function splitName(full: string): { name: string; tag: string } {
 
               <span v-if="isMe(slot.member.userId)" class="you-chip">
                 {{ t('draft.team.you') }}
+              </span>
+
+              <span v-if="getMemberRoles(slot.member).length" class="slot-roles">
+                <img
+                  v-for="(role, rIdx) in getMemberRoles(slot.member)"
+                  :key="role"
+                  :src="getRoleIconUrl(role)"
+                  :alt="t(`draft.pool.roles.${role}`)"
+                  :title="getMemberRoleTooltip(slot.member, role, rIdx)"
+                  class="slot-role-ico"
+                  :class="{ secondary: rIdx > 0 }"
+                />
               </span>
             </div>
           </div>
@@ -707,5 +736,24 @@ function splitName(full: string): { name: string; tag: string } {
   .five-slots-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+}
+
+.slot-roles {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 2px;
+}
+
+.slot-role-ico {
+  width: 13px;
+  height: 13px;
+  object-fit: contain;
+  opacity: 0.92;
+}
+
+.slot-role-ico.secondary {
+  opacity: 0.48;
+  filter: grayscale(0.35);
 }
 </style>

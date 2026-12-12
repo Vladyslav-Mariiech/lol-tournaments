@@ -88,6 +88,7 @@ export interface PlayerRiotStats {
   flex?: PlayerQueueStats | null
   hotStreak?: boolean
   mainRoles?: string[]
+  rolePercentages?: Record<string, number>
   topChampions?: PlayerChampionMastery[]
   totalMasteryScore?: number | null
   recentKda?: number | null

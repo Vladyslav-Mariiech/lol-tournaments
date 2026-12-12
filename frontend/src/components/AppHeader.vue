@@ -179,6 +179,8 @@ onUnmounted(() => {
         <span class="tournament-brand-title" :title="tournamentNav.name">
           {{ tournamentNav.name }}
         </span>
+
+        <div id="header-draft-status-slot" class="header-draft-status-slot"></div>
       </template>
 
       <template v-else>
@@ -268,6 +270,12 @@ onUnmounted(() => {
 
     <!-- ПРАВАЯ ЧАСТЬ: Компактный выбор локали (без эмодзи) + профиль -->
     <div class="topbar-right">
+      <div
+        v-if="tournamentNav"
+        id="header-draft-controls-slot"
+        class="header-draft-controls-slot"
+      ></div>
+
       <!-- Мобильное меню разделов турнира -->
       <div v-if="tournamentNav" class="mobile-stage-dropdown dropdown-wrapper">
         <button type="button" class="compact-pill-btn" @click.stop="toggleMobileTournamentMenu">
@@ -948,4 +956,26 @@ onUnmounted(() => {
     letter-spacing: 0.12em;
   }
 }
+.header-draft-status-slot,
+.header-draft-controls-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.header-draft-status-slot:empty,
+.header-draft-controls-slot:empty {
+  display: none;
+}
+
+@media (max-width: 1320px) {
+  .tournament-brand-title {
+    max-width: 175px;
+  }
+  .stage-tab {
+    padding: 5px 9px;
+  }
+}
+
 </style>
