@@ -130,11 +130,8 @@ interface IndexedParticipant {
 
 const indexedParticipants = computed<IndexedParticipant[]>(() => {
   const sortedByReg = [...props.participants].sort((a, b) => a.id - b.id)
-  const orderMap = new Map<number, number>()
-  sortedByReg.forEach((p, i) => orderMap.set(p.id, i + 1))
-
-  return props.participants.map((p, idx) => ({
-    regOrder: orderMap.get(p.id) ?? idx + 1,
+  return sortedByReg.map((p, i) => ({
+    regOrder: i + 1,
     data: p,
   }))
 })
@@ -318,7 +315,7 @@ function getRoleBadgeTitle(p: any, role: string): string {
                   class="sort-th-btn"
                   :class="{ active: sortState?.field === 'reg' }"
                   :title="t('tournamentHub.lobby.sortByReg')"
-                  @click="toggleSort('reg', 'asc')"
+                  @click="toggleSort('reg', 'desc')"
                 >
                   <span>{{ t('tournamentHub.lobby.colIndex') }}</span>
                   <span class="sort-indicator" aria-hidden="true">
