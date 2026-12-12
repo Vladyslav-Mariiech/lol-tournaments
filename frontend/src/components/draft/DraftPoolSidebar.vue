@@ -21,6 +21,10 @@ const props = defineProps<{
   isBudgetMode: boolean
   isBusy: boolean
   currentUserId?: number | null
+  playerStatus?: {
+    label: string
+    tone: 'default' | 'turn' | 'drafted'
+  } | null
 }>()
 
 const emit = defineEmits<{
@@ -213,6 +217,11 @@ function handleDirectTake(player: PoolPlayer) {
       <div class="title-row">
         <h2>{{ t('draft.pool.title') }}</h2>
         <span class="counter">{{ filteredPool.length }} / {{ pool.length }}</span>
+      </div>
+
+      <div v-if="playerStatus" class="pool-user-status" :class="`tone-${playerStatus.tone}`">
+        <span class="pus-dot" aria-hidden="true"></span>
+        <span>{{ playerStatus.label }}</span>
       </div>
 
       <!-- Поле поиска с кнопкой сброса -->
@@ -963,4 +972,37 @@ function handleDirectTake(player: PoolPlayer) {
     padding: 18px 0 0;
   }
 }
+.pool-user-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  background: rgba(216, 195, 165, 0.09);
+  border: 1px solid rgba(216, 195, 165, 0.25);
+  color: #d8c3a5;
+}
+
+.pool-user-status.tone-turn {
+  background: rgba(225, 29, 72, 0.22);
+  border-color: rgba(251, 113, 133, 0.55);
+  color: #fff;
+}
+
+.pool-user-status.tone-drafted {
+  background: rgba(16, 185, 129, 0.13);
+  border-color: rgba(52, 211, 153, 0.35);
+  color: #6ee7b7;
+}
+
+.pus-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
 </style>
