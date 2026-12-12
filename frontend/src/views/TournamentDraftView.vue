@@ -242,6 +242,11 @@ onMounted(async () => {
   flex-direction: column;
 }
 
+.draft-page:has(.arena-workspace.pool-collapsed) .arena-shell {
+  width: 100%;
+  max-width: none;
+}
+
 .draft-page.is-setup .arena-shell {
   width: 100%;
   max-width: none;

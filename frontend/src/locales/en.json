@@ -149,7 +149,11 @@
             "completeAllLabel": "Complete with auto-pick",
             "resetConfirmPrompt": "Reset the entire draft?",
             "confirmYes": "Yes, reset",
-            "confirmCancel": "Cancel"
+            "confirmCancel": "Cancel",
+            "completedShort": "Draft completed",
+            "backToOverviewShort": "Overview →",
+            "showPoolHint": "Show remaining free agents",
+            "hidePoolHint": "Hide free agent pool panel"
         },
         "setup": {
             "poolCount": "Players in pool:",
@@ -572,7 +576,9 @@
             "seed": "SEED #{seed}",
             "budgetSpent": "{spent} / {budget} pts",
             "captainTag": "Captain"
-        }
+        },
+        "adminModerationDesc": "Review submitted registrations, adjust player point costs, and manage the participant pool.",
+        "adminModerationCta": "Open registration moderation"
     },
     "adminRegistrations": {
         "backToAdmin": "← Admin Panel",
