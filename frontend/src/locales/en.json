@@ -212,7 +212,21 @@
       "take": "PICK",
       "affordableOnly": "Affordable",
       "resetFilters": "Reset",
-      "emptyFiltered": "No players match the selected filters"
+      "emptyFiltered": "No players match the selected filters",
+      "sortByRoleShort": "Role",
+      "sortByRoleHint": "Sort pool by primary role (Top → Support)",
+      "roleModePriority": "Main → 2nd",
+      "roleModePrimary": "Main ({count})",
+      "roleModeSecondary": "2nd ({count})",
+      "rolePrimaryTag": "Primary role",
+      "roleSecondaryTag": "Secondary role",
+      "roles": {
+        "top": "Top",
+        "jungle": "Jungle",
+        "middle": "Mid",
+        "bottom": "Bot",
+        "utility": "Support"
+      }
     },
     "clash": {
       "nowPicking": "NOW PICKING",

@@ -212,7 +212,21 @@
       "take": "ВЗЯТЬ",
       "affordableOnly": "По карману",
       "resetFilters": "Сбросить",
-      "emptyFiltered": "По выбранным фильтрам игроков не найдено"
+      "emptyFiltered": "По выбранным фильтрам игроков не найдено",
+      "sortByRoleShort": "Роль",
+      "sortByRoleHint": "Сортировать пул по приоритетной роли (Топ → Саппорт)",
+      "roleModePriority": "Мейн → 2-я",
+      "roleModePrimary": "Мейн ({count})",
+      "roleModeSecondary": "2-я ({count})",
+      "rolePrimaryTag": "Мейн роль",
+      "roleSecondaryTag": "2-я роль",
+      "roles": {
+        "top": "Топ",
+        "jungle": "Лес",
+        "middle": "Мид",
+        "bottom": "Стрелок",
+        "utility": "Саппорт"
+      }
     },
     "clash": {
       "nowPicking": "СЕЙЧАС ПИКАЕТ",

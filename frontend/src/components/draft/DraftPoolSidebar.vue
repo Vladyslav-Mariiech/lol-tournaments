@@ -3,7 +3,17 @@ import { ref, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
 import DraftPlayerScoutModal from '@/components/draft/DraftPlayerScoutModal.vue'
+import {
+  CANONICAL_ROLES,
+  ROLE_ORDER,
+  extractPlayerRoles,
+  getRoleIconUrl,
+  getRolePercentage,
+  type CanonicalRole,
+} from '@/utils/lolRoles'
 import type { PoolPlayer } from '@/types/draft'
+
+type RolePriorityMode = 'priority' | 'primary' | 'secondary'
 
 const props = defineProps<{
   pool: PoolPlayer[]
@@ -22,8 +32,31 @@ const { t } = useI18n()
 
 const search = ref('')
 const tierFilter = ref<'ALL' | 'HIGH' | 'EMERALD' | 'LOW'>('ALL')
+const selectedRole = ref<'ALL' | CanonicalRole>('ALL')
+const rolePriorityMode = ref<RolePriorityMode>('priority')
+const sortByRole = ref(false)
 const onlyAffordable = ref(false)
 const inspectedPlayer = ref<PoolPlayer | null>(null)
+
+const playerRolesMap = computed(() => {
+  const map = new Map<number, CanonicalRole[]>()
+  for (const p of props.pool) {
+    map.set(p.id, extractPlayerRoles(p.stats?.mainRoles))
+  }
+  return map
+})
+
+function getRoles(player: PoolPlayer): CanonicalRole[] {
+  return playerRolesMap.value.get(player.id) ?? []
+}
+
+function getRoleTooltip(player: PoolPlayer, role: CanonicalRole, idx: number): string {
+  const roleName = t(`draft.pool.roles.${role}`)
+  const tag =
+    idx === 0 ? t('draft.pool.rolePrimaryTag') : t('draft.pool.roleSecondaryTag')
+  const pct = getRolePercentage(player.stats?.rolePercentages, role)
+  return pct !== null ? `${roleName} · ${tag} (${pct}%)` : `${roleName} · ${tag}`
+}
 
 const tierCounts = computed(() => {
   let high = 0
@@ -45,13 +78,77 @@ const tierCounts = computed(() => {
   }
 })
 
+const roleCounts = computed(() => {
+  const counts: Record<CanonicalRole, { total: number; primary: number; secondary: number }> = {
+    top: { total: 0, primary: 0, secondary: 0 },
+    jungle: { total: 0, primary: 0, secondary: 0 },
+    middle: { total: 0, primary: 0, secondary: 0 },
+    bottom: { total: 0, primary: 0, secondary: 0 },
+    utility: { total: 0, primary: 0, secondary: 0 },
+  }
+
+  for (const p of props.pool) {
+    const roles = getRoles(p)
+    if (roles[0]) {
+      counts[roles[0]].total++
+      counts[roles[0]].primary++
+    }
+    if (roles[1]) {
+      counts[roles[1]].total++
+      counts[roles[1]].secondary++
+    }
+  }
+  return counts
+})
+
+const activeRoleStats = computed(() => {
+  if (selectedRole.value === 'ALL') return null
+  return roleCounts.value[selectedRole.value]
+})
+
+const hasActiveFilters = computed(
+  () =>
+    tierFilter.value !== 'ALL' ||
+    selectedRole.value !== 'ALL' ||
+    sortByRole.value ||
+    onlyAffordable.value ||
+    Boolean(search.value.trim()),
+)
+
+function toggleRoleFilter(role: CanonicalRole) {
+  if (selectedRole.value === role) {
+    selectedRole.value = 'ALL'
+  } else {
+    selectedRole.value = role
+    rolePriorityMode.value = 'priority'
+  }
+}
+
+function resetAllFilters() {
+  tierFilter.value = 'ALL'
+  selectedRole.value = 'ALL'
+  rolePriorityMode.value = 'priority'
+  sortByRole.value = false
+  onlyAffordable.value = false
+  search.value = ''
+}
+
 const filteredPool = computed(() => {
   const q = search.value.trim().toLowerCase()
-  return props.pool.filter((p) => {
+  const activeRole = selectedRole.value
+
+  const matched = props.pool.filter((p) => {
     if (props.isBudgetMode && onlyAffordable.value && !p.canAfford) return false
     if (tierFilter.value === 'HIGH' && p.tierOrder < 6) return false
     if (tierFilter.value === 'EMERALD' && p.tier !== 'Emerald') return false
     if (tierFilter.value === 'LOW' && p.tierOrder > 4) return false
+
+    if (activeRole !== 'ALL') {
+      const roles = getRoles(p)
+      if (rolePriorityMode.value === 'primary' && roles[0] !== activeRole) return false
+      if (rolePriorityMode.value === 'secondary' && roles[1] !== activeRole) return false
+      if (rolePriorityMode.value === 'priority' && !roles.includes(activeRole)) return false
+    }
 
     if (!q) return true
     const inMain =
@@ -59,6 +156,30 @@ const filteredPool = computed(() => {
     const inAlts = (p.secondaryAccounts || []).some((a) => a.riotId.toLowerCase().includes(q))
     return inMain || inAlts
   })
+
+  if (activeRole !== 'ALL' && rolePriorityMode.value === 'priority') {
+    return [...matched].sort((a, b) => {
+      const aPrimary = getRoles(a)[0] === activeRole ? 0 : 1
+      const bPrimary = getRoles(b)[0] === activeRole ? 0 : 1
+      return aPrimary - bPrimary
+    })
+  }
+
+  if (activeRole === 'ALL' && sortByRole.value) {
+    return [...matched].sort((a, b) => {
+      const rolesA = getRoles(a)
+      const rolesB = getRoles(b)
+      const primA = rolesA[0] ? ROLE_ORDER[rolesA[0]] : 99
+      const primB = rolesB[0] ? ROLE_ORDER[rolesB[0]] : 99
+      if (primA !== primB) return primA - primB
+
+      const secA = rolesA[1] ? ROLE_ORDER[rolesA[1]] : 99
+      const secB = rolesB[1] ? ROLE_ORDER[rolesB[1]] : 99
+      return secA - secB
+    })
+  }
+
+  return matched
 })
 
 function splitName(full: string): { name: string; tag: string } {
@@ -84,7 +205,6 @@ function handleDirectTake(player: PoolPlayer) {
   }
   emit('pick', player)
 }
-
 </script>
 
 <template>
@@ -149,9 +269,75 @@ function handleDirectTake(player: PoolPlayer) {
         </button>
       </div>
 
-      <!-- Фильтр «По карману» в бюджетном режиме -->
-      <div v-if="isBudgetMode" class="afford-filter-row">
+      <!-- Фильтр по ролям + сортировка по линиям -->
+      <div class="role-filter-row">
+        <div class="role-buttons-group">
+          <button
+            v-for="role in CANONICAL_ROLES"
+            :key="role"
+            type="button"
+            class="role-filter-btn"
+            :class="{
+              active: selectedRole === role,
+              empty: roleCounts[role].total === 0,
+            }"
+            :title="`${t(`draft.pool.roles.${role}`)} (${roleCounts[role].primary} / ${roleCounts[role].secondary})`"
+            @click="toggleRoleFilter(role)"
+          >
+            <img
+              :src="getRoleIconUrl(role)"
+              :alt="t(`draft.pool.roles.${role}`)"
+              class="role-filter-ico"
+            />
+            <span class="role-filter-cnt">{{ roleCounts[role].total }}</span>
+          </button>
+        </div>
+
         <button
+          v-if="selectedRole === 'ALL'"
+          type="button"
+          class="role-sort-btn"
+          :class="{ active: sortByRole }"
+          :title="t('draft.pool.sortByRoleHint')"
+          @click="sortByRole = !sortByRole"
+        >
+          <span>⇅</span>
+          <span>{{ t('draft.pool.sortByRoleShort') }}</span>
+        </button>
+      </div>
+
+      <!-- Режим приоритета при выбранной роли (Мейн -> 2-я / Только мейн / 2-я роль) -->
+      <div v-if="selectedRole !== 'ALL' && activeRoleStats" class="role-priority-bar">
+        <button
+          type="button"
+          class="prio-pill"
+          :class="{ active: rolePriorityMode === 'priority' }"
+          @click="rolePriorityMode = 'priority'"
+        >
+          {{ t('draft.pool.roleModePriority') }}
+        </button>
+        <button
+          type="button"
+          class="prio-pill"
+          :class="{ active: rolePriorityMode === 'primary' }"
+          @click="rolePriorityMode = 'primary'"
+        >
+          {{ t('draft.pool.roleModePrimary', { count: activeRoleStats.primary }) }}
+        </button>
+        <button
+          type="button"
+          class="prio-pill"
+          :class="{ active: rolePriorityMode === 'secondary' }"
+          @click="rolePriorityMode = 'secondary'"
+        >
+          {{ t('draft.pool.roleModeSecondary', { count: activeRoleStats.secondary }) }}
+        </button>
+      </div>
+
+      <!-- Фильтр «По карману» и сброс -->
+      <div v-if="isBudgetMode || hasActiveFilters" class="afford-filter-row">
+        <button
+          v-if="isBudgetMode"
           type="button"
           class="afford-toggle"
           :class="{ active: onlyAffordable }"
@@ -161,16 +347,13 @@ function handleDirectTake(player: PoolPlayer) {
           <span>{{ t('draft.pool.affordableOnly') }}</span>
           <span class="afford-cnt">{{ tierCounts.affordable }}</span>
         </button>
+        <span v-else></span>
 
         <button
-          v-if="tierFilter !== 'ALL' || onlyAffordable || search"
+          v-if="hasActiveFilters"
           type="button"
           class="reset-filters-link"
-          @click="
-            tierFilter = 'ALL';
-            onlyAffordable = false;
-            search = '';
-          "
+          @click="resetAllFilters"
         >
           {{ t('draft.pool.resetFilters') }}
         </button>
@@ -224,6 +407,25 @@ function handleDirectTake(player: PoolPlayer) {
 
           <div class="sub-line">
             <span class="rank-lbl" :class="`r-${player.tierSlug}`">{{ player.lolRank }}</span>
+
+            <span v-if="getRoles(player).length" class="pool-role-badges">
+              <span
+                v-for="(role, rIdx) in getRoles(player)"
+                :key="role"
+                class="pool-role-badge"
+                :class="{
+                  secondary: rIdx > 0,
+                  highlighted: selectedRole === role,
+                }"
+                :title="getRoleTooltip(player, role, rIdx)"
+              >
+                <img
+                  :src="getRoleIconUrl(role)"
+                  :alt="t(`draft.pool.roles.${role}`)"
+                  class="pool-role-ico"
+                />
+              </span>
+            </span>
           </div>
         </div>
 
@@ -268,7 +470,7 @@ function handleDirectTake(player: PoolPlayer) {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 7px;
   margin-bottom: 8px;
 }
 
@@ -323,7 +525,7 @@ function handleDirectTake(player: PoolPlayer) {
   background: transparent;
   border: 0;
   color: #f4f1f8;
-  padding: 7px 7px;
+  padding: 6px 7px;
   font-size: 12.5px;
   outline: none;
 }
@@ -389,6 +591,127 @@ function handleDirectTake(player: PoolPlayer) {
   font-size: 9.5px;
   font-weight: 700;
   opacity: 0.72;
+}
+
+/* Полоска выбора ролей и сортировки */
+.role-filter-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+}
+
+.role-buttons-group {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  flex: 1;
+}
+
+.role-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  height: 26px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #9892a6;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.role-filter-btn:hover {
+  color: #f4f1f8;
+  border-color: rgba(216, 195, 165, 0.35);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.role-filter-btn.active {
+  background: rgba(216, 195, 165, 0.17);
+  border-color: rgba(216, 195, 165, 0.62);
+  color: #f5e6cf;
+}
+
+.role-filter-btn.empty {
+  opacity: 0.4;
+}
+
+.role-filter-ico {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.role-filter-cnt {
+  font-size: 9.5px;
+  opacity: 0.8;
+}
+
+.role-sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #9892a6;
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.role-sort-btn:hover {
+  color: #f4f1f8;
+  border-color: rgba(216, 195, 165, 0.35);
+}
+
+.role-sort-btn.active {
+  background: rgba(216, 195, 165, 0.17);
+  border-color: rgba(216, 195, 165, 0.62);
+  color: #f5e6cf;
+}
+
+.role-priority-bar {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.prio-pill {
+  padding: 4px 5px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #9892a6;
+  font-size: 10px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.prio-pill:hover {
+  color: #f4f1f8;
+  border-color: rgba(255, 255, 255, 0.2);
+}
+
+.prio-pill.active {
+  background: rgba(216, 195, 165, 0.15);
+  border-color: rgba(216, 195, 165, 0.5);
+  color: #f5e6cf;
 }
 
 .afford-filter-row {
@@ -537,7 +860,7 @@ function handleDirectTake(player: PoolPlayer) {
 .sub-line {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   margin-top: 2px;
   font-size: 11px;
   color: #9892a6;
@@ -545,6 +868,47 @@ function handleDirectTake(player: PoolPlayer) {
 
 .rank-lbl {
   font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pool-role-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.pool-role-badge {
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(216, 195, 165, 0.12);
+  border: 1px solid rgba(216, 195, 165, 0.32);
+}
+
+.pool-role-badge.secondary {
+  opacity: 0.56;
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.1);
+  filter: grayscale(0.35);
+}
+
+.pool-role-badge.highlighted {
+  opacity: 1;
+  filter: none;
+  background: rgba(216, 195, 165, 0.24);
+  border-color: rgba(216, 195, 165, 0.75);
+}
+
+.pool-role-ico {
+  width: 12px;
+  height: 12px;
+  object-fit: contain;
 }
 
 .r-challenger { color: #38bdf8; }
