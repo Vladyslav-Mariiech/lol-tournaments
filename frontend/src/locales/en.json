@@ -428,11 +428,51 @@
     "pollingSync": "SYNC",
     "draftModeBudget": "Salary Cap · {budget} pts",
     "draftModeFree": "Free Draft",
+    "heroActions": {
+      "openDraft": "Open Draft",
+      "openBracket": "Open Bracket",
+      "draftLockedHint": "Unlocks once the player draft begins",
+      "bracketLockedHint": "Unlocks after the draft concludes and the bracket starts"
+    },
     "meta": {
       "startTime": "Match Start",
       "poolSlots": "Players in Pool",
       "readyCaptains": "Captain Candidates",
-      "fillProgress": "Bracket Fill"
+      "fillProgress": "Bracket Fill",
+      "bracketMatches": "Bracket Matches",
+      "bracketTeams": "Teams in Bracket"
+    },
+    "podium": {
+      "eyebrow": "Tournament Results",
+      "title": "Podium",
+      "first": "1st Place",
+      "second": "2nd Place",
+      "third": "3rd Place"
+    },
+    "bracketSummary": {
+      "title": "Bracket Matches",
+      "openFull": "Full Bracket",
+      "statusReady": "Ready",
+      "statusCompleted": "Completed",
+      "statusPending": "Pending",
+      "tbd": "TBD",
+      "noDrafter": "No drafter",
+      "openDrafter": "Draft",
+      "openMatchInBracket": "In Bracket",
+      "stages": {
+        "winners": "Upper Bracket",
+        "losers": "Lower Bracket",
+        "grandFinal": "Grand Final",
+        "thirdPlace": "3rd Place Match"
+      }
+    },
+    "draftMeta": {
+      "eyebrow": "Tournament Meta",
+      "title": "Champion Draft Statistics",
+      "gamesCount": "Games: {count}",
+      "topPicks": "Most Picked",
+      "topBans": "Most Banned",
+      "topPresence": "Highest Presence (P+B)"
     },
     "timeline": {
       "title": "Schedule Stages",
@@ -486,7 +526,17 @@
       "meBadge": "YOU",
       "captainCandidate": "★ Captain Candidate",
       "regularPlayer": "Player",
+      "sortByReg": "Sort by registration order",
       "sortByRank": "Sort by rank",
+      "sortByCaptain": "Sort by captain willingness",
+      "showingRange": "Showing {from}–{to} of {total}",
+      "viewMode": "List pagination mode",
+      "modePages": "Pages",
+      "modeLoadMore": "Load more",
+      "prevPage": "Prev",
+      "nextPage": "Next",
+      "loadMoreBtn": "Load {count} more ({remaining} left)",
+      "collapseBtn": "Collapse",
       "colRolesPool": "Roles & Pool",
       "gamesShort": "games",
       "masteryPoints": "{points} mastery pts",
