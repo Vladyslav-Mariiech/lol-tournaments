@@ -149,7 +149,11 @@
             "completeAllLabel": "Завершить автопиком",
             "resetConfirmPrompt": "Сбросить весь драфт?",
             "confirmYes": "Да, сбросить",
-            "confirmCancel": "Отмена"
+            "confirmCancel": "Отмена",
+            "completedShort": "Драфт завершён",
+            "backToOverviewShort": "К обзору →",
+            "showPoolHint": "Показать оставшихся игроков пула",
+            "hidePoolHint": "Скрыть панель свободного пула"
         },
         "setup": {
             "poolCount": "Участников в пуле:",
@@ -572,7 +576,9 @@
             "seed": "ПОСЕВ #{seed}",
             "budgetSpent": "{spent} / {budget} pts",
             "captainTag": "Капитан"
-        }
+        },
+        "adminModerationDesc": "Проверка поданных заявок, ручная корректировка стоимости и управление составом участников.",
+        "adminModerationCta": "Открыть модерацию заявок"
     },
     "adminRegistrations": {
         "backToAdmin": "← Админ-панель",

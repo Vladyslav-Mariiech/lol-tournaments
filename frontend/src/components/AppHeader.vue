@@ -54,13 +54,8 @@ const currentLocaleOption = computed<LocaleOption>(() => {
   )
 })
 
-const activeTournamentSection = computed(() => {
-  if (route.name === 'admin-registrations') return 'registrations'
-  if (route.name === 'tournament-draft') return 'draft'
-  if (route.name === 'tournament-bracket') return 'bracket'
-  if (route.name === 'champion-drafter-room') return null
-  return 'overview'
-})
+const isTournamentOverview = computed(() => route.name === 'tournament-detail')
+const isDrafterRoom = computed(() => route.name === 'champion-drafter-room')
 
 function setLocale(lang: AppLocale) {
   locale.value = lang
@@ -157,19 +152,23 @@ onUnmounted(() => {
       <template v-if="tournamentNav">
         <router-link
           :to="
-            route.name === 'champion-drafter-room'
+            isDrafterRoom
               ? `/tournaments/${tournamentNav.id}/bracket`
-              : '/tournaments'
+              : isTournamentOverview
+                ? '/tournaments'
+                : `/tournaments/${tournamentNav.id}`
           "
           class="back-tournaments-link"
-          :class="{ 'is-bracket-return': route.name === 'champion-drafter-room' }"
+          :class="{ 'is-context-return': !isTournamentOverview }"
         >
           <span class="back-arrow">←</span>
           <span>
             {{
-              route.name === 'champion-drafter-room'
+              isDrafterRoom
                 ? t('header.backToBracket')
-                : t('header.allTournamentsShort')
+                : isTournamentOverview
+                  ? t('header.allTournamentsShort')
+                  : t('tournamentNav.overview')
             }}
           </span>
         </router-link>
@@ -213,61 +212,6 @@ onUnmounted(() => {
       </template>
     </div>
 
-    <!-- ЦЕНТР (ТОЛЬКО ВНУТРИ ТУРНИРА): Этапы турнира + админ-заявки -->
-    <nav
-      v-if="tournamentNav"
-      class="tournament-stage-nav"
-      aria-label="Tournament stages"
-    >
-      <router-link
-        :to="`/tournaments/${tournamentNav.id}`"
-        class="stage-tab"
-        :class="{ active: activeTournamentSection === 'overview' }"
-        @mouseenter="workspaceStore.fetchHub(tournamentNav.id)"
-      >
-        {{ t('tournamentNav.overview') }}
-      </router-link>
-
-      <router-link
-        :to="`/tournaments/${tournamentNav.id}/draft`"
-        class="stage-tab"
-        :class="{ active: activeTournamentSection === 'draft' }"
-        @mouseenter="workspaceStore.fetchDraft(tournamentNav.id)"
-      >
-        <span v-if="tournamentNav.isDraftLive" class="stage-live-dot" aria-hidden="true"></span>
-        <span>{{ t('tournamentNav.draftRoom') }}</span>
-      </router-link>
-
-      <router-link
-        :to="`/tournaments/${tournamentNav.id}/bracket`"
-        class="stage-tab"
-        :class="{ active: activeTournamentSection === 'bracket' }"
-        @mouseenter="workspaceStore.fetchBracket(tournamentNav.id)"
-      >
-        <span v-if="tournamentNav.isBracketLive" class="stage-live-dot" aria-hidden="true"></span>
-        <span>{{ t('tournamentNav.bracket') }}</span>
-      </router-link>
-
-      <template v-if="authStore.isAdmin">
-        <span class="stage-sep" aria-hidden="true"></span>
-
-        <router-link
-          :to="`/admin/tournaments/${tournamentNav.id}/registrations`"
-          class="stage-tab admin-stage"
-          :class="{ active: activeTournamentSection === 'registrations' }"
-          @mouseenter="workspaceStore.fetchRegistrations(tournamentNav.id)"
-        >
-          <span>{{ t('tournamentNav.registrations') }}</span>
-          <span
-            v-if="typeof tournamentNav.registrationsCount === 'number'"
-            class="stage-count"
-          >
-            {{ tournamentNav.registrationsCount }}
-          </span>
-        </router-link>
-      </template>
-    </nav>
-
     <!-- ПРАВАЯ ЧАСТЬ: Компактный выбор локали (без эмодзи) + профиль -->
     <div class="topbar-right">
       <div
@@ -275,33 +219,6 @@ onUnmounted(() => {
         id="header-draft-controls-slot"
         class="header-draft-controls-slot"
       ></div>
-
-      <!-- Мобильное меню разделов турнира -->
-      <div v-if="tournamentNav" class="mobile-stage-dropdown dropdown-wrapper">
-        <button type="button" class="compact-pill-btn" @click.stop="toggleMobileTournamentMenu">
-          <span>{{ t(`tournamentNav.${activeTournamentSection === 'draft' ? 'draftRoom' : (activeTournamentSection || 'bracket')}`) }}</span>
-          <span class="chevron" :class="{ open: showMobileTournamentMenu }">▾</span>
-        </button>
-
-        <div v-if="showMobileTournamentMenu" class="topbar-dropdown right-dropdown">
-          <router-link :to="`/tournaments/${tournamentNav.id}`" @click="closeAllMenus">
-            {{ t('tournamentNav.overview') }}
-          </router-link>
-          <router-link :to="`/tournaments/${tournamentNav.id}/draft`" @click="closeAllMenus">
-            {{ t('tournamentNav.draftRoom') }}
-          </router-link>
-          <router-link :to="`/tournaments/${tournamentNav.id}/bracket`" @click="closeAllMenus">
-            {{ t('tournamentNav.bracket') }}
-          </router-link>
-          <router-link
-            v-if="authStore.isAdmin"
-            :to="`/admin/tournaments/${tournamentNav.id}/registrations`"
-            @click="closeAllMenus"
-          >
-            {{ t('tournamentNav.registrations') }}
-          </router-link>
-        </div>
-      </div>
 
       <!-- Масштабируемый дропдаун выбора языка -->
       <div class="dropdown-wrapper">
@@ -555,14 +472,14 @@ onUnmounted(() => {
   border-color: rgba(216, 195, 165, 0.35);
 }
 
-.back-tournaments-link.is-bracket-return {
+.back-tournaments-link.is-context-return {
   color: #f3e7d3;
   font-weight: 700;
   background: rgba(216, 195, 165, 0.13);
   border-color: rgba(216, 195, 165, 0.42);
 }
 
-.back-tournaments-link.is-bracket-return:hover {
+.back-tournaments-link.is-context-return:hover {
   color: #ffffff;
   background: rgba(216, 195, 165, 0.22);
   border-color: rgba(216, 195, 165, 0.78);
@@ -581,7 +498,7 @@ onUnmounted(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 240px;
+  max-width: 340px;
   user-select: none;
 }
 

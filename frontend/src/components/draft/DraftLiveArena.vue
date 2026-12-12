@@ -41,8 +41,25 @@ let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
 const isBudgetMode = computed(() => props.state.tournament.draftMode === 'budget')
 
-const showPoolSidebar = computed(() =>
+const isPoolManuallyExpanded = ref(false)
+
+const hasPoolDrawer = computed(() =>
   Boolean(props.state.initialized && (props.state.pool.length > 0 || props.state.currentPick)),
+)
+
+const isPoolExpanded = computed(() => {
+  if (!hasPoolDrawer.value) return false
+  if (props.state.currentPick) return true
+  return isPoolManuallyExpanded.value
+})
+
+watch(
+  () => Boolean(props.state.currentPick),
+  (isActive) => {
+    if (!isActive) {
+      isPoolManuallyExpanded.value = false
+    }
+  },
 )
 
 const showSecondaryHudBar = computed(() => props.state.teams.length > 4)
@@ -242,17 +259,43 @@ onUnmounted(() => {
         <strong class="hlp-team">{{ shortTeamLabel(state.currentPick.teamName) }}</strong>
       </button>
 
-      <div v-else class="header-completed-group">
-        <span class="hlp-done">✓ {{ t('draft.command.completed') }}</span>
-        <router-link :to="`/tournaments/${tournamentId}/bracket`" class="hlp-bracket-btn">
-          {{ t('draft.header.goToBracket') }}
-        </router-link>
+      <div v-else class="header-completed-pill">
+        <span class="hlp-done-dot" aria-hidden="true"></span>
+        <span class="hlp-done">{{ t('draft.header.completedShort') }}</span>
       </div>
     </Teleport>
 
     <!-- Компактные кнопки управления драфтом в правой части AppHeader -->
     <Teleport v-if="headerSlotsReady" to="#header-draft-controls-slot">
       <div class="header-draft-actions">
+        <!-- Переключатель выдвижного пула после окончания драфта -->
+        <button
+          v-if="hasPoolDrawer && !state.currentPick"
+          type="button"
+          class="hdr-pool-toggle"
+          :class="{ active: isPoolExpanded }"
+          :title="isPoolExpanded ? t('draft.header.hidePoolHint') : t('draft.header.showPoolHint')"
+          @click="isPoolManuallyExpanded = !isPoolManuallyExpanded"
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+            <circle cx="9" cy="7" r="4" />
+            <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+            <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+          </svg>
+          <span class="hpt-count">{{ state.pool.length }}</span>
+        </button>
+
         <!-- Журнал пиков -->
         <button
           type="button"
@@ -488,10 +531,10 @@ onUnmounted(() => {
     </Teleport>
 
     <!-- РАБОЧАЯ АРЕНА КОМАНД И ПУЛА -->
-    <div class="arena-workspace" :class="{ 'full-showcase': !showPoolSidebar }">
+    <div class="arena-workspace" :class="{ 'pool-collapsed': !isPoolExpanded }">
       <div ref="teamsColumnRef" class="teams-column" @scroll.passive="onTeamsScroll">
         <div
-          v-if="!showPoolSidebar && playerStatusBadge"
+          v-if="!isPoolExpanded && playerStatusBadge"
           class="inline-player-status"
           :class="`tone-${playerStatusBadge.tone}`"
         >
@@ -513,17 +556,25 @@ onUnmounted(() => {
         />
       </div>
 
-      <DraftPoolSidebar
-        v-if="showPoolSidebar"
-        :pool="state.pool"
-        :can-user-pick="canUserPick"
-        :is-budget-mode="isBudgetMode"
-        :is-busy="isBusy"
-        :current-user-id="currentUserId"
-        :player-status="playerStatusBadge"
-        @pick="handlePick"
-        @hover-player="(p) => (hoveredPlayer = p)"
-      />
+      <div
+        v-if="hasPoolDrawer"
+        class="pool-drawer-shell"
+        :class="{ collapsed: !isPoolExpanded }"
+        :aria-hidden="!isPoolExpanded"
+      >
+        <div class="pool-drawer-inner">
+          <DraftPoolSidebar
+            :pool="state.pool"
+            :can-user-pick="canUserPick"
+            :is-budget-mode="isBudgetMode"
+            :is-busy="isBusy"
+            :current-user-id="currentUserId"
+            :player-status="playerStatusBadge"
+            @pick="handlePick"
+            @hover-player="(p) => (hoveredPlayer = p)"
+          />
+        </div>
+      </div>
     </div>
 
     <DraftPlayerScoutModal
@@ -608,34 +659,31 @@ onUnmounted(() => {
   font-weight: 700;
 }
 
-.header-completed-group {
+.header-completed-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(52, 211, 153, 0.1);
+  border: 1px solid rgba(52, 211, 153, 0.3);
+  white-space: nowrap;
+}
+
+.hlp-done-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.8);
+  flex-shrink: 0;
 }
 
 .hlp-done {
   font-size: 11.5px;
   font-weight: 700;
   color: #6ee7b7;
-}
-
-.hlp-bracket-btn {
-  display: inline-flex;
-  align-items: center;
-  height: 26px;
-  padding: 0 10px;
-  border-radius: 6px;
-  background: #e11d48;
-  color: #fff;
-  font-size: 11px;
-  font-weight: 700;
-  text-decoration: none;
-  transition: background 0.16s ease;
-}
-
-.hlp-bracket-btn:hover {
-  background: #be123c;
 }
 
 .header-draft-actions {
@@ -913,6 +961,40 @@ onUnmounted(() => {
 /* =========================================================
    РАБОЧАЯ АРЕНА КОМАНД И ПУЛА
    ========================================================= */
+.hdr-pool-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgba(16, 14, 24, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #c5bfd1;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.hdr-pool-toggle:hover {
+  color: #f4f1f8;
+  border-color: rgba(216, 195, 165, 0.42);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.hdr-pool-toggle.active {
+  border-color: rgba(216, 195, 165, 0.5);
+  background: rgba(216, 195, 165, 0.15);
+  color: #f5e6cf;
+}
+
+.hpt-count {
+  font-size: 11px;
+  font-weight: 800;
+  color: #d8c3a5;
+}
+
 .arena-workspace {
   flex: 1;
   min-height: 0;
@@ -922,10 +1004,40 @@ onUnmounted(() => {
   align-items: stretch;
   overflow: hidden;
   padding-top: 4px;
+  transition:
+    grid-template-columns 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    gap 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.arena-workspace.full-showcase {
-  grid-template-columns: 1fr;
+.arena-workspace.pool-collapsed {
+  grid-template-columns: minmax(0, 1fr) 0px;
+  gap: 0px;
+}
+
+.pool-drawer-shell {
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  opacity: 1;
+  transform: translateX(0);
+  transition:
+    opacity 0.24s ease,
+    transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.pool-drawer-shell.collapsed {
+  opacity: 0;
+  transform: translateX(22px);
+  pointer-events: none;
+}
+
+.pool-drawer-inner {
+  width: clamp(360px, 24vw, 420px);
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .teams-column {
@@ -935,17 +1047,38 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 2px 8px 18px 4px;
+  padding: 2px 10px 16px 4px;
   scroll-behavior: smooth;
+  scrollbar-width: auto;
+}
+
+.arena-workspace.pool-collapsed .teams-column {
+  padding-left: max(1.5vw, calc((100vw - 1840px) / 2));
+  padding-right: max(1.5vw, calc((100vw - 1840px) / 2));
 }
 
 .teams-column::-webkit-scrollbar {
-  width: 6px;
+  width: 4px;
+}
+
+.teams-column::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+.teams-column::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .teams-column::-webkit-scrollbar-thumb {
-  background: rgba(216, 195, 165, 0.22);
+  background: rgba(255, 255, 255, 0.1);
   border-radius: 999px;
+  transition: background-color 0.2s ease;
+}
+
+.teams-column:hover::-webkit-scrollbar-thumb {
+  background: rgba(216, 195, 165, 0.28);
 }
 
 .inline-player-status {

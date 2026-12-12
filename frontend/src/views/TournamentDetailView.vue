@@ -277,6 +277,23 @@ onMounted(async () => {
             @withdraw="withdrawRegistration"
           />
 
+          <div v-if="authStore.isAdmin" class="sidebar-card admin-mod-card">
+            <div class="admin-mod-head">
+              <span class="sidebar-card-title" style="margin-bottom: 0">
+                {{ t('tournamentNav.registrations') }}
+              </span>
+              <span class="admin-mod-badge">{{ participants.length }}</span>
+            </div>
+            <p class="admin-mod-desc">{{ t('tournamentHub.adminModerationDesc') }}</p>
+            <router-link
+              :to="`/admin/tournaments/${tournamentId}/registrations`"
+              class="admin-mod-btn"
+            >
+              <span>{{ t('tournamentHub.adminModerationCta') }}</span>
+              <span aria-hidden="true">→</span>
+            </router-link>
+          </div>
+
           <div class="sidebar-card">
             <div class="sidebar-card-title">{{ t('tournamentHub.timeline.title') }}</div>
             <TournamentStageTimeline :hub="hub" orientation="vertical" />
@@ -540,4 +557,59 @@ onMounted(async () => {
     min-width: 180px;
   }
 }
+.admin-mod-card {
+  border-color: rgba(225, 29, 72, 0.28);
+  background:
+    radial-gradient(ellipse 80% 90% at 100% 0%, rgba(225, 29, 72, 0.1) 0%, transparent 70%),
+    rgba(14, 12, 22, 0.94);
+}
+
+.admin-mod-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.admin-mod-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: rgba(225, 29, 72, 0.2);
+  border: 1px solid rgba(251, 113, 133, 0.45);
+  color: #fda4af;
+}
+
+.admin-mod-desc {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #9892a6;
+}
+
+.admin-mod-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 9px 13px;
+  border-radius: 8px;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffe4e6;
+  background: rgba(225, 29, 72, 0.2);
+  border: 1px solid rgba(251, 113, 133, 0.48);
+  transition: all 0.16s ease;
+}
+
+.admin-mod-btn:hover {
+  background: #e11d48;
+  border-color: #fb7185;
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
 </style>
