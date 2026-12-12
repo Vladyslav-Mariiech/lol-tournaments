@@ -21,6 +21,7 @@ class AuthController extends AbstractController
 
         return $this->json([
             'authenticated' => true,
+            'isDev' => $this->getParameter('kernel.environment') === 'dev',
             'user' => [
                 'id' => $user->getId(),
                 'discordId' => $user->getDiscordId(),

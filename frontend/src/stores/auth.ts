@@ -71,6 +71,7 @@ export const useAuthStore = defineStore('auth', () => {
   const accounts = ref<LolAccount[]>([])
   const accountsLoaded = ref<boolean>(false)
   const isAuthenticated = ref<boolean>(false)
+  const isDev = ref<boolean>(import.meta.env.DEV)
   const isLoading = ref<boolean>(true)
   const isInitialized = ref<boolean>(false)
 
@@ -141,6 +142,9 @@ export const useAuthStore = defineStore('auth', () => {
 
         if (response.ok) {
           const data = await response.json()
+          if (typeof data.isDev === 'boolean') {
+            isDev.value = data.isDev
+          }
           if (data.authenticated) {
             user.value = data.user
             isAuthenticated.value = true
@@ -191,6 +195,7 @@ export const useAuthStore = defineStore('auth', () => {
     accountsLoaded,
     primaryAccount,
     isAuthenticated,
+    isDev,
     isLoading,
     isInitialized,
     isAdmin,
