@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import DrafterJoinModal from '@/components/drafter/DrafterJoinModal.vue'
 import { loadChampionCatalog } from '@/utils/championCatalog'
@@ -16,6 +17,7 @@ import type {
 
 const route = useRoute()
 const authStore = useAuthStore()
+const workspaceStore = useTournamentWorkspaceStore()
 const { t, locale } = useI18n({ useScope: 'global' })
 
 const slug = computed(() => String(route.params.slug || ''))
@@ -500,7 +502,23 @@ onMounted(async () => {
   timerInterval = window.setInterval(updateCountdown, 250)
 })
 
+watch(
+  () => session.value?.tournamentMatch?.tournamentId ?? null,
+  (tournamentId) => {
+    workspaceStore.setActiveDrafterTournamentId(tournamentId)
+    if (tournamentId) {
+      if (slug.value) {
+        workspaceStore.rememberDrafterTournament(slug.value, tournamentId)
+      }
+      void workspaceStore.fetchHub(tournamentId)
+      void workspaceStore.fetchBracket(tournamentId)
+    }
+  },
+  { immediate: true },
+)
+
 onUnmounted(() => {
+  workspaceStore.setActiveDrafterTournamentId(null)
   if (timerInterval !== null) {
     window.clearInterval(timerInterval)
   }
@@ -529,62 +547,13 @@ onUnmounted(() => {
         </div>
 
         <div class="dr-center-status">
-          <div class="dr-meta-pills">
-            <span class="dr-mode-pill">{{ session.mode.toUpperCase() }}</span>
-
-            <router-link
-              v-if="session.tournamentMatch?.tournamentId"
-              :to="`/tournaments/${session.tournamentMatch.tournamentId}/bracket`"
-              class="dr-bracket-link"
-            >
-              {{
-                t('championDrafter.room.backToBracket', {
-                  num: session.tournamentMatch.displayOrder,
-                })
-              }}
-            </router-link>
-
-            <button type="button" class="dr-tool-btn" @click="copyShareLink">
-              {{ linkCopied ? t('championDrafter.room.linkCopied') : t('championDrafter.room.copyLink') }}
-            </button>
-
-            <button type="button" class="dr-tool-btn" @click="isJoinModalOpen = true">
-              {{
-                session.myTeam
-                  ? t('championDrafter.room.youDraftingBadge', {
-                      team: session.myTeam === 'team1' ? session.team1Name : session.team2Name,
-                    })
-                  : t('championDrafter.room.spectatingBadge')
-              }}
-            </button>
-
-            <button
-              v-if="authStore.isAdmin && !session.hasBot && session.status !== 'completed'"
-              type="button"
-              class="dr-tool-btn bot-trigger"
-              :disabled="isBusy"
-              @click="handleAttachBot"
-            >
-              {{ t('championDrafter.room.addBotBtn') }}
-            </button>
-
-            <span v-else-if="session.hasBot" class="dr-bot-active-pill">
-              {{ t('championDrafter.room.botActiveBadge') }}
-            </span>
-
-            <button
-              v-if="
-                session.myTeam &&
-                (activeGame.status === 'waiting_ready' || activeGame.status === 'side_select')
-              "
-              type="button"
-              class="dr-tool-btn"
-              :disabled="isBusy"
-              @click="handleSwapSides"
-            >
-              ⇄ {{ t('championDrafter.room.swapSides') }}
-            </button>
-          </div>
+          <span v-if="session.tournamentMatch" class="dr-match-eyebrow">
+            {{
+              t('championDrafter.room.matchBadge', {
+                num: session.tournamentMatch.displayOrder,
+              })
+            }}
+          </span>
 
           <div v-if="activeGame.status === 'in_progress' && activeGame.currentStep" class="dr-turn-banner">
             <span class="dr-phase-tag" :class="activeGame.currentStep.action">
@@ -815,6 +784,52 @@ onUnmounted(() => {
                 <span v-if="seriesLockedSet.has(champ.id)" class="dr-lock-badge">F</span>
               </div>
               <span>{{ champ.name }}</span>
+            </button>
+          </div>
+
+          <!-- НИЖНЯЯ ПАНЕЛЬ НАСТРОЕК КОМНАТЫ -->
+          <div class="dr-center-footer">
+            <span class="dr-mode-pill">{{ session.mode.toUpperCase() }}</span>
+
+            <button type="button" class="dr-tool-btn" @click="copyShareLink">
+              {{ linkCopied ? t('championDrafter.room.linkCopied') : t('championDrafter.room.copyLink') }}
+            </button>
+
+            <button type="button" class="dr-tool-btn" @click="isJoinModalOpen = true">
+              {{
+                session.myTeam
+                  ? t('championDrafter.room.youDraftingBadge', {
+                      team: session.myTeam === 'team1' ? session.team1Name : session.team2Name,
+                    })
+                  : t('championDrafter.room.spectatingBadge')
+              }}
+            </button>
+
+            <button
+              v-if="authStore.isAdmin && !session.hasBot && session.status !== 'completed'"
+              type="button"
+              class="dr-tool-btn bot-trigger"
+              :disabled="isBusy"
+              @click="handleAttachBot"
+            >
+              {{ t('championDrafter.room.addBotBtn') }}
+            </button>
+
+            <span v-else-if="session.hasBot" class="dr-bot-active-pill">
+              {{ t('championDrafter.room.botActiveBadge') }}
+            </span>
+
+            <button
+              v-if="
+                session.myTeam &&
+                (activeGame.status === 'waiting_ready' || activeGame.status === 'side_select')
+              "
+              type="button"
+              class="dr-tool-btn"
+              :disabled="isBusy"
+              @click="handleSwapSides"
+            >
+              ⇄ {{ t('championDrafter.room.swapSides') }}
             </button>
           </div>
         </section>
@@ -1110,12 +1125,23 @@ onUnmounted(() => {
   gap: 7px;
 }
 
-.dr-meta-pills {
+.dr-match-eyebrow {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #9e97ad;
+}
+
+.dr-center-footer {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 8px;
 }
 
 .dr-mode-pill {
@@ -1128,8 +1154,7 @@ onUnmounted(() => {
   color: #d8c3a5;
 }
 
-.dr-tool-btn,
-.dr-bracket-link {
+.dr-tool-btn {
   padding: 4px 10px;
   border-radius: 7px;
   border: 1px solid rgba(255, 255, 255, 0.11);
@@ -1142,8 +1167,7 @@ onUnmounted(() => {
   transition: all 0.15s ease;
 }
 
-.dr-tool-btn:hover,
-.dr-bracket-link:hover {
+.dr-tool-btn:hover {
   border-color: rgba(216, 195, 165, 0.45);
   color: #f4f1f8;
 }
@@ -1474,7 +1498,7 @@ onUnmounted(() => {
 
 .dr-champ-grid {
   flex: 1;
-  max-height: 440px;
+  max-height: 405px;
   overflow-y: auto;
   padding-top: 12px;
   display: grid;

@@ -58,6 +58,7 @@ const activeTournamentSection = computed(() => {
   if (route.name === 'admin-registrations') return 'registrations'
   if (route.name === 'tournament-draft') return 'draft'
   if (route.name === 'tournament-bracket') return 'bracket'
+  if (route.name === 'champion-drafter-room') return null
   return 'overview'
 })
 
@@ -154,9 +155,23 @@ onUnmounted(() => {
     <!-- ЛЕВАЯ ЧАСТЬ: Бренд или контекст текущего турнира -->
     <div class="topbar-left">
       <template v-if="tournamentNav">
-        <router-link to="/tournaments" class="back-tournaments-link">
+        <router-link
+          :to="
+            route.name === 'champion-drafter-room'
+              ? `/tournaments/${tournamentNav.id}/bracket`
+              : '/tournaments'
+          "
+          class="back-tournaments-link"
+          :class="{ 'is-bracket-return': route.name === 'champion-drafter-room' }"
+        >
           <span class="back-arrow">←</span>
-          <span>{{ t('header.allTournamentsShort') }}</span>
+          <span>
+            {{
+              route.name === 'champion-drafter-room'
+                ? t('header.backToBracket')
+                : t('header.allTournamentsShort')
+            }}
+          </span>
         </router-link>
 
         <span class="topbar-divider" aria-hidden="true"></span>
@@ -260,7 +275,7 @@ onUnmounted(() => {
       <!-- Мобильное меню разделов турнира -->
       <div v-if="tournamentNav" class="mobile-stage-dropdown dropdown-wrapper">
         <button type="button" class="compact-pill-btn" @click.stop="toggleMobileTournamentMenu">
-          <span>{{ t(`tournamentNav.${activeTournamentSection === 'draft' ? 'draftRoom' : activeTournamentSection}`) }}</span>
+          <span>{{ t(`tournamentNav.${activeTournamentSection === 'draft' ? 'draftRoom' : (activeTournamentSection || 'bracket')}`) }}</span>
           <span class="chevron" :class="{ open: showMobileTournamentMenu }">▾</span>
         </button>
 
@@ -534,6 +549,20 @@ onUnmounted(() => {
 .back-tournaments-link:hover {
   color: #f4f1f8;
   border-color: rgba(216, 195, 165, 0.35);
+}
+
+.back-tournaments-link.is-bracket-return {
+  color: #f3e7d3;
+  font-weight: 700;
+  background: rgba(216, 195, 165, 0.13);
+  border-color: rgba(216, 195, 165, 0.42);
+}
+
+.back-tournaments-link.is-bracket-return:hover {
+  color: #ffffff;
+  background: rgba(216, 195, 165, 0.22);
+  border-color: rgba(216, 195, 165, 0.78);
+  transform: translateX(-1px);
 }
 
 .back-arrow {
