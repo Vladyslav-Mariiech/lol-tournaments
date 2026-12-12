@@ -428,11 +428,51 @@
     "pollingSync": "SYNC",
     "draftModeBudget": "Salary Cap · {budget} pts",
     "draftModeFree": "Free Draft",
+    "heroActions": {
+      "openDraft": "Открыть драфт",
+      "openBracket": "Открыть сетку",
+      "draftLockedHint": "Станет доступно после начала драфта",
+      "bracketLockedHint": "Станет доступно после завершения драфта и формирования сетки"
+    },
     "meta": {
       "startTime": "Старт матчей",
       "poolSlots": "Участников в пуле",
       "readyCaptains": "Кандидатов в капитаны",
-      "fillProgress": "Заполнение сетки"
+      "fillProgress": "Заполнение сетки",
+      "bracketMatches": "Матчи сетки",
+      "bracketTeams": "Команды в сетке"
+    },
+    "podium": {
+      "eyebrow": "Итоги турнира",
+      "title": "Призёры",
+      "first": "1 место",
+      "second": "2 место",
+      "third": "3 место"
+    },
+    "bracketSummary": {
+      "title": "Матчи сетки",
+      "openFull": "Полная сетка",
+      "statusReady": "Готов к игре",
+      "statusCompleted": "Завершён",
+      "statusPending": "Ожидание",
+      "tbd": "Определится позже",
+      "noDrafter": "Без драфтера",
+      "openDrafter": "Драфт",
+      "openMatchInBracket": "В сетке",
+      "stages": {
+        "winners": "Верхняя сетка",
+        "losers": "Нижняя сетка",
+        "grandFinal": "Гранд-финал",
+        "thirdPlace": "Матч за 3-е место"
+      }
+    },
+    "draftMeta": {
+      "eyebrow": "Мета турнира",
+      "title": "Статистика драфтов чемпионов",
+      "gamesCount": "Игр: {count}",
+      "topPicks": "Топ пиков",
+      "topBans": "Топ банов",
+      "topPresence": "Самые популярные (P+B)"
     },
     "timeline": {
       "title": "Расписание этапов",
@@ -486,7 +526,17 @@
       "meBadge": "ВЫ",
       "captainCandidate": "★ Кандидат в капитаны",
       "regularPlayer": "Игрок",
+      "sortByReg": "Сортировать по порядку регистрации",
       "sortByRank": "Сортировать по рангу",
+      "sortByCaptain": "Сортировать по готовности быть капитаном",
+      "showingRange": "Показано {from}–{to} из {total}",
+      "viewMode": "Режим отображения списка",
+      "modePages": "По страницам",
+      "modeLoadMore": "Загрузить ещё",
+      "prevPage": "Назад",
+      "nextPage": "Вперёд",
+      "loadMoreBtn": "Показать ещё {count} (осталось {remaining})",
+      "collapseBtn": "Свернуть",
       "colRolesPool": "Роли и пул",
       "gamesShort": "игр",
       "masteryPoints": "{points} очков мастерства",

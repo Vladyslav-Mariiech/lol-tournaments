@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { LobbyParticipant } from '@/types/tournament'
 
@@ -16,7 +16,11 @@ type RankTier =
   | 'challenger'
   | 'unranked'
 
-type RankSortOrder = 'none' | 'desc' | 'asc'
+type SortField = 'reg' | 'rank' | 'captain'
+type SortDir = 'asc' | 'desc'
+type PaginationMode = 'pages' | 'loadMore'
+
+const PAGE_SIZE = 10
 
 const TIER_WEIGHTS: Record<RankTier, number> = {
   challenger: 10_000_000,
@@ -41,16 +45,27 @@ const props = defineProps<{
 
 const { t } = useI18n({ useScope: 'global' })
 
-const rankSort = ref<RankSortOrder>('none')
+const sortState = ref<{ field: SortField; dir: SortDir } | null>(null)
+const paginationMode = ref<PaginationMode>('pages')
+const currentPage = ref(1)
+const loadedCount = ref(PAGE_SIZE)
 
-function toggleRankSort() {
-  if (rankSort.value === 'none') {
-    rankSort.value = 'desc'
-  } else if (rankSort.value === 'desc') {
-    rankSort.value = 'asc'
-  } else {
-    rankSort.value = 'none'
+function toggleSort(field: SortField, defaultDir: SortDir) {
+  const current = sortState.value
+  if (!current || current.field !== field) {
+    sortState.value = { field, dir: defaultDir }
+    return
   }
+  if (current.dir === defaultDir) {
+    sortState.value = { field, dir: defaultDir === 'desc' ? 'asc' : 'desc' }
+    return
+  }
+  sortState.value = null
+}
+
+function getSortIndicator(field: SortField): string {
+  if (sortState.value?.field !== field) return '⇅'
+  return sortState.value.dir === 'desc' ? '↓' : '↑'
 }
 
 function resolveTier(rank: string | null | undefined): RankTier {
@@ -108,31 +123,116 @@ function formatMasteryPoints(pts: number): string {
   return String(pts)
 }
 
+interface IndexedParticipant {
+  regOrder: number
+  data: LobbyParticipant
+}
+
+const indexedParticipants = computed<IndexedParticipant[]>(() => {
+  const sortedByReg = [...props.participants].sort((a, b) => a.id - b.id)
+  const orderMap = new Map<number, number>()
+  sortedByReg.forEach((p, i) => orderMap.set(p.id, i + 1))
+
+  return props.participants.map((p, idx) => ({
+    regOrder: orderMap.get(p.id) ?? idx + 1,
+    data: p,
+  }))
+})
+
 const filteredParticipants = computed(() => {
   const q = props.searchQuery.trim().toLowerCase()
-  return props.participants.filter((p) => {
+  return indexedParticipants.value.filter(({ data: p }) => {
     if (props.onlyCaptains && !p.isCaptainWilling) return false
     if (!q) return true
     return (
-      (p.riotId?.toLowerCase().includes(q) || p.user.username.toLowerCase().includes(q)) || (p.lolRank ?? '').toLowerCase().includes(q)
+      p.riotId?.toLowerCase().includes(q) ||
+      p.user.username.toLowerCase().includes(q) ||
+      (p.lolRank ?? '').toLowerCase().includes(q)
     )
   })
 })
 
-const displayedParticipants = computed(() => {
+const sortedParticipants = computed(() => {
   const list = filteredParticipants.value
-  if (rankSort.value === 'none') return list
+  const active = sortState.value
+  if (!active) return list
 
-  const dir = rankSort.value === 'desc' ? -1 : 1
+  const dir = active.dir === 'desc' ? -1 : 1
   return [...list].sort((a, b) => {
-    const scoreA = getRankScore(a.lolRank)
-    const scoreB = getRankScore(b.lolRank)
-    if (scoreA === scoreB) return 0
+    if (active.field === 'reg') {
+      return (a.regOrder - b.regOrder) * dir
+    }
+    if (active.field === 'captain') {
+      const capA = a.data.isCaptainWilling ? 1 : 0
+      const capB = b.data.isCaptainWilling ? 1 : 0
+      if (capA !== capB) {
+        return (capA - capB) * dir
+      }
+      return a.regOrder - b.regOrder
+    }
+    const scoreA = getRankScore(a.data.lolRank)
+    const scoreB = getRankScore(b.data.lolRank)
+    if (scoreA === scoreB) return a.regOrder - b.regOrder
     if (scoreA < 0) return 1
     if (scoreB < 0) return -1
     return (scoreA - scoreB) * dir
   })
 })
+
+const totalFiltered = computed(() => sortedParticipants.value.length)
+
+const totalPages = computed(() => Math.max(1, Math.ceil(totalFiltered.value / PAGE_SIZE)))
+
+const safePage = computed(() => Math.min(Math.max(1, currentPage.value), totalPages.value))
+
+const visibleParticipants = computed(() => {
+  if (paginationMode.value === 'pages') {
+    const start = (safePage.value - 1) * PAGE_SIZE
+    return sortedParticipants.value.slice(start, start + PAGE_SIZE)
+  }
+  return sortedParticipants.value.slice(0, loadedCount.value)
+})
+
+const rangeStart = computed(() => {
+  if (totalFiltered.value === 0) return 0
+  return paginationMode.value === 'pages' ? (safePage.value - 1) * PAGE_SIZE + 1 : 1
+})
+
+const rangeEnd = computed(() => {
+  if (totalFiltered.value === 0) return 0
+  return paginationMode.value === 'pages'
+    ? Math.min(safePage.value * PAGE_SIZE, totalFiltered.value)
+    : Math.min(loadedCount.value, totalFiltered.value)
+})
+
+const remainingCount = computed(() => Math.max(0, totalFiltered.value - loadedCount.value))
+
+function resetPagination() {
+  currentPage.value = 1
+  loadedCount.value = PAGE_SIZE
+}
+
+watch(
+  [() => props.searchQuery, () => props.onlyCaptains, sortState],
+  () => {
+    resetPagination()
+  },
+  { deep: true },
+)
+
+function setPaginationMode(mode: PaginationMode) {
+  if (paginationMode.value === mode) return
+  paginationMode.value = mode
+  resetPagination()
+}
+
+function loadMore() {
+  loadedCount.value = Math.min(totalFiltered.value, loadedCount.value + PAGE_SIZE)
+}
+
+function collapseLoaded() {
+  loadedCount.value = PAGE_SIZE
+}
 
 function getCrestUrl(tier: RankTier): string {
   return `/ranked/crests/${tier}.png`
@@ -194,210 +294,336 @@ function getRoleBadgeTitle(p: any, role: string): string {
       {{ t('tournamentHub.lobby.empty') }}
     </div>
 
-    <div v-else-if="displayedParticipants.length === 0" class="empty-lobby">
+    <div v-else-if="totalFiltered === 0" class="empty-lobby">
       {{ t('tournamentHub.lobby.emptyFiltered') }}
     </div>
 
-    <div v-else class="table-scroll">
-      <table class="lobby-table">
-        <thead>
-          <tr>
-            <th class="idx-col">{{ t('tournamentHub.lobby.colIndex') }}</th>
-            <th>{{ t('tournamentHub.lobby.colPlayer') }}</th>
-            <th
-              class="rank-th"
-              :aria-sort="
-                rankSort === 'none'
-                  ? 'none'
-                  : rankSort === 'desc'
-                    ? 'descending'
-                    : 'ascending'
-              "
-            >
-              <button
-                type="button"
-                class="sort-th-btn"
-                :class="{ active: rankSort !== 'none' }"
-                :title="t('tournamentHub.lobby.sortByRank')"
-                @click="toggleRankSort"
+    <template v-else>
+      <div class="table-scroll">
+        <table class="lobby-table">
+          <thead>
+            <tr>
+              <th
+                class="idx-col"
+                :aria-sort="
+                  sortState?.field === 'reg'
+                    ? sortState.dir === 'desc'
+                      ? 'descending'
+                      : 'ascending'
+                    : 'none'
+                "
               >
-                <span>{{ t('tournamentHub.lobby.colRank') }}</span>
-                <span class="sort-indicator" aria-hidden="true">
-                  {{ rankSort === 'desc' ? '↓' : rankSort === 'asc' ? '↑' : '⇅' }}
-                </span>
-              </button>
-            </th>
-            <th>{{ t('tournamentHub.lobby.colRolesPool') }}</th>
-            <th>{{ t('tournamentHub.lobby.colRole') }}</th>
-            <th class="stats-col">{{ t('tournamentHub.lobby.colStats') }}</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr
-            v-for="(p, idx) in displayedParticipants"
-            :key="p.id"
-            :class="{ 'is-me': props.currentUserId === p.user.id }"
-          >
-            <td class="idx-col">{{ idx + 1 }}</td>
-
-            <!-- Игрок + иконка призывателя -->
-            <td class="player-col">
-              <div class="player-identity">
-                <div v-if="p.stats?.profileIconId" class="summoner-avatar-wrap">
-                  <img
-                    :src="getProfileIconUrl(p.stats.profileIconId)"
-                    alt=""
-                    class="summoner-avatar"
-                    loading="lazy"
-                  />
-                  <span v-if="p.stats.summonerLevel" class="summoner-lvl">
-                    {{ p.stats.summonerLevel }}
+                <button
+                  type="button"
+                  class="sort-th-btn"
+                  :class="{ active: sortState?.field === 'reg' }"
+                  :title="t('tournamentHub.lobby.sortByReg')"
+                  @click="toggleSort('reg', 'asc')"
+                >
+                  <span>{{ t('tournamentHub.lobby.colIndex') }}</span>
+                  <span class="sort-indicator" aria-hidden="true">
+                    {{ getSortIndicator('reg') }}
                   </span>
-                </div>
+                </button>
+              </th>
+              <th>{{ t('tournamentHub.lobby.colPlayer') }}</th>
+              <th
+                class="rank-th"
+                :aria-sort="
+                  sortState?.field === 'rank'
+                    ? sortState.dir === 'desc'
+                      ? 'descending'
+                      : 'ascending'
+                    : 'none'
+                "
+              >
+                <button
+                  type="button"
+                  class="sort-th-btn"
+                  :class="{ active: sortState?.field === 'rank' }"
+                  :title="t('tournamentHub.lobby.sortByRank')"
+                  @click="toggleSort('rank', 'desc')"
+                >
+                  <span>{{ t('tournamentHub.lobby.colRank') }}</span>
+                  <span class="sort-indicator" aria-hidden="true">
+                    {{ getSortIndicator('rank') }}
+                  </span>
+                </button>
+              </th>
+              <th>{{ t('tournamentHub.lobby.colRolesPool') }}</th>
+              <th
+                :aria-sort="
+                  sortState?.field === 'captain'
+                    ? sortState.dir === 'desc'
+                      ? 'descending'
+                      : 'ascending'
+                    : 'none'
+                "
+              >
+                <button
+                  type="button"
+                  class="sort-th-btn"
+                  :class="{ active: sortState?.field === 'captain' }"
+                  :title="t('tournamentHub.lobby.sortByCaptain')"
+                  @click="toggleSort('captain', 'desc')"
+                >
+                  <span>{{ t('tournamentHub.lobby.colRole') }}</span>
+                  <span class="sort-indicator" aria-hidden="true">
+                    {{ getSortIndicator('captain') }}
+                  </span>
+                </button>
+              </th>
+              <th class="stats-col">{{ t('tournamentHub.lobby.colStats') }}</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="{ regOrder, data: p } in visibleParticipants"
+              :key="p.id"
+              :class="{ 'is-me': props.currentUserId === p.user.id }"
+            >
+              <td class="idx-col">{{ regOrder }}</td>
 
-                <div class="player-identity-stack">
-                  <div class="player-name-line">
-                    <strong>{{ p.riotId || p.user.username }}</strong>
-                    <span v-if="p.region" class="region-tag">{{ formatRegionLabel(p.region) }}</span>
-                    <span v-if="props.currentUserId === p.user.id" class="me-badge">
-                      {{ t('tournamentHub.lobby.meBadge') }}
+              <!-- Игрок + иконка призывателя -->
+              <td class="player-col">
+                <div class="player-identity">
+                  <div v-if="p.stats?.profileIconId" class="summoner-avatar-wrap">
+                    <img
+                      :src="getProfileIconUrl(p.stats.profileIconId)"
+                      alt=""
+                      class="summoner-avatar"
+                      loading="lazy"
+                    />
+                    <span v-if="p.stats.summonerLevel" class="summoner-lvl">
+                      {{ p.stats.summonerLevel }}
                     </span>
                   </div>
-                  <div v-if="getDiscordTag(p)" class="discord-sub-row">
-                    <svg class="discord-mini-icon" viewBox="0 0 24 24" aria-hidden="true">
-                      <path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.45.87-.61 1.25a18.27 18.27 0 0 0-5.49 0 12.64 12.64 0 0 0-.62-1.25.08.08 0 0 0-.08-.04A19.74 19.74 0 0 0 3.68 4.37a.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.9.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.29a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.07 0a.08.08 0 0 1 .08.01c.12.1.25.2.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.9a.08.08 0 0 0-.04.11c.36.7.77 1.37 1.22 2a.08.08 0 0 0 .08.03 19.83 19.83 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z"/>
-                    </svg>
-                    <span>{{ getDiscordTag(p) }}</span>
+
+                  <div class="player-identity-stack">
+                    <div class="player-name-line">
+                      <strong>{{ p.riotId || p.user.username }}</strong>
+                      <span v-if="p.region" class="region-tag">{{ formatRegionLabel(p.region) }}</span>
+                      <span v-if="props.currentUserId === p.user.id" class="me-badge">
+                        {{ t('tournamentHub.lobby.meBadge') }}
+                      </span>
+                    </div>
+                    <div v-if="getDiscordTag(p)" class="discord-sub-row">
+                      <svg class="discord-mini-icon" viewBox="0 0 24 24" aria-hidden="true">
+                        <path fill="currentColor" d="M20.32 4.37a19.8 19.8 0 0 0-4.89-1.52.07.07 0 0 0-.08.04c-.21.38-.45.87-.61 1.25a18.27 18.27 0 0 0-5.49 0 12.64 12.64 0 0 0-.62-1.25.08.08 0 0 0-.08-.04A19.74 19.74 0 0 0 3.68 4.37a.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 0 0 0 .03.06 19.9 19.9 0 0 0 6 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.22-2a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.9.08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.29a.08.08 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.07 0a.08.08 0 0 1 .08.01c.12.1.25.2.37.29a.08.08 0 0 1-.01.13c-.6.35-1.22.65-1.87.9a.08.08 0 0 0-.04.11c.36.7.77 1.37 1.22 2a.08.08 0 0 0 .08.03 19.83 19.83 0 0 0 6-3.03.08.08 0 0 0 .03-.06c.5-5.18-.84-9.68-3.55-13.66a.06.06 0 0 0-.03-.03ZM8.02 15.33c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.96 2.42-2.16 2.42Zm7.97 0c-1.18 0-2.16-1.08-2.16-2.42 0-1.33.96-2.42 2.16-2.42 1.21 0 2.18 1.1 2.16 2.42 0 1.34-.95 2.42-2.16 2.42Z"/>
+                      </svg>
+                      <span>{{ getDiscordTag(p) }}</span>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </td>
+              </td>
 
-            <!-- Ранг + герб лиги + винрейт -->
-            <td class="rank-col">
-              <div class="rank-cell" :class="`tier-${resolveTier(p.lolRank)}`">
-                <span
-                  v-if="getCrestUrl(resolveTier(p.lolRank))"
-                  class="rank-crest-bg"
-                  :style="{ backgroundImage: `url(${getCrestUrl(resolveTier(p.lolRank))})` }"
-                  aria-hidden="true"
-                ></span>
-
-                <div class="rank-stack">
-                  <span class="rank-pill">{{ formatCleanRank(p.lolRank) }}</span>
-
-                  <span v-if="p.stats?.solo && p.stats.solo.games > 0" class="rank-sub-meta">
-                    <strong :class="{ 'good-wr': p.stats.solo.winrate >= 53 }">
-                      {{ p.stats.solo.winrate }}% WR
-                    </strong>
-                    · {{ p.stats.solo.games }} {{ t('tournamentHub.lobby.gamesShort') }}
-                  </span>
-                </div>
-              </div>
-            </td>
-
-            <!-- Основные роли + топ-3 чемпиона -->
-            <td class="pool-col">
-              <div
-                v-if="(p.stats?.mainRoles?.length ?? 0) > 0 || (p.stats?.topChampions?.length ?? 0) > 0"
-                class="roles-pool-cell"
-              >
-                <div v-if="p.stats?.mainRoles?.length" class="role-icons-group">
+              <!-- Ранг + герб лиги + винрейт -->
+              <td class="rank-col">
+                <div class="rank-cell" :class="`tier-${resolveTier(p.lolRank)}`">
                   <span
-                    v-for="(role, rIdx) in p.stats.mainRoles.slice(0, 2)"
-                    :key="role"
-                    class="role-badge"
-                    :class="{ secondary: rIdx > 0 }"
-                    :title="getRoleBadgeTitle(p, role)"
-                  >
-                    <img
-                      :src="getRoleIconUrl(role)"
-                      :alt="t(`tournamentHub.lobby.roles.${role}`)"
-                      class="role-icon-img"
-                      loading="lazy"
-                    />
-                  </span>
-                  <span
-                    v-if="p.stats.mainRoles.length === 1"
-                    class="role-badge empty"
+                    v-if="getCrestUrl(resolveTier(p.lolRank))"
+                    class="rank-crest-bg"
+                    :style="{ backgroundImage: `url(${getCrestUrl(resolveTier(p.lolRank))})` }"
                     aria-hidden="true"
                   ></span>
-                </div>
 
-                <span
-                  v-if="p.stats?.mainRoles?.length && p.stats?.topChampions?.length"
-                  class="pool-divider"
-                ></span>
+                  <div class="rank-stack">
+                    <span class="rank-pill">{{ formatCleanRank(p.lolRank) }}</span>
 
-                <div v-if="p.stats?.topChampions?.length" class="champ-icons-group">
-                  <div
-                    v-for="champ in p.stats.topChampions.slice(0, 3)"
-                    :key="champ.championId"
-                    class="champ-avatar-wrap"
-                    :title="
-                      t('tournamentHub.lobby.masteryPoints', {
-                        points: formatMasteryPoints(champ.masteryPoints),
-                      })
-                    "
-                  >
-                    <img
-                      :src="getChampionIconUrl(champ.championId)"
-                      alt=""
-                      class="champ-avatar"
-                      loading="lazy"
-                    />
+                    <span v-if="p.stats?.solo && p.stats.solo.games > 0" class="rank-sub-meta">
+                      <strong :class="{ 'good-wr': p.stats.solo.winrate >= 53 }">
+                        {{ p.stats.solo.winrate }}% WR
+                      </strong>
+                      · {{ p.stats.solo.games }} {{ t('tournamentHub.lobby.gamesShort') }}
+                    </span>
                   </div>
                 </div>
-              </div>
-              <span v-else class="muted-dash">—</span>
-            </td>
+              </td>
 
-            <!-- Роль в пуле -->
-            <td>
-              <span v-if="p.isCaptainWilling" class="cap-badge">
-                {{ t('tournamentHub.lobby.captainCandidate') }}
-              </span>
-              <span v-else class="muted-text">
-                {{ t('tournamentHub.lobby.regularPlayer') }}
-              </span>
-            </td>
+              <!-- Основные роли + топ-3 чемпиона -->
+              <td class="pool-col">
+                <div
+                  v-if="(p.stats?.mainRoles?.length ?? 0) > 0 || (p.stats?.topChampions?.length ?? 0) > 0"
+                  class="roles-pool-cell"
+                >
+                  <div v-if="p.stats?.mainRoles?.length" class="role-icons-group">
+                    <span
+                      v-for="(role, rIdx) in p.stats.mainRoles.slice(0, 2)"
+                      :key="role"
+                      class="role-badge"
+                      :class="{ secondary: rIdx > 0 }"
+                      :title="getRoleBadgeTitle(p, role)"
+                    >
+                      <img
+                        :src="getRoleIconUrl(role)"
+                        :alt="t(`tournamentHub.lobby.roles.${role}`)"
+                        class="role-icon-img"
+                        loading="lazy"
+                      />
+                    </span>
+                    <span
+                      v-if="p.stats.mainRoles.length === 1"
+                      class="role-badge empty"
+                      aria-hidden="true"
+                    ></span>
+                  </div>
 
-            <!-- Внешние ссылки -->
-            <td class="links-col">
-              <div class="links-row">
-              <a
-                v-if="p.links.opgg"
-                :href="p.links.opgg"
-                target="_blank"
-                rel="noopener"
-                class="ext-link opgg"
-              >
-                OP.GG
-              </a>
-              <a
-                v-if="p.links.leagueOfGraphs"
-                :href="p.links.leagueOfGraphs"
-                target="_blank"
-                rel="noopener"
-                class="ext-link log"
-              >
-                LoG
-              </a>
-              <a
-                v-if="p.links.dpm"
-                :href="p.links.dpm"
-                target="_blank"
-                rel="noopener"
-                class="ext-link dpm"
-              >
-                DPM
-              </a>
-                          </div>
-            </td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
+                  <span
+                    v-if="p.stats?.mainRoles?.length && p.stats?.topChampions?.length"
+                    class="pool-divider"
+                  ></span>
+
+                  <div v-if="p.stats?.topChampions?.length" class="champ-icons-group">
+                    <div
+                      v-for="champ in p.stats.topChampions.slice(0, 3)"
+                      :key="champ.championId"
+                      class="champ-avatar-wrap"
+                      :title="
+                        t('tournamentHub.lobby.masteryPoints', {
+                          points: formatMasteryPoints(champ.masteryPoints),
+                        })
+                      "
+                    >
+                      <img
+                        :src="getChampionIconUrl(champ.championId)"
+                        alt=""
+                        class="champ-avatar"
+                        loading="lazy"
+                      />
+                    </div>
+                  </div>
+                </div>
+                <span v-else class="muted-dash">—</span>
+              </td>
+
+              <!-- Роль в пуле -->
+              <td>
+                <span v-if="p.isCaptainWilling" class="cap-badge">
+                  {{ t('tournamentHub.lobby.captainCandidate') }}
+                </span>
+                <span v-else class="muted-text">
+                  {{ t('tournamentHub.lobby.regularPlayer') }}
+                </span>
+              </td>
+
+              <!-- Внешние ссылки -->
+              <td class="links-col">
+                <div class="links-row">
+                  <a
+                    v-if="p.links.opgg"
+                    :href="p.links.opgg"
+                    target="_blank"
+                    rel="noopener"
+                    class="ext-link opgg"
+                  >
+                    OP.GG
+                  </a>
+                  <a
+                    v-if="p.links.leagueOfGraphs"
+                    :href="p.links.leagueOfGraphs"
+                    target="_blank"
+                    rel="noopener"
+                    class="ext-link log"
+                  >
+                    LoG
+                  </a>
+                  <a
+                    v-if="p.links.dpm"
+                    :href="p.links.dpm"
+                    target="_blank"
+                    rel="noopener"
+                    class="ext-link dpm"
+                  >
+                    DPM
+                  </a>
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Пагинация по 10 записей: слева-направо или «Загрузить ещё» -->
+      <div v-if="totalFiltered > PAGE_SIZE" class="lobby-footer">
+        <div class="footer-left">
+          <span class="range-info">
+            {{
+              t('tournamentHub.lobby.showingRange', {
+                from: rangeStart,
+                to: rangeEnd,
+                total: totalFiltered,
+              })
+            }}
+          </span>
+
+          <div class="mode-switch" role="group" :aria-label="t('tournamentHub.lobby.viewMode')">
+            <button
+              type="button"
+              class="mode-btn"
+              :class="{ active: paginationMode === 'pages' }"
+              @click="setPaginationMode('pages')"
+            >
+              {{ t('tournamentHub.lobby.modePages') }}
+            </button>
+            <button
+              type="button"
+              class="mode-btn"
+              :class="{ active: paginationMode === 'loadMore' }"
+              @click="setPaginationMode('loadMore')"
+            >
+              {{ t('tournamentHub.lobby.modeLoadMore') }}
+            </button>
+          </div>
+        </div>
+
+        <div v-if="paginationMode === 'pages'" class="pager-controls">
+          <button
+            type="button"
+            class="pager-btn"
+            :disabled="safePage <= 1"
+            @click="currentPage = safePage - 1"
+          >
+            ← {{ t('tournamentHub.lobby.prevPage') }}
+          </button>
+
+          <span class="page-indicator">{{ safePage }} / {{ totalPages }}</span>
+
+          <button
+            type="button"
+            class="pager-btn"
+            :disabled="safePage >= totalPages"
+            @click="currentPage = safePage + 1"
+          >
+            {{ t('tournamentHub.lobby.nextPage') }} →
+          </button>
+        </div>
+
+        <div v-else class="pager-controls">
+          <button
+            v-if="remainingCount > 0"
+            type="button"
+            class="pager-btn accent"
+            @click="loadMore"
+          >
+            {{
+              t('tournamentHub.lobby.loadMoreBtn', {
+                count: Math.min(PAGE_SIZE, remainingCount),
+                remaining: remainingCount,
+              })
+            }}
+          </button>
+
+          <button
+            v-if="loadedCount > PAGE_SIZE"
+            type="button"
+            class="pager-btn"
+            @click="collapseLoaded"
+          >
+            {{ t('tournamentHub.lobby.collapseBtn') }}
+          </button>
+        </div>
+      </div>
+    </template>
   </div>
 </template>
 
@@ -445,6 +671,7 @@ function getRoleBadgeTitle(p: any, role: string): string {
   text-transform: inherit;
   color: inherit;
   cursor: pointer;
+  white-space: nowrap;
   transition: color 0.15s ease;
 }
 
@@ -482,7 +709,7 @@ function getRoleBadgeTitle(p: any, role: string): string {
 
 .idx-col {
   color: #8b849b;
-  width: 48px;
+  width: 64px;
 }
 
 /* Игрок и аватар призывателя */
@@ -835,5 +1062,103 @@ function getRoleBadgeTitle(p: any, role: string): string {
   height: 12px;
   color: #7289da;
   flex-shrink: 0;
+}
+
+/* Футер таблицы и пагинация */
+.lobby-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(7, 6, 11, 0.45);
+}
+
+.footer-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.range-info {
+  font-size: 12px;
+  color: #9892a6;
+}
+
+.mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.mode-btn {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #8b849b;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.mode-btn:hover {
+  color: #f4f1f8;
+}
+
+.mode-btn.active {
+  background: rgba(216, 195, 165, 0.15);
+  color: #d8c3a5;
+}
+
+.pager-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pager-btn {
+  padding: 6px 12px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e4e0ec;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pager-btn:hover:not(:disabled) {
+  border-color: rgba(216, 195, 165, 0.45);
+  color: #ffffff;
+  background: rgba(216, 195, 165, 0.12);
+}
+
+.pager-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.pager-btn.accent {
+  border-color: rgba(216, 195, 165, 0.42);
+  color: #d8c3a5;
+  background: rgba(216, 195, 165, 0.1);
+}
+
+.page-indicator {
+  font-size: 12px;
+  font-weight: 700;
+  color: #d8c3a5;
+  padding: 0 6px;
+  min-width: 44px;
+  text-align: center;
 }
 </style>
