@@ -87,6 +87,7 @@ async function openMatchDrafter(
       errorMsg.value = data.error || 'Failed to open champion drafter'
       return
     }
+    workspaceStore.rememberDrafterTournament(data.slug, tournamentId)
     await router.push(`/drafter/${data.slug}`)
   } catch {
     errorMsg.value = 'Network error'

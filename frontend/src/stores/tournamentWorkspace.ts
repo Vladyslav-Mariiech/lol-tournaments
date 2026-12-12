@@ -92,6 +92,17 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
   const entries = reactive<Record<number, TournamentWorkspaceEntry>>({})
   const tournamentsList = ref<Tournament[]>([])
   const tournamentsListLoaded = ref<boolean>(false)
+  const activeDrafterTournamentId = ref<number | null>(null)
+  const drafterTournamentBySlug = reactive<Record<string, number>>({})
+
+  try {
+    const rawMap = sessionStorage.getItem('lol_drafter_tournament_map')
+    if (rawMap) {
+      Object.assign(drafterTournamentBySlug, JSON.parse(rawMap))
+    }
+  } catch {
+    // Ignore storage errors
+  }
   const inflight = new Map<string, Promise<unknown>>()
 
   function ensure(id: number): TournamentWorkspaceEntry {
@@ -241,6 +252,29 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
     }
   }
 
+  function setActiveDrafterTournamentId(id: number | null) {
+    activeDrafterTournamentId.value = id
+  }
+
+  function rememberDrafterTournament(slug: string, tournamentId: number) {
+    if (!slug || !tournamentId) return
+    drafterTournamentBySlug[slug] = tournamentId
+    activeDrafterTournamentId.value = tournamentId
+    try {
+      sessionStorage.setItem(
+        'lol_drafter_tournament_map',
+        JSON.stringify(drafterTournamentBySlug),
+      )
+    } catch {
+      // Ignore storage errors
+    }
+  }
+
+  function getDrafterTournamentId(slug: string): number | null {
+    if (!slug) return null
+    return drafterTournamentBySlug[slug] ?? null
+  }
+
   function setRegistrations(id: number, next: WorkspaceRegistration[]) {
     const entry = ensure(id)
     entry.registrations = next
@@ -253,6 +287,10 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
     entries,
     tournamentsList,
     tournamentsListLoaded,
+    activeDrafterTournamentId,
+    setActiveDrafterTournamentId,
+    rememberDrafterTournament,
+    getDrafterTournamentId,
     ensure,
     fetchTournamentsList,
     fetchHub,
