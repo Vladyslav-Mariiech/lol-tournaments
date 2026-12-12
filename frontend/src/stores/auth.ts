@@ -1,5 +1,9 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
+import type { ChampionTierRow, ChampionTierListBuild } from '@/utils/tierList'
+
+export type { ChampionTierRow, ChampionTierListBuild }
+export type ProfileGlassOpacity = 'transparent' | 'standard' | 'solid'
 
 export interface User {
   id: number
@@ -9,7 +13,9 @@ export interface User {
   avatar: string | null
   roles: string[]
   profileBackground: string | null
+  profileGlassOpacity?: ProfileGlassOpacity
   preferredRoles: string[]
+  championTierList?: ChampionTierListBuild[] | ChampionTierRow[]
   bio: string | null
   createdAt?: string | null
 }

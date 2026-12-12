@@ -465,10 +465,15 @@ async function fetchChampionSkins(champId: string) {
   const ver = catalog.value?.version || '15.24.1'
   const ddragonLocale = locale.value === 'en' ? 'en_US' : 'ru_RU'
 
+  skinsAbortController?.abort()
+  const controller = new AbortController()
+  skinsAbortController = controller
+
   isLoadingSkins.value = true
   try {
     const res = await fetch(
       `https://ddragon.leagueoflegends.com/cdn/${ver}/data/${ddragonLocale}/champion/${champId}.json`,
+      { signal: controller.signal },
     )
     if (!res.ok) return
     const json = await res.json()
@@ -483,9 +488,12 @@ async function fetchChampionSkins(champId: string) {
         splashUrl: `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${champId}_${s.num}.jpg`,
       }))
   } catch (e) {
+    if ((e as { name?: string })?.name === 'AbortError') return
     console.error('Ошибка загрузки образов чемпиона:', e)
   } finally {
-    isLoadingSkins.value = false
+    if (skinsAbortController === controller) {
+      isLoadingSkins.value = false
+    }
   }
 }
 
@@ -1219,7 +1227,7 @@ watch([showEditModal, showAchievementsModal], ([editOpen, achOpen]) => {
 onMounted(async () => {
   await Promise.all([
     fetchProfileData(),
-    loadChampionCatalog(locale.value).then((data) => {
+    loadChampionCatalog(locale.value === 'ru' ? 'ru' : 'en').then((data) => {
       catalog.value = data
       void fetchChampionSkins(activeSkinChampionId.value)
     }),
@@ -2037,7 +2045,7 @@ onMounted(async () => {
                     :placeholder="t('profile.appearance.searchChampion')"
                   />
 
-                  <div ref="championsStripRef" class="champions-strip" @scroll.passive="handleChampionsStripScroll">
+                  <div ref="championsStripRef" class="champions-strip">
                     <button
                       v-for="champ in displayedChampions"
                       :key="champ.id"
