@@ -176,13 +176,9 @@ onUnmounted(() => {
 
         <span class="topbar-divider" aria-hidden="true"></span>
 
-        <router-link
-          :to="`/tournaments/${tournamentNav.id}`"
-          class="tournament-brand-title"
-          :title="tournamentNav.name"
-        >
+        <span class="tournament-brand-title" :title="tournamentNav.name">
           {{ tournamentNav.name }}
-        </router-link>
+        </span>
       </template>
 
       <template v-else>
@@ -570,19 +566,15 @@ onUnmounted(() => {
 }
 
 .tournament-brand-title {
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: #f4f1f8;
-  text-decoration: none;
+  color: #d8c3a5;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 240px;
-}
-
-.tournament-brand-title:hover {
-  color: #d8c3a5;
+  user-select: none;
 }
 
 /* Центральные вкладки этапов турнира */

@@ -7,7 +7,7 @@ import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import { resolveApiError } from '@/utils/apiError'
 import TournamentRegisterModal from '@/components/tournaments/TournamentRegisterModal.vue'
-import TournamentHubHero from '@/components/tournament-hub/TournamentHubHero.vue'
+import TournamentOverviewSummary from '@/components/tournament-hub/TournamentOverviewSummary.vue'
 import TournamentMyStatusBanner from '@/components/tournament-hub/TournamentMyStatusBanner.vue'
 import TournamentStageTimeline from '@/components/tournament-hub/TournamentStageTimeline.vue'
 import TournamentLobbyTab from '@/components/tournament-hub/TournamentLobbyTab.vue'
@@ -124,6 +124,12 @@ const { connect: connectDraftEvents } = useTopicRealtime(
   0,
 )
 
+const { connect: connectBracketEvents } = useTopicRealtime(
+  `/tournaments/${tournamentId}/bracket`,
+  () => loadAll(true),
+  0,
+)
+
 async function handleOpenRegister() {
   if (!hub.value) return
   await fetchUserAccounts()
@@ -179,6 +185,7 @@ onMounted(async () => {
   connectGlobalEvents()
   connectHubEvents()
   connectDraftEvents()
+  connectBracketEvents()
   await Promise.all([loadAll(false), fetchUserAccounts()])
 })
 </script>
@@ -194,6 +201,12 @@ onMounted(async () => {
     </div>
 
     <template v-else-if="hub">
+      <TournamentOverviewSummary
+        :tournament-id="tournamentId"
+        :tournament-status="hub.status"
+        :bracket-state="wsEntry.bracketState"
+      />
+
       <main class="hub-workspace">
         <section class="hub-board">
           <div class="board-header">
