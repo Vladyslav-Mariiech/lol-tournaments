@@ -131,7 +131,7 @@ onMounted(async () => {
   if (!authStore.isInitialized && !authStore.isLoading) {
     await authStore.fetchUser()
   }
-  await Promise.all([authStore.fetchAccounts(), workspaceStore.fetchTournamentsList()])
+  await workspaceStore.fetchTournamentsList()
 })
 
 onUnmounted(() => {
@@ -274,35 +274,9 @@ onUnmounted(() => {
         </button>
 
         <div v-if="showProfileMenu" class="topbar-dropdown profile-dropdown">
-          <!-- Карточка активного Riot-аккаунта -->
-          <div class="account-summary-card">
-            <div class="asc-top">
-              <span class="asc-label">{{ t('header.activeAccountLabel') }}</span>
-              <span class="asc-count">
-                {{ t('header.linkedAccounts') }}: <strong>{{ authStore.accounts.length }}</strong>
-              </span>
-            </div>
-
-            <div v-if="authStore.primaryAccount" class="asc-main">
-              <span class="asc-dot"></span>
-              <span class="asc-riot-id">{{ authStore.primaryAccount.riotId }}</span>
-              <span v-if="authStore.primaryAccount.lolRank" class="asc-rank">
-                {{ authStore.primaryAccount.lolRank.split(' (')[0] }}
-              </span>
-            </div>
-            <div v-else class="asc-empty">
-              {{ t('header.noLinkedAccount') }}
-            </div>
-          </div>
-
           <router-link to="/profile" class="dropdown-action" @click="closeAllMenus">
             {{ t('header.profileSettings') }}
           </router-link>
-
-          <button type="button" class="dropdown-action space-between" @click="openPalette">
-            <span>{{ t('header.commandPalette') }}</span>
-            <kbd class="kbd-hint">Ctrl K</kbd>
-          </button>
 
           <template v-if="authStore.isAdmin">
             <div class="dropdown-divider"></div>
@@ -316,11 +290,15 @@ onUnmounted(() => {
             </button>
           </template>
 
-          <div class="dropdown-divider"></div>
+          <template v-if="authStore.isDev">
+            <div class="dropdown-divider"></div>
 
-          <button type="button" class="dropdown-action" @click="toggleDevAdmin">
-            {{ authStore.isAdmin ? t('header.revokeAdmin') : t('header.grantAdmin') }}
-          </button>
+            <button type="button" class="dropdown-action" @click="toggleDevAdmin">
+              {{ authStore.isAdmin ? t('header.revokeAdmin') : t('header.grantAdmin') }}
+            </button>
+          </template>
+
+          <div class="dropdown-divider"></div>
 
           <button type="button" class="dropdown-action danger" @click="authStore.logout">
             {{ t('header.logout') }}
@@ -731,67 +709,7 @@ onUnmounted(() => {
 }
 
 .profile-dropdown {
-  min-width: 272px;
-}
-
-.account-summary-card {
-  padding: 10px 11px;
-  margin-bottom: 4px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-.asc-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 10.5px;
-  color: #8f899e;
-  margin-bottom: 6px;
-}
-
-.asc-count strong {
-  color: #d8c3a5;
-}
-
-.asc-main {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.asc-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #e11d48;
-  box-shadow: 0 0 8px #e11d48;
-  flex-shrink: 0;
-}
-
-.asc-riot-id {
-  font-size: 13px;
-  font-weight: 700;
-  color: #f4f1f8;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.asc-rank {
-  margin-left: auto;
-  padding: 2px 6px;
-  border-radius: 4px;
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #d8c3a5;
-  background: rgba(216, 195, 165, 0.12);
-}
-
-.asc-empty {
-  font-size: 12px;
-  color: #7d778c;
+  min-width: 204px;
 }
 
 .dropdown-divider {
