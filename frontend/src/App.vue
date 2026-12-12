@@ -4,7 +4,11 @@ import AppToastContainer from '@/components/AppToastContainer.vue'
 </script>
 
 <template>
-  <RouterView />
+  <RouterView v-slot="{ Component }">
+    <Transition name="view-fade" mode="out-in">
+      <component :is="Component" />
+    </Transition>
+  </RouterView>
   <AppToastContainer />
 </template>
 
@@ -12,5 +16,6 @@ import AppToastContainer from '@/components/AppToastContainer.vue'
 html {
   color-scheme: dark;
   overflow-y: scroll;
+  background: #07060b;
 }
 </style>
