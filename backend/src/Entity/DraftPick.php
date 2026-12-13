@@ -35,6 +35,9 @@ class DraftPick
     #[ORM\Column(options: ['default' => 0])]
     private int $cost = 0;
 
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $assignedRole = null;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?\DateTimeImmutable $pickedAt = null;
 
@@ -57,6 +60,9 @@ class DraftPick
 
     public function getCost(): int { return $this->cost; }
     public function setCost(int $cost): static { $this->cost = $cost; return $this; }
+
+    public function getAssignedRole(): ?string { return $this->assignedRole; }
+    public function setAssignedRole(?string $assignedRole): static { $this->assignedRole = $assignedRole; return $this; }
 
     public function getPickedAt(): ?\DateTimeImmutable { return $this->pickedAt; }
     public function setPickedAt(?\DateTimeImmutable $pickedAt): static { $this->pickedAt = $pickedAt; return $this; }

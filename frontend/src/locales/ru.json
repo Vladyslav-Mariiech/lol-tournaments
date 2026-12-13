@@ -211,7 +211,11 @@
             "pts": "{count} pts",
             "remaining": "Остаток: {count}",
             "captainChoosing": "Выбор капитана...",
-            "slotNumber": "Слот #{number}"
+            "slotNumber": "Слот #{number}",
+            "openSlot": "Свободно",
+            "changeRoleHint": "Перетащите слот или нажмите для смены линии",
+            "swapWithPlayer": "Поменять с {name}",
+            "moveToLane": "На линию: {role}"
         },
         "pool": {
             "title": "Свободный пул",

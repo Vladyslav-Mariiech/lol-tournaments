@@ -5,6 +5,7 @@ import DraftTeamCard from '@/components/draft/DraftTeamCard.vue'
 import DraftPoolSidebar from '@/components/draft/DraftPoolSidebar.vue'
 import DraftPlayerScoutModal from '@/components/draft/DraftPlayerScoutModal.vue'
 import DraftPickSplash from '@/components/draft/DraftPickSplash.vue'
+import type { CanonicalRole } from '@/utils/lolRoles'
 import type { DraftState, DraftTeamMember, PoolPlayer } from '@/types/draft'
 
 const props = defineProps<{
@@ -24,6 +25,7 @@ const emit = defineEmits<{
   reset: []
   toggleMute: []
   newPick: []
+  assignRole: [payload: { teamId: number; registrationId: number; role: CanonicalRole }]
 }>()
 
 const { t } = useI18n()
@@ -552,7 +554,10 @@ onUnmounted(() => {
           :current-user-id="currentUserId"
           :hovered-player="hoveredPlayer"
           :is-highlighted="highlightedTeamId === team.id"
+          :can-edit-roles="isAdmin || myTeamInfo?.team.id === team.id"
+          :is-busy="isBusy"
           @inspect-player="(member) => (inspectedRosterMember = member)"
+          @assign-role="(payload) => emit('assignRole', payload)"
         />
       </div>
 

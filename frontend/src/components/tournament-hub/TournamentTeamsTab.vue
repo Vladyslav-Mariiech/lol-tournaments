@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n'
+import { getRoleIconUrl, normalizeRoleKey, ROLE_ORDER } from '@/utils/lolRoles'
 import type { DraftTeamSummary } from '@/types/tournament'
 
 const props = defineProps<{
@@ -14,6 +15,18 @@ const { t } = useI18n({ useScope: 'global' })
 
 function shortRank(rank: string | null | undefined): string {
   return (rank || 'Unranked').split(' (')[0] ?? 'Unranked'
+}
+
+function getSortedMembers(team: DraftTeamSummary) {
+  const cap = { ...team.captain, isCaptain: true }
+  const rest = team.roster.map((m) => ({ ...m, isCaptain: false }))
+  return [cap, ...rest].sort((a, b) => {
+    const roleA = normalizeRoleKey((a as { assignedRole?: string }).assignedRole)
+    const roleB = normalizeRoleKey((b as { assignedRole?: string }).assignedRole)
+    const orderA = roleA ? ROLE_ORDER[roleA] : 99
+    const orderB = roleB ? ROLE_ORDER[roleB] : 99
+    return orderA - orderB
+  })
 }
 </script>
 
@@ -46,20 +59,23 @@ function shortRank(rank: string | null | undefined): string {
 
       <ul class="team-roster">
         <li
-          class="member-row captain"
-          :class="{ 'is-me': props.currentUserId === team.captain.userId }"
-        >
-          <span>👑 {{ team.captain.username }}</span>
-          <span class="member-rank">{{ shortRank(team.captain.lolRank) }}</span>
-        </li>
-
-        <li
-          v-for="(m, i) in team.roster"
+          v-for="(m, i) in getSortedMembers(team)"
           :key="i"
           class="member-row"
-          :class="{ 'is-me': props.currentUserId === m.userId }"
+          :class="{
+            captain: m.isCaptain,
+            'is-me': props.currentUserId === m.userId,
+          }"
         >
-          <span>{{ m.username }}</span>
+          <span class="member-left">
+            <img
+              v-if="normalizeRoleKey((m as { assignedRole?: string }).assignedRole)"
+              :src="getRoleIconUrl(normalizeRoleKey((m as { assignedRole?: string }).assignedRole)!)"
+              alt=""
+              class="member-role-ico"
+            />
+            <span>{{ m.isCaptain ? `👑 ${m.username}` : m.username }}</span>
+          </span>
           <span class="member-rank">{{ shortRank(m.lolRank) }}</span>
         </li>
       </ul>
@@ -143,11 +159,27 @@ function shortRank(rank: string | null | undefined): string {
 
 .member-row {
   display: flex;
+  align-items: center;
   justify-content: space-between;
   padding: 8px 10px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.03);
   font-size: 12.5px;
+}
+
+.member-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.member-role-ico {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  flex-shrink: 0;
+  opacity: 0.9;
 }
 
 .member-row.captain {

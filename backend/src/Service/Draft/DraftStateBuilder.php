@@ -16,6 +16,7 @@ final class DraftStateBuilder
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly RankTierResolver $rankResolver,
+        private readonly DraftRoleResolver $roleResolver,
     ) {}
 
     public function build(Tournament $tournament): array
@@ -136,6 +137,8 @@ final class DraftStateBuilder
 
             $capReg = $t->getCaptain();
             $capSnapshot = $this->formatPlayer($capReg);
+            $resolvedRoles = $this->roleResolver->ensureTeamRoles($t, $teamPicks);
+            $pickRolesMap = $resolvedRoles['pickRoles'];
 
             $teamsData[] = [
                 'id' => $t->getId(),
@@ -150,8 +153,9 @@ final class DraftStateBuilder
                     ...$capSnapshot,
                     'registrationId' => $capReg->getId(),
                     'cost' => $t->getCaptainCost(),
+                    'assignedRole' => $resolvedRoles['captainRole'],
                 ],
-                'roster' => array_map(function (DraftPick $p): array {
+                'roster' => array_map(function (DraftPick $p) use ($pickRolesMap): array {
                     $reg = $p->getRegistration();
                     $snapshot = $reg ? $this->formatPlayer($reg) : [];
 
@@ -161,6 +165,7 @@ final class DraftStateBuilder
                         'roundNumber' => $p->getRoundNumber(),
                         'registrationId' => $reg?->getId(),
                         'cost' => $p->getCost(),
+                        'assignedRole' => $pickRolesMap[$p->getId()] ?? $p->getAssignedRole() ?? 'top',
                     ];
                 }, $teamPicks),
             ];

@@ -211,7 +211,11 @@
             "pts": "{count} pts",
             "remaining": "Remaining: {count}",
             "captainChoosing": "Captain choosing...",
-            "slotNumber": "Slot #{number}"
+            "slotNumber": "Slot #{number}",
+            "openSlot": "Open slot",
+            "changeRoleHint": "Drag slot or click to switch lane",
+            "swapWithPlayer": "Swap with {name}",
+            "moveToLane": "Move to {role}"
         },
         "pool": {
             "title": "Free Agent Pool",

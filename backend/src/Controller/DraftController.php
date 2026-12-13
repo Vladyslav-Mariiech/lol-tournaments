@@ -2,6 +2,7 @@
 
 namespace App\Controller;
 
+use App\Entity\DraftTeam;
 use App\Entity\Tournament;
 use App\Entity\User;
 use App\Service\DraftService;
@@ -19,6 +20,7 @@ class DraftController extends AbstractController
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly DraftService $draftService,
+        private readonly ?HubInterface $hub = null,
     ) {}
 
     #[Route('/api/tournaments/{id}/draft', name: 'app_tournament_draft_state', methods: ['GET'])]
@@ -55,7 +57,9 @@ class DraftController extends AbstractController
 
         try {
             $this->draftService->initializeDraft($tournament, $teamCount, $draftMode, $teamBudget, $rankCosts);
-            return $this->json($this->draftService->buildState($tournament));
+            $nextState = $this->draftService->buildState($tournament);
+            $this->safePublishState($tournament->getId(), $nextState);
+            return $this->json($nextState);
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], 400);
         }
@@ -86,10 +90,60 @@ class DraftController extends AbstractController
 
         $payload = json_decode($request->getContent(), true) ?? [];
         $registrationId = (int) ($payload['registrationId'] ?? 0);
+        $targetRole = isset($payload['role']) && is_string($payload['role']) ? $payload['role'] : null;
 
         try {
-            $this->draftService->makePick($tournament, $registrationId);
-            return $this->json($this->draftService->buildState($tournament));
+            $this->draftService->makePick($tournament, $registrationId, $targetRole);
+            $nextState = $this->draftService->buildState($tournament);
+            $this->safePublishState($tournament->getId(), $nextState);
+            return $this->json($nextState);
+        } catch (\Throwable $e) {
+            return $this->json(['error' => $e->getMessage()], 400);
+        }
+    }
+
+    #[Route('/api/tournaments/{id}/draft/teams/{teamId}/assign-role', name: 'app_tournament_draft_assign_role', methods: ['POST'])]
+    public function assignRole(
+        int $id,
+        int $teamId,
+        Request $request,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        if (!$user) {
+            return $this->json(['error' => 'Необходима авторизация'], 401);
+        }
+
+        $tournament = $this->em->getRepository(Tournament::class)->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'Турнир не найден'], 404);
+        }
+
+        /** @var DraftTeam|null $team */
+        $team = $this->em->getRepository(DraftTeam::class)->find($teamId);
+        if (!$team || $team->getTournament()?->getId() !== $tournament->getId()) {
+            return $this->json(['error' => 'Команда не найдена'], 404);
+        }
+
+        $isAdmin = $this->isAdmin($user);
+        $isTeamCaptain = $team->getCaptain()?->getUser()?->getId() === $user->getId();
+
+        if (!$isAdmin && !$isTeamCaptain) {
+            return $this->json(['error' => 'Менять роли могут только капитан этой команды или администратор'], 403);
+        }
+
+        if (!$isAdmin && !in_array($tournament->getStatus(), ['draft', 'active'], true)) {
+            return $this->json(['error' => 'Изменение ролей доступно только во время и после драфта'], 403);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $registrationId = (int) ($payload['registrationId'] ?? 0);
+        $role = (string) ($payload['role'] ?? '');
+
+        try {
+            $this->draftService->assignMemberRole($tournament, $teamId, $registrationId, $role);
+            $nextState = $this->draftService->buildState($tournament);
+            $this->safePublishState($tournament->getId(), $nextState);
+            return $this->json($nextState);
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], 400);
         }
@@ -114,7 +168,9 @@ class DraftController extends AbstractController
         $completeAll = (bool) ($payload['completeAll'] ?? false);
 
         $this->draftService->autoPick($tournament, $completeAll);
-        return $this->json($this->draftService->buildState($tournament));
+        $nextState = $this->draftService->buildState($tournament);
+        $this->safePublishState($tournament->getId(), $nextState);
+        return $this->json($nextState);
     }
 
     #[Route('/api/tournaments/{id}/draft/reset', name: 'app_tournament_draft_reset', methods: ['DELETE'])]
@@ -132,12 +188,26 @@ class DraftController extends AbstractController
         }
 
         $this->draftService->resetDraft($tournament);
-        return $this->json($this->draftService->buildState($tournament));
+        $nextState = $this->draftService->buildState($tournament);
+        $this->safePublishState($tournament->getId(), $nextState);
+        return $this->json($nextState);
     }
 
     private function isAdmin(?User $user): bool
     {
         return $user !== null && in_array('ROLE_ADMIN', $user->getRoles(), true);
+    }
+
+    private function safePublishState(?int $tournamentId, array $state): void
+    {
+        if ($this->hub === null || $tournamentId === null) {
+            return;
+        }
+        try {
+            $this->publishState($this->hub, $tournamentId, $state);
+        } catch (\Throwable) {
+            // Не блокируем HTTP-ответ, если брокер Mercure временно недоступен
+        }
     }
 
     private function publishState(HubInterface $hub, int $tournamentId, array $state): void
