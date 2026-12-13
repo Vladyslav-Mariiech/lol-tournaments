@@ -33,6 +33,9 @@ class DraftTeam
     #[ORM\Column(options: ['default' => 0])]
     private int $captainCost = 0;
 
+    #[ORM\Column(length: 20, nullable: true)]
+    private ?string $captainRole = null;
+
     public function getId(): ?int { return $this->id; }
 
     public function getTournament(): ?Tournament { return $this->tournament; }
@@ -52,4 +55,7 @@ class DraftTeam
 
     public function getCaptainCost(): int { return $this->captainCost; }
     public function setCaptainCost(int $captainCost): static { $this->captainCost = $captainCost; return $this; }
+
+    public function getCaptainRole(): ?string { return $this->captainRole; }
+    public function setCaptainRole(?string $captainRole): static { $this->captainRole = $captainRole; return $this; }
 }

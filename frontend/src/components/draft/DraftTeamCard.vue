@@ -4,18 +4,26 @@ import { useI18n } from 'vue-i18n'
 import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
 import { loadChampionCatalog, type ChampionCatalogData } from '@/utils/championCatalog'
 import {
+  CANONICAL_ROLES,
   extractPlayerRoles,
   getRoleIconUrl,
   getRolePercentage,
+  normalizeRoleKey,
   type CanonicalRole,
 } from '@/utils/lolRoles'
 import type { DraftTeam, DraftTeamMember, PoolPlayer } from '@/types/draft'
 
-interface UnifiedSlot {
-  slotNum: number
+interface RoleSlot {
+  role: CanonicalRole
   isCaptain: boolean
-  isNextActive: boolean
+  isPreviewTarget: boolean
   member: DraftTeamMember | null
+}
+
+interface DragSourceState {
+  registrationId: number
+  fromRole: CanonicalRole
+  displayName: string
 }
 
 const props = defineProps<{
@@ -27,10 +35,13 @@ const props = defineProps<{
   currentUserId?: number | null
   hoveredPlayer?: PoolPlayer | null
   isHighlighted?: boolean
+  canEditRoles?: boolean
+  isBusy?: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'inspectPlayer', player: DraftTeamMember): void
+  (e: 'assignRole', payload: { teamId: number; registrationId: number; role: CanonicalRole }): void
 }>()
 
 const { t } = useI18n()
@@ -40,12 +51,36 @@ const cardWidth = ref(1200)
 const cardHeight = ref(410)
 const catalog = ref<ChampionCatalogData | null>(null)
 const failedArtUrls = ref<Record<string, boolean>>({})
+
+const draggedSource = ref<DragSourceState | null>(null)
+const dragOverRole = ref<CanonicalRole | null>(null)
+const openRoleMenuFor = ref<CanonicalRole | null>(null)
+let suppressNextClick = false
 let resizeObserver: ResizeObserver | null = null
+
+const canManageRoles = computed(() => Boolean(props.canEditRoles && !props.isBusy))
+
+function onDocumentPointerDown(e: MouseEvent) {
+  if (!openRoleMenuFor.value) return
+  const target = e.target as HTMLElement | null
+  if (!target?.closest('.slot-role-control')) {
+    openRoleMenuFor.value = null
+  }
+}
+
+function onWindowKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape' && openRoleMenuFor.value) {
+    openRoleMenuFor.value = null
+  }
+}
 
 onMounted(() => {
   void loadChampionCatalog().then((data) => {
     catalog.value = data
   })
+
+  document.addEventListener('click', onDocumentPointerDown)
+  window.addEventListener('keydown', onWindowKeydown)
 
   if (!cardRef.value) return
   resizeObserver = new ResizeObserver((entries) => {
@@ -58,6 +93,8 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  document.removeEventListener('click', onDocumentPointerDown)
+  window.removeEventListener('keydown', onWindowKeydown)
   resizeObserver?.disconnect()
 })
 
@@ -99,25 +136,59 @@ const projectedRemaining = computed(() => {
   return props.team.remainingBudget - previewCost.value
 })
 
-const fiveSlots = computed<UnifiedSlot[]>(() => {
-  const captainSlot: UnifiedSlot = {
-    slotNum: 1,
-    isCaptain: true,
-    isNextActive: false,
-    member: props.team.captain,
+const roleSlots = computed<RoleSlot[]>(() => {
+  const assignedMap: Partial<Record<CanonicalRole, { member: DraftTeamMember; isCaptain: boolean }>> = {}
+
+  const resolveOpenSlot = (member: DraftTeamMember, explicit?: string | null): CanonicalRole => {
+    const normalizedExplicit = normalizeRoleKey(explicit)
+    if (normalizedExplicit && !assignedMap[normalizedExplicit]) {
+      return normalizedExplicit
+    }
+    for (const pref of extractPlayerRoles(member.stats?.mainRoles)) {
+      if (!assignedMap[pref]) {
+        return pref
+      }
+    }
+    for (const role of CANONICAL_ROLES) {
+      if (!assignedMap[role]) {
+        return role
+      }
+    }
+    return 'top'
   }
 
-  const pickSlots: UnifiedSlot[] = [0, 1, 2, 3].map((idx) => {
-    const picked = props.team.roster[idx]
-    return {
-      slotNum: idx + 2,
+  const capRole = resolveOpenSlot(props.team.captain, props.team.captain.assignedRole)
+  assignedMap[capRole] = {
+    member: props.team.captain,
+    isCaptain: true,
+  }
+
+  for (const picked of props.team.roster) {
+    const slotRole = resolveOpenSlot(picked, picked.assignedRole)
+    assignedMap[slotRole] = {
+      member: picked,
       isCaptain: false,
-      isNextActive: props.isTurn && !picked && props.team.roster.length === idx,
-      member: picked ?? null,
+    }
+  }
+
+  let previewTargetRole: CanonicalRole | null = null
+  if (props.isTurn && props.hoveredPlayer) {
+    const openRoles = CANONICAL_ROLES.filter((role) => !assignedMap[role])
+    if (openRoles.length > 0) {
+      const preferred = extractPlayerRoles(props.hoveredPlayer.stats?.mainRoles)
+      previewTargetRole = preferred.find((r) => openRoles.includes(r)) ?? openRoles[0] ?? null
+    }
+  }
+
+  return CANONICAL_ROLES.map((role) => {
+    const entry = assignedMap[role] ?? null
+    return {
+      role,
+      isCaptain: entry?.isCaptain ?? false,
+      isPreviewTarget: !entry && previewTargetRole === role,
+      member: entry?.member ?? null,
     }
   })
-
-  return [captainSlot, ...pickSlots]
 })
 
 function isMe(userId?: number | null): boolean {
@@ -135,11 +206,112 @@ function getMemberRoles(member: DraftTeamMember): CanonicalRole[] {
 }
 
 function getMemberRoleTooltip(member: DraftTeamMember, role: CanonicalRole, idx: number): string {
-  const roleName = t(`draft.pool.roles.`)
+  const roleName = t(`draft.pool.roles.${role}`)
   const tag = idx === 0 ? t('draft.pool.rolePrimaryTag') : t('draft.pool.roleSecondaryTag')
   const pct = getRolePercentage(member.stats?.rolePercentages, role)
   return pct !== null ? `${roleName} · ${tag} (${pct}%)` : `${roleName} · ${tag}`
 }
+
+function handleCellClick(slot: RoleSlot) {
+  if (suppressNextClick) return
+  if (openRoleMenuFor.value) {
+    openRoleMenuFor.value = null
+    return
+  }
+  if (slot.member) {
+    emit('inspectPlayer', slot.member)
+  }
+}
+
+function toggleRoleMenu(role: CanonicalRole) {
+  if (!canManageRoles.value) return
+  openRoleMenuFor.value = openRoleMenuFor.value === role ? null : role
+}
+
+function selectRoleFromMenu(slot: RoleSlot, targetRole: CanonicalRole) {
+  openRoleMenuFor.value = null
+  if (!canManageRoles.value || !slot.member || slot.role === targetRole) return
+  emit('assignRole', {
+    teamId: props.team.id,
+    registrationId: slot.member.registrationId,
+    role: targetRole,
+  })
+}
+
+function onSlotDragStart(e: DragEvent, slot: RoleSlot) {
+  if (!canManageRoles.value || !slot.member) {
+    e.preventDefault()
+    return
+  }
+  suppressNextClick = true
+  openRoleMenuFor.value = null
+  draggedSource.value = {
+    registrationId: slot.member.registrationId,
+    fromRole: slot.role,
+    displayName: splitName(slot.member.riotId || slot.member.username).name,
+  }
+  dragOverRole.value = null
+
+  if (e.dataTransfer) {
+    e.dataTransfer.effectAllowed = 'move'
+    e.dataTransfer.setData(
+      'text/plain',
+      JSON.stringify({
+        teamId: props.team.id,
+        registrationId: slot.member.registrationId,
+        fromRole: slot.role,
+      }),
+    )
+  }
+}
+
+function onSlotDragOver(e: DragEvent, targetRole: CanonicalRole) {
+  if (!draggedSource.value || draggedSource.value.fromRole === targetRole) return
+  e.preventDefault()
+  if (e.dataTransfer) {
+    e.dataTransfer.dropEffect = 'move'
+  }
+  if (dragOverRole.value !== targetRole) {
+    dragOverRole.value = targetRole
+  }
+}
+
+function onSlotDragLeave(e: DragEvent, targetRole: CanonicalRole) {
+  const current = e.currentTarget as HTMLElement | null
+  const related = e.relatedTarget as Node | null
+  if (current && related && current.contains(related)) {
+    return
+  }
+  if (dragOverRole.value === targetRole) {
+    dragOverRole.value = null
+  }
+}
+
+function onSlotDrop(e: DragEvent, targetRole: CanonicalRole) {
+  e.preventDefault()
+  const source = draggedSource.value
+  draggedSource.value = null
+  dragOverRole.value = null
+  window.setTimeout(() => {
+    suppressNextClick = false
+  }, 60)
+
+  if (!source || !canManageRoles.value || source.fromRole === targetRole) return
+  emit('assignRole', {
+    teamId: props.team.id,
+    registrationId: source.registrationId,
+    role: targetRole,
+  })
+}
+
+function onSlotDragEnd() {
+  draggedSource.value = null
+  dragOverRole.value = null
+  window.setTimeout(() => {
+    suppressNextClick = false
+  }, 60)
+}
+
 const championsByKey = computed<Record<number, string>>(() => {
   const map: Record<number, string> = {}
   if (!catalog.value) return map
@@ -168,13 +340,11 @@ function normalizeProfileArtUrl(rawUrl?: string | null): string | null {
 }
 
 function getMemberChampionArt(member: DraftTeamMember): string | null {
-  // 1. Официальный скин из профиля игрока (если выбран арт из LoL, а не кастомная загрузка)
   const profileSkinUrl = normalizeProfileArtUrl(member.profileBackground)
   if (profileSkinUrl && !failedArtUrls.value[profileSkinUrl]) {
     return profileSkinUrl
   }
 
-  // 2. Топ-1 чемпион по очкам мастерства
   const topChampId = member.stats?.topChampions?.[0]?.championId
   if (typeof topChampId === 'number' && topChampId > 0) {
     const masteryUrl = championsByKey.value[topChampId]
@@ -183,7 +353,6 @@ function getMemberChampionArt(member: DraftTeamMember): string | null {
     }
   }
 
-  // 3. Детерминированный случайный чемпион для ботов
   const list = catalog.value?.champions
   if (member.isBot && list && list.length > 0) {
     const idx = hashSeed(`${member.registrationId}-${member.username}`) % list.length
@@ -211,6 +380,7 @@ function handleSlotArtError(url: string | null) {
       'is-turn': isTurn,
       'is-my-team': isMyTeam,
       'is-highlighted': isHighlighted,
+      'has-active-drag': Boolean(draggedSource),
     }"
   >
     <!-- Шапка команды -->
@@ -258,27 +428,110 @@ function handleSlotArtError(url: string | null) {
       </div>
     </div>
 
-    <!-- 5 крупных портретных слотов -->
+    <!-- 5 фиксированных слотов ролей: Топ → Лес → Мид → Стрелок → Саппорт -->
     <div class="five-slots-grid">
       <div
-        v-for="slot in fiveSlots"
-        :key="slot.slotNum"
+        v-for="slot in roleSlots"
+        :key="slot.role"
         class="player-cell"
         :role="slot.member ? 'button' : undefined"
         :tabindex="slot.member ? 0 : undefined"
+        :draggable="Boolean(canManageRoles && slot.member)"
         :class="[
           slot.member ? `tier-glow-${slot.member.tierSlug}` : '',
           {
             filled: Boolean(slot.member),
+            'can-drag': Boolean(canManageRoles && slot.member),
             'is-captain': slot.isCaptain,
             'is-me': isMe(slot.member?.userId),
-            'next-active': slot.isNextActive,
+            'is-preview-target': slot.isPreviewTarget,
+            'is-dragging-source': draggedSource?.fromRole === slot.role,
+            'is-drop-candidate': Boolean(draggedSource && draggedSource.fromRole !== slot.role),
+            'is-drop-hover': Boolean(
+              draggedSource && draggedSource.fromRole !== slot.role && dragOverRole === slot.role,
+            ),
           },
         ]"
-        @click="slot.member && emit('inspectPlayer', slot.member)"
-        @keydown.enter.prevent="slot.member && emit('inspectPlayer', slot.member)"
-        @keydown.space.prevent="slot.member && emit('inspectPlayer', slot.member)"
+        @click="handleCellClick(slot)"
+        @keydown.enter.prevent="handleCellClick(slot)"
+        @keydown.space.prevent="handleCellClick(slot)"
+        @dragstart="onSlotDragStart($event, slot)"
+        @dragover="onSlotDragOver($event, slot.role)"
+        @dragleave="onSlotDragLeave($event, slot.role)"
+        @drop="onSlotDrop($event, slot.role)"
+        @dragend="onSlotDragEnd"
       >
+        <!-- Оверлей подтверждения перетаскивания -->
+        <div
+          v-if="draggedSource && draggedSource.fromRole !== slot.role && dragOverRole === slot.role"
+          class="drop-target-banner"
+        >
+          <span class="dtb-icon">{{ slot.member ? '⇄' : '↳' }}</span>
+          <span class="dtb-text">
+            {{
+              slot.member
+                ? t('draft.team.swapWithPlayer', {
+                    name: splitName(slot.member.riotId || slot.member.username).name,
+                  })
+                : t('draft.team.moveToLane', {
+                    role: t(`draft.pool.roles.${slot.role}`),
+                  })
+            }}
+          </span>
+        </div>
+
+        <!-- Верхняя шапка слота: роль (+ кнопка/перетаскивание) и стоимость -->
+        <div class="cell-top-badges">
+          <div class="slot-role-control">
+            <button
+              v-if="canManageRoles && slot.member"
+              type="button"
+              class="slot-lane-pill interactive"
+              :title="t('draft.team.changeRoleHint')"
+              @click.stop="toggleRoleMenu(slot.role)"
+            >
+              <img :src="getRoleIconUrl(slot.role)" :alt="slot.role" class="lane-pill-ico" />
+              <span class="lane-pill-label">{{ t(`draft.pool.roles.${slot.role}`) }}</span>
+              <span class="lane-grip" aria-hidden="true">⋮⋮</span>
+            </button>
+
+            <div v-else class="slot-lane-pill" :class="{ empty: !slot.member }">
+              <img :src="getRoleIconUrl(slot.role)" :alt="slot.role" class="lane-pill-ico" />
+              <span class="lane-pill-label">{{ t(`draft.pool.roles.${slot.role}`) }}</span>
+            </div>
+
+            <!-- Быстрое меню смены роли по клику (для тачпада/мобилки) -->
+            <div v-if="openRoleMenuFor === slot.role && slot.member" class="role-quick-menu" @click.stop>
+              <button
+                v-for="rOption in CANONICAL_ROLES"
+                :key="rOption"
+                type="button"
+                class="rqm-item"
+                :class="{ current: rOption === slot.role }"
+                @click="selectRoleFromMenu(slot, rOption)"
+              >
+                <img :src="getRoleIconUrl(rOption)" :alt="rOption" class="rqm-ico" />
+                <span class="rqm-name">{{ t(`draft.pool.roles.${rOption}`) }}</span>
+                <span v-if="rOption === slot.role" class="rqm-check">✓</span>
+              </button>
+            </div>
+          </div>
+
+          <span
+            v-if="slot.member && isBudgetMode"
+            class="cost-pill"
+            :class="{ captain: slot.isCaptain }"
+          >
+            {{ t('draft.team.pts', { count: slot.member.cost }) }}
+          </span>
+          <span
+            v-else-if="slot.isPreviewTarget && isBudgetMode && hoveredPlayer"
+            class="cost-pill preview"
+          >
+            +{{ hoveredPlayer.cost }}
+          </span>
+        </div>
+
         <template v-if="slot.member">
           <div
             v-if="getMemberChampionArt(slot.member)"
@@ -295,15 +548,8 @@ function handleSlotArtError(url: string | null) {
             <div class="slot-art-vignette"></div>
           </div>
 
-          <div class="cell-top-badges">
-            <span v-if="slot.isCaptain" class="role-tag captain">
-              {{ t('draft.team.captain') }}
-            </span>
-            <span v-else class="slot-idx">#{{ slot.slotNum }}</span>
-
-            <span v-if="isBudgetMode" class="cost-pill" :class="{ captain: slot.isCaptain }">
-              {{ t('draft.team.pts', { count: slot.member.cost }) }}
-            </span>
+          <div v-if="slot.isCaptain" class="captain-ribbon-row">
+            <span class="role-tag captain">{{ t('draft.team.captain') }}</span>
           </div>
 
           <div class="avatar-orbit">
@@ -363,20 +609,21 @@ function handleSlotArtError(url: string | null) {
         </template>
 
         <template v-else>
-          <div class="cell-top-badges">
-            <span class="slot-idx">#{{ slot.slotNum }}</span>
-          </div>
           <div class="empty-orbit">
-            <div class="ghost-ring">
-              <span class="ghost-num">{{ slot.slotNum }}</span>
+            <div class="ghost-ring" :class="{ preview: slot.isPreviewTarget }">
+              <img
+                :src="getRoleIconUrl(slot.role)"
+                :alt="slot.role"
+                class="ghost-role-ico"
+              />
             </div>
           </div>
-          <span class="empty-caption">
-            {{
-              slot.isNextActive
-                ? t('draft.team.captainChoosing')
-                : t('draft.team.slotNumber', { number: slot.slotNum })
-            }}
+
+          <span v-if="slot.isPreviewTarget && hoveredPlayer" class="empty-caption preview">
+            + {{ splitName(hoveredPlayer.riotId || hoveredPlayer.username).name }}
+          </span>
+          <span v-else class="empty-caption">
+            {{ t('draft.team.openSlot') }}
           </span>
         </template>
       </div>
@@ -431,21 +678,6 @@ function handleSlotArtError(url: string | null) {
 .team-showcase-card.is-highlighted::after {
   opacity: 1;
   transition: opacity 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-@keyframes teamPingOverlay {
-  0% {
-    opacity: 0;
-  }
-  18% {
-    opacity: 1;
-  }
-  52% {
-    opacity: 0.92;
-  }
-  100% {
-    opacity: 0;
-  }
 }
 
 .team-showcase-card.is-turn {
@@ -585,7 +817,7 @@ function handleSlotArtError(url: string | null) {
   background: #ef4444;
 }
 
-/* 5 крупных портретных колонок */
+/* 5 фиксированных колонок ролей */
 .five-slots-grid {
   flex: 1;
   min-height: 0;
@@ -598,7 +830,7 @@ function handleSlotArtError(url: string | null) {
 .player-cell {
   --slot-aura: transparent;
   position: relative;
-  overflow: hidden;
+  overflow: visible;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -606,11 +838,13 @@ function handleSlotArtError(url: string | null) {
   padding: 6px 8px 8px;
   border-radius: 11px;
   background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.055);
   transition:
     background-color 0.2s ease,
     border-color 0.2s ease,
-    transform 0.2s ease;
+    transform 0.2s ease,
+    opacity 0.2s ease,
+    box-shadow 0.2s ease;
 }
 
 .slot-art-layer {
@@ -658,6 +892,14 @@ function handleSlotArtError(url: string | null) {
   cursor: pointer;
 }
 
+.player-cell.filled.can-drag {
+  cursor: grab;
+}
+
+.player-cell.filled.can-drag:active {
+  cursor: grabbing;
+}
+
 .player-cell.filled:hover {
   background: rgba(255, 255, 255, 0.045);
   border-color: rgba(200, 170, 110, 0.35);
@@ -669,9 +911,69 @@ function handleSlotArtError(url: string | null) {
   border-color: rgba(216, 195, 165, 0.34);
 }
 
-.player-cell.next-active {
-  background: rgba(225, 29, 72, 0.08);
-  border-color: rgba(251, 113, 133, 0.45);
+/* Предпросмотр слота при наведении на игрока в пуле */
+.player-cell.is-preview-target {
+  background: rgba(225, 29, 72, 0.09);
+  border-color: rgba(251, 113, 133, 0.52);
+  box-shadow: inset 0 0 18px rgba(225, 29, 72, 0.14);
+}
+
+/* Состояния внутрикомандного Drag-and-Drop */
+.player-cell.is-dragging-source {
+  opacity: 0.42;
+  border-style: dashed;
+  border-color: rgba(216, 195, 165, 0.45);
+}
+
+.player-cell.is-drop-candidate {
+  border-style: dashed;
+  border-color: rgba(216, 195, 165, 0.38);
+  background: rgba(216, 195, 165, 0.04);
+}
+
+.player-cell.is-drop-candidate > *:not(.drop-target-banner) {
+  pointer-events: none;
+}
+
+.player-cell.is-drop-hover {
+  border-style: solid;
+  border-color: #fbbf24;
+  background: rgba(251, 191, 36, 0.14);
+  box-shadow:
+    0 0 0 1px rgba(251, 191, 36, 0.45),
+    inset 0 0 22px rgba(251, 191, 36, 0.18);
+  transform: translateY(-2px);
+}
+
+.drop-target-banner {
+  position: absolute;
+  inset: 6px;
+  z-index: 12;
+  border-radius: 8px;
+  background: rgba(12, 10, 20, 0.86);
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 8px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.dtb-icon {
+  font-size: 18px;
+  line-height: 1;
+  color: #fbbf24;
+}
+
+.dtb-text {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fef3c7;
+  line-height: 1.25;
 }
 
 .tier-glow-challenger { --slot-aura: rgba(56, 189, 248, 0.16); }
@@ -687,40 +989,167 @@ function handleSlotArtError(url: string | null) {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 20px;
+  gap: 4px;
+  min-height: 22px;
+  z-index: 4;
+}
+
+.slot-role-control {
+  position: relative;
+  min-width: 0;
+}
+
+.slot-lane-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 21px;
+  padding: 0 7px;
+  border-radius: 5px;
+  background: rgba(11, 10, 18, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #e6e0f0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  max-width: 100%;
+}
+
+.slot-lane-pill.empty {
+  background: rgba(255, 255, 255, 0.03);
+  border-color: rgba(255, 255, 255, 0.07);
+  color: #8b849b;
+}
+
+.slot-lane-pill.interactive {
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.slot-lane-pill.interactive:hover {
+  border-color: rgba(216, 195, 165, 0.55);
+  background: rgba(216, 195, 165, 0.16);
+  color: #fff;
+}
+
+.lane-pill-ico {
+  width: 12px;
+  height: 12px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.lane-pill-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lane-grip {
+  font-size: 10px;
+  letter-spacing: -1px;
+  color: rgba(216, 195, 165, 0.75);
+  margin-left: 1px;
+  flex-shrink: 0;
+}
+
+/* Быстрое выпадающее меню выбора роли по клику */
+.role-quick-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 132px;
+  padding: 4px;
+  border-radius: 8px;
+  background: rgba(13, 11, 21, 0.98);
+  border: 1px solid rgba(216, 195, 165, 0.42);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.78);
+  backdrop-filter: blur(12px);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 20;
+}
+
+.rqm-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 5px 7px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: #e6e0f0;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease;
+}
+
+.rqm-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.rqm-item.current {
+  background: rgba(216, 195, 165, 0.14);
+  color: #f5e6cf;
+}
+
+.rqm-ico {
+  width: 13px;
+  height: 13px;
+  object-fit: contain;
+}
+
+.rqm-name {
+  flex: 1;
+}
+
+.rqm-check {
+  font-size: 10px;
+  color: #fbbf24;
+  font-weight: 800;
+}
+
+.captain-ribbon-row {
   z-index: 2;
+  margin-top: 2px;
 }
 
 .role-tag.captain {
-  font-size: 9.5px;
+  display: inline-block;
+  font-size: 8.5px;
   font-weight: 800;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   color: #fde68a;
-  background: rgba(245, 158, 11, 0.18);
-  border: 1px solid rgba(245, 158, 11, 0.38);
-  padding: 2px 7px;
+  background: rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(245, 158, 11, 0.42);
+  padding: 1px 7px;
   border-radius: 4px;
-}
-
-.slot-idx {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: rgba(152, 146, 166, 0.65);
 }
 
 .cost-pill {
-  font-size: 10.5px;
+  font-size: 10px;
   font-weight: 700;
   color: #fda4af;
-  background: rgba(225, 29, 72, 0.18);
-  padding: 2px 7px;
+  background: rgba(225, 29, 72, 0.2);
+  padding: 2px 6px;
   border-radius: 4px;
+  flex-shrink: 0;
 }
 
 .cost-pill.captain {
   color: #fbbf24;
-  background: rgba(245, 158, 11, 0.18);
+  background: rgba(245, 158, 11, 0.2);
+}
+
+.cost-pill.preview {
+  color: #fda4af;
+  background: rgba(225, 29, 72, 0.24);
+  border: 1px dashed rgba(251, 113, 133, 0.55);
 }
 
 .avatar-orbit {
@@ -819,33 +1248,51 @@ function handleSlotArtError(url: string | null) {
 }
 
 .ghost-ring {
-  width: 68px;
-  height: 68px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
-  border: 1px dashed rgba(255, 255, 255, 0.16);
+  border: 1px dashed rgba(255, 255, 255, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(152, 146, 166, 0.5);
-  font-size: 16px;
-  font-weight: 700;
+  transition: all 0.18s ease;
 }
 
-.player-cell.next-active .ghost-ring {
-  border-color: rgba(251, 113, 133, 0.65);
-  background: rgba(225, 29, 72, 0.1);
-  color: #fda4af;
+.ghost-role-ico {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  opacity: 0.28;
+  filter: grayscale(0.4);
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+}
+
+.ghost-ring.preview {
+  border-color: rgba(251, 113, 133, 0.72);
+  background: rgba(225, 29, 72, 0.14);
+}
+
+.ghost-ring.preview .ghost-role-ico {
+  opacity: 0.85;
+  filter: none;
+  transform: scale(1.08);
 }
 
 .empty-caption {
   font-size: 11px;
-  color: rgba(152, 146, 166, 0.6);
+  color: rgba(152, 146, 166, 0.56);
   text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
-.player-cell.next-active .empty-caption {
+.empty-caption.preview {
   color: #fda4af;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 @media (max-width: 1180px) {

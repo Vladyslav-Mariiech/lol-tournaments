@@ -45,14 +45,23 @@ class DraftService
         $this->initializer->reset($tournament);
     }
 
-    public function makePick(Tournament $tournament, int $registrationId): DraftPick
+    public function makePick(Tournament $tournament, int $registrationId, ?string $targetRole = null): DraftPick
     {
-        return $this->pickProcessor->makePick($tournament, $registrationId);
+        return $this->pickProcessor->makePick($tournament, $registrationId, $targetRole);
     }
 
     public function autoPick(Tournament $tournament, bool $completeAll = false): int
     {
         return $this->pickProcessor->autoPick($tournament, $completeAll);
+    }
+
+    public function assignMemberRole(
+        Tournament $tournament,
+        int $teamId,
+        int $registrationId,
+        string $targetRole,
+    ): void {
+        $this->pickProcessor->assignMemberRole($tournament, $teamId, $registrationId, $targetRole);
     }
 
     public function buildState(Tournament $tournament): array

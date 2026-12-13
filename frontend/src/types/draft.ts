@@ -1,4 +1,5 @@
 import type { PlayerRiotStats } from './tournament'
+import type { CanonicalRole } from '@/utils/lolRoles'
 
 export interface SecondaryAccount {
   riotId: string
@@ -33,6 +34,7 @@ export interface DraftPlayerSnapshot {
 export interface DraftTeamMember extends DraftPlayerSnapshot {
   registrationId: number
   cost: number
+  assignedRole?: CanonicalRole
   pickNumber?: number
   roundNumber?: number
 }

@@ -16,6 +16,7 @@ final class DraftInitializer
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly RankTierResolver $rankResolver,
+        private readonly DraftRoleResolver $roleResolver,
     ) {}
 
     public function initialize(
@@ -113,6 +114,7 @@ final class DraftInitializer
             $team->setSeedOrder($idx + 1);
             $team->setRollValue($item['roll']);
             $team->setCaptainCost($this->rankResolver->getRegistrationCost($tournament, $capReg));
+            $team->setCaptainRole($this->roleResolver->resolveBestOpenRole($capReg, []));
             $this->em->persist($team);
 
             $teams[] = $team;

@@ -8,6 +8,7 @@ import { useDraftRealtime } from '@/composables/useDraftRealtime'
 import { useDraftSounds } from '@/composables/useDraftSounds'
 import DraftLobbySetup, { type StartDraftPayload } from '@/components/draft/DraftLobbySetup.vue'
 import DraftLiveArena from '@/components/draft/DraftLiveArena.vue'
+import type { CanonicalRole } from '@/utils/lolRoles'
 import type { DraftState, PoolPlayer } from '@/types/draft'
 
 const route = useRoute()
@@ -123,6 +124,38 @@ async function pickPlayer(player: PoolPlayer) {
   }
 }
 
+async function assignMemberRole(payload: {
+  teamId: number
+  registrationId: number
+  role: CanonicalRole
+}) {
+  if (isBusy.value) return
+  try {
+    isBusy.value = true
+    errorMsg.value = ''
+    const res = await fetch(
+      `/api/tournaments/${tournamentId}/draft/teams/${payload.teamId}/assign-role`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          registrationId: payload.registrationId,
+          role: payload.role,
+        }),
+      },
+    )
+    const data = await res.json()
+    if (!res.ok) {
+      errorMsg.value = data.error || t('draft.errors.pickFailed')
+      return
+    }
+    state.value = data
+  } finally {
+    isBusy.value = false
+  }
+}
+
 async function triggerAutoPick(completeAll: boolean) {
   try {
     isBusy.value = true
@@ -198,6 +231,7 @@ onMounted(async () => {
         @reset="resetDraft"
         @toggle-mute="toggleMute"
         @new-pick="playPickLockSound"
+        @assign-role="assignMemberRole"
       />
     </main>
   </div>
