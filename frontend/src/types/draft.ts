@@ -21,6 +21,7 @@ export interface DraftPlayerSnapshot {
   avatar?: string | null
   avatarUrl?: string | null
   profileBackground?: string | null
+  draftCardSkin?: string | null
   isBot?: boolean
   lolRank: string
   tier: string

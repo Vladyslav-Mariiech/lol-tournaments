@@ -8,15 +8,23 @@ use App\Entity\DraftPick;
 use App\Entity\DraftTeam;
 use App\Entity\Tournament;
 use App\Entity\TournamentRegistration;
+use App\Entity\UserRiotLeagueAccount;
 use App\Service\League\RankTierResolver;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Contracts\Cache\CacheInterface;
+use Symfony\Contracts\Cache\ItemInterface;
+use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class DraftStateBuilder
 {
+    private ?string $resolvedDdragonVersion = null;
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly RankTierResolver $rankResolver,
         private readonly DraftRoleResolver $roleResolver,
+        private readonly CacheInterface $cache,
+        private readonly HttpClientInterface $httpClient,
     ) {}
 
     public function build(Tournament $tournament): array
@@ -247,18 +255,20 @@ final class DraftStateBuilder
     {
         $user = $reg->getUser();
         $discordId = $user?->getDiscordId() ?? '';
-        $primaryAcc = $user?->getPrimaryRiotLeagueAccount();
-        $riotId = $reg->getRiotId() ?? $primaryAcc?->getRiotId() ?? $user?->getUsername() ?? 'Unknown';
+        $targetAcc = $this->resolveTargetRiotAccount($reg);
+        $riotId = $reg->getRiotId() ?? $targetAcc?->getRiotId() ?? $user?->getUsername() ?? 'Unknown';
         $lolRank = $reg->getLolRank() ?? 'Unranked';
+        $ddragonVersion = $this->getDdragonVersion();
 
         return [
             'userId' => $user?->getId(),
             'username' => $riotId,
             'riotId' => $riotId,
-            'region' => $reg->getRegion() ?? $primaryAcc?->getRegion() ?? 'EUW',
+            'region' => $reg->getRegion() ?? $targetAcc?->getRegion() ?? 'EUW',
             'avatar' => $user?->getAvatar(),
-            'avatarUrl' => $user?->getAvatarUrl(),
+            'avatarUrl' => $user?->resolveDraftAvatarUrl($targetAcc, $ddragonVersion),
             'profileBackground' => $user?->getProfileBackground(),
+            'draftCardSkin' => $user?->getDraftCardSkin(),
             'isBot' => str_starts_with($discordId, 'dev_bot_'),
             'lolRank' => $lolRank,
             'tier' => $this->rankResolver->extractTier($lolRank),
@@ -266,7 +276,7 @@ final class DraftStateBuilder
             'tierOrder' => $this->rankResolver->getTierOrder($lolRank),
             'secondaryAccounts' => $reg->getSecondaryAccounts(),
             'championTierList' => $user?->getChampionTierList() ?? [],
-            'stats' => $this->resolvePlayerStats($reg),
+            'stats' => $this->resolveAccountStats($targetAcc),
             'links' => [
                 'opgg' => $reg->getOpggUrl(),
                 'leagueOfGraphs' => $reg->getLeagueofgraphsUrl(),
@@ -275,7 +285,7 @@ final class DraftStateBuilder
         ];
     }
 
-    private function resolvePlayerStats(TournamentRegistration $reg): ?array
+    private function resolveTargetRiotAccount(TournamentRegistration $reg): ?UserRiotLeagueAccount
     {
         $user = $reg->getUser();
         $targetAcc = $user?->getPrimaryRiotLeagueAccount();
@@ -284,12 +294,16 @@ final class DraftStateBuilder
         if ($regRiotId !== null && $user !== null) {
             foreach ($user->getRiotLeagueAccounts() as $acc) {
                 if (!$acc->isUnlinked() && strcasecmp($acc->getRiotId(), $regRiotId) === 0) {
-                    $targetAcc = $acc;
-                    break;
+                    return $acc;
                 }
             }
         }
 
+        return $targetAcc;
+    }
+
+    private function resolveAccountStats(?UserRiotLeagueAccount $targetAcc): ?array
+    {
         $rawStats = $targetAcc?->getStatsJson();
         if (is_string($rawStats)) {
             $decoded = json_decode($rawStats, true);
@@ -297,5 +311,31 @@ final class DraftStateBuilder
         }
 
         return is_array($rawStats) ? $rawStats : null;
+    }
+
+    private function getDdragonVersion(): string
+    {
+        if ($this->resolvedDdragonVersion !== null) {
+            return $this->resolvedDdragonVersion;
+        }
+
+        try {
+            $this->resolvedDdragonVersion = $this->cache->get('ddragon.latest_version', function (ItemInterface $item): string {
+                $item->expiresAfter(86400);
+                $response = $this->httpClient->request('GET', 'https://ddragon.leagueoflegends.com/api/versions.json', [
+                    'timeout' => 3.0,
+                ]);
+                $versions = $response->toArray(false);
+                if (is_array($versions) && isset($versions[0]) && is_string($versions[0]) && $versions[0] !== '') {
+                    return $versions[0];
+                }
+
+                return '15.24.1';
+            });
+        } catch (\Throwable) {
+            $this->resolvedDdragonVersion = '15.24.1';
+        }
+
+        return $this->resolvedDdragonVersion;
     }
 }
