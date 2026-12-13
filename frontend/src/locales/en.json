@@ -943,7 +943,8 @@
             "appearance": "Appearance & Bio",
             "tierList": "Champion Pool",
             "accounts": "LoL Accounts",
-            "history": "Activity Log"
+            "history": "Activity Log",
+            "draftCard": "Draft Card"
         },
         "tierList": {
             "showcaseTitle": "Champion Pool (Tier List)",
@@ -1088,6 +1089,23 @@
         },
         "viewBgBtn": "Preview background artwork without UI",
         "viewBgShort": "Artwork",
-        "exitBgPreview": "Show profile UI"
+        "exitBgPreview": "Show profile UI",
+        "draftCard": {
+            "title": "Draft Stage Card Customization",
+            "hint": "Customize how your player slot appears to captains and spectators during live team drafts",
+            "previewLabel": "Live Slot Preview",
+            "avatarTitle": "Avatar Inside Ranked Border",
+            "avatarDiscord": "Discord Avatar",
+            "avatarDiscordHint": "Uses your connected Discord profile picture",
+            "avatarLol": "LoL Summoner Icon",
+            "avatarLolHint": "Uses your primary linked Riot account icon",
+            "avatarLolUnavailable": "Link a LoL account to use its summoner icon",
+            "skinTitle": "Slot Background (Champion Skin)",
+            "skinAutoBadge": "Auto: #1 Mastery Champion",
+            "resetSkin": "Auto by Mastery",
+            "skinsForChampion": "Loading Portraits: {name} ({count})",
+            "saveBtn": "Save Draft Card",
+            "saving": "Saving..."
+        }
     }
 }

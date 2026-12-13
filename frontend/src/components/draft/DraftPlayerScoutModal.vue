@@ -31,6 +31,7 @@ interface ChampMeta {
 
 const championDict = ref<Record<number, ChampMeta>>({})
 const splashFallbackStep = ref<0 | 1 | 2>(0)
+const customSplashFailed = ref(false)
 
 let cachedChampDict: Record<number, ChampMeta> | null = null
 let champDictPromise: Promise<Record<number, ChampMeta>> | null = null
@@ -77,6 +78,7 @@ watch(
   () => props.player,
   () => {
     splashFallbackStep.value = 0
+    customSplashFailed.value = false
   },
 )
 
@@ -107,7 +109,20 @@ const topChampionMeta = computed(() => {
   }
 })
 
+const customDraftSplashUrl = computed<string | null>(() => {
+  if (customSplashFailed.value) return null
+  const raw = props.player?.draftCardSkin
+  if (!raw || typeof raw !== 'string') return null
+  const trimmed = raw.trim()
+  if (!/^[A-Za-z0-9]{2,32}_\d{1,3}$/.test(trimmed)) return null
+  return `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${trimmed}.jpg`
+})
+
 const splashUrl = computed(() => {
+  if (customDraftSplashUrl.value) {
+    return customDraftSplashUrl.value
+  }
+
   const meta = topChampionMeta.value
   if (!meta || splashFallbackStep.value >= 2) return null
 
@@ -119,6 +134,10 @@ const splashUrl = computed(() => {
 })
 
 function handleSplashError() {
+  if (customDraftSplashUrl.value) {
+    customSplashFailed.value = true
+    return
+  }
   if (splashFallbackStep.value === 0) {
     splashFallbackStep.value = 1
   } else {

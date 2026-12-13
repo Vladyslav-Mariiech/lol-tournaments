@@ -8,7 +8,9 @@ import {
   type ChampionTierRow,
   type ChampionTierListBuild,
   type ProfileGlassOpacity,
+  type DraftAvatarMode,
 } from '@/stores/auth'
+import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
 import { useNotificationsStore } from '@/stores/notifications'
 import { loadChampionCatalog, type ChampionCatalogData } from '@/utils/championCatalog'
 import {
@@ -29,6 +31,8 @@ interface PublicProfilePayload {
   roles: string[]
   profileBackground: string | null
   profileGlassOpacity?: ProfileGlassOpacity
+  draftAvatarMode?: DraftAvatarMode
+  draftCardSkin?: string | null
   preferredRoles: string[]
   championTierList?: ChampionTierListBuild[] | ChampionTierRow[]
   bio: string | null
@@ -67,6 +71,7 @@ interface ChampionSkinItem {
   num: number
   name: string
   splashUrl: string
+  loadingUrl: string
 }
 
 const ACHIEVEMENT_CATALOG_CODES = [
@@ -149,7 +154,7 @@ const isBgPreviewMode = ref(false)
 
 // Модальные окна
 const showEditModal = ref(false)
-const editTab = ref<'appearance' | 'tierlist' | 'accounts'>('appearance')
+const editTab = ref<'appearance' | 'draftCard' | 'tierlist' | 'accounts'>('appearance')
 const showAchievementsModal = ref(false)
 
 // Каталог чемпионов и кэш их образов из Data Dragon
@@ -188,6 +193,18 @@ const customUploadPreviewUrl = computed(() => {
   }
   return null
 })
+
+// Настройки карточки игрока для драфта
+const draftAvatarMode = ref<DraftAvatarMode>(
+  (!targetPlayerId.value ? authStore.user?.draftAvatarMode : null) ?? 'discord',
+)
+const selectedDraftCardSkin = ref<string | null>(
+  !targetPlayerId.value ? (authStore.user?.draftCardSkin ?? null) : null,
+)
+const activeDraftSkinChampionId = ref<string>('Sylas')
+const savedDraftCardSnapshot = ref('')
+const isSavingDraftCard = ref(false)
+const failedDraftPreviewUrls = ref<Record<string, boolean>>({})
 
 // Снимки сохранённого состояния для подсветки кнопок сохранения при наличии изменений
 const savedAppearanceSnapshot = ref('')
@@ -252,6 +269,67 @@ function buildAppearanceStateString(): string {
 const hasAppearanceChanges = computed(() => {
   if (!savedAppearanceSnapshot.value) return false
   return buildAppearanceStateString() !== savedAppearanceSnapshot.value
+})
+
+function buildDraftCardStateString(): string {
+  return JSON.stringify({
+    draftAvatarMode: draftAvatarMode.value,
+    draftCardSkin: selectedDraftCardSkin.value,
+  })
+}
+
+const hasDraftCardChanges = computed(() => {
+  if (!savedDraftCardSnapshot.value) return false
+  return buildDraftCardStateString() !== savedDraftCardSnapshot.value
+})
+
+const activeDraftChampionObj = computed(() => {
+  return catalog.value?.byId[activeDraftSkinChampionId.value] ?? catalog.value?.champions[0] ?? null
+})
+
+const activeDraftChampionSkins = computed<ChampionSkinItem[]>(() => {
+  const id = activeDraftChampionObj.value?.id
+  if (!id) return []
+  return skinsCache.value[id] ?? []
+})
+
+const previewDraftAvatarUrl = computed(() => {
+  if (draftAvatarMode.value === 'lol_icon' && primaryProfileIconUrl.value) {
+    return primaryProfileIconUrl.value
+  }
+  return displayAvatarUrl.value
+})
+
+const previewDraftCardArtUrl = computed<string | null>(() => {
+  if (selectedDraftCardSkin.value) {
+    const customUrl = `https://ddragon.leagueoflegends.com/cdn/img/champion/loading/${selectedDraftCardSkin.value}.jpg`
+    if (!failedDraftPreviewUrls.value[customUrl]) {
+      return customUrl
+    }
+  }
+
+  const topChampId = primaryAcc.value?.statsJson?.topChampions?.[0]?.championId
+  if (typeof topChampId === 'number' && topChampId > 0 && catalog.value) {
+    const found = catalog.value.champions.find((c) => c.key === topChampId)
+    if (found && !failedDraftPreviewUrls.value[found.loadingUrl]) {
+      return found.loadingUrl
+    }
+  }
+
+  return null
+})
+
+const previewDraftNameParts = computed(() => {
+  const full = primaryAcc.value?.riotId || displayUsername.value || 'Summoner'
+  const idx = full.indexOf('#')
+  if (idx === -1) return { name: full, tag: '' }
+  return { name: full.slice(0, idx), tag: full.slice(idx) }
+})
+
+const previewDraftTierSlug = computed(() => primaryAcc.value?.tierSlug || 'unranked')
+
+const previewDraftShortRank = computed(() => {
+  return (primaryAcc.value?.lolRank || 'Unranked').split(' (')[0] || 'Unranked'
 })
 
 const hasTierListChanges = computed(() => {
@@ -486,6 +564,7 @@ async function fetchChampionSkins(champId: string) {
         num: s.num,
         name: s.name === 'default' ? t('profile.appearance.defaultSkinName') : s.name,
         splashUrl: `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${champId}_${s.num}.jpg`,
+        loadingUrl: `https://ddragon.leagueoflegends.com/cdn/img/champion/loading/${champId}_${s.num}.jpg`,
       }))
   } catch (e) {
     if ((e as { name?: string })?.name === 'AbortError') return
@@ -505,6 +584,11 @@ function removeBrokenSkin(champId: string, skinNum: number) {
 
 function selectChampionForSkins(champId: string) {
   activeSkinChampionId.value = champId
+  void fetchChampionSkins(champId)
+}
+
+function selectChampionForDraftCard(champId: string) {
+  activeDraftSkinChampionId.value = champId
   void fetchChampionSkins(champId)
 }
 
@@ -529,12 +613,14 @@ function ensureEditableTierBuild() {
   }
 }
 
-function openEditModal(tab: 'appearance' | 'tierlist' | 'accounts' = 'appearance') {
+function openEditModal(tab: 'appearance' | 'draftCard' | 'tierlist' | 'accounts' = 'appearance') {
   if (!isOwnProfile.value) return
   editTab.value = tab
   showEditModal.value = true
   if (tab === 'appearance') {
     void fetchChampionSkins(activeSkinChampionId.value)
+  } else if (tab === 'draftCard') {
+    void fetchChampionSkins(activeDraftSkinChampionId.value)
   } else if (tab === 'tierlist') {
     ensureEditableTierBuild()
   }
@@ -543,6 +629,8 @@ function openEditModal(tab: 'appearance' | 'tierlist' | 'accounts' = 'appearance
 watch(editTab, (next) => {
   if (next === 'appearance') {
     void fetchChampionSkins(activeSkinChampionId.value)
+  } else if (next === 'draftCard') {
+    void fetchChampionSkins(activeDraftSkinChampionId.value)
   } else if (next === 'tierlist') {
     ensureEditableTierBuild()
   }
@@ -586,7 +674,23 @@ async function fetchProfileData() {
       }
 
       bioText.value = data.profile.bio ?? ''
+      draftAvatarMode.value = data.profile.draftAvatarMode || 'discord'
+      selectedDraftCardSkin.value = data.profile.draftCardSkin ?? null
       savedAppearanceSnapshot.value = buildAppearanceStateString()
+      savedDraftCardSnapshot.value = buildDraftCardStateString()
+
+      if (selectedDraftCardSkin.value) {
+        const draftChampPart = selectedDraftCardSkin.value.split('_')[0]
+        if (draftChampPart) {
+          activeDraftSkinChampionId.value = draftChampPart
+        }
+      } else {
+        const topChampKey = primaryAcc.value?.statsJson?.topChampions?.[0]?.championId
+        const topChamp = topChampKey ? catalog.value?.champions.find((c) => c.key === topChampKey) : null
+        if (topChamp) {
+          activeDraftSkinChampionId.value = topChamp.id
+        }
+      }
 
       if (selectedBackground.value?.startsWith('preset:')) {
         const slug = selectedBackground.value.slice('preset:'.length)
@@ -1127,6 +1231,46 @@ async function handleSaveAppearance() {
     notifications.error('Ошибка сети при сохранении профиля')
   } finally {
     isSavingProfile.value = false
+  }
+}
+
+async function handleSaveDraftCard() {
+  if (isSavingDraftCard.value) return
+  try {
+    isSavingDraftCard.value = true
+    const res = await fetch('/api/user/profile', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({
+        draftAvatarMode: draftAvatarMode.value,
+        draftCardSkin: selectedDraftCardSkin.value,
+      }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      notifications.error(data.error || 'Не удалось сохранить карточку драфта')
+      return
+    }
+
+    if (data.profile) {
+      if (viewedProfile.value) {
+        viewedProfile.value.draftAvatarMode = data.profile.draftAvatarMode
+        viewedProfile.value.draftCardSkin = data.profile.draftCardSkin
+      }
+      if (authStore.user) {
+        authStore.user.draftAvatarMode = data.profile.draftAvatarMode
+        authStore.user.draftCardSkin = data.profile.draftCardSkin
+      }
+    }
+
+    savedDraftCardSnapshot.value = buildDraftCardStateString()
+    notifications.success(data.message || 'Карточка драфта сохранена')
+    showEditModal.value = false
+  } catch {
+    notifications.error('Ошибка сети при сохранении карточки драфта')
+  } finally {
+    isSavingDraftCard.value = false
   }
 }
 
@@ -1974,6 +2118,14 @@ onMounted(async () => {
               <button
                 type="button"
                 class="modal-tab-btn"
+                :class="{ active: editTab === 'draftCard' }"
+                @click="editTab = 'draftCard'"
+              >
+                {{ t('profile.tabs.draftCard') }}
+              </button>
+              <button
+                type="button"
+                class="modal-tab-btn"
                 :class="{ active: editTab === 'tierlist' }"
                 @click="editTab = 'tierlist'"
               >
@@ -2257,6 +2409,194 @@ onMounted(async () => {
                       : t('profile.appearance.saveBtn')
                   }}
                 </button>
+              </div>
+            </div>
+
+            <!-- ВКЛАДКА 2: КАРТОЧКА ИГРОКА НА ДРАФТЕ -->
+            <div v-else-if="editTab === 'draftCard'" class="modal-draft-card-layout">
+              <div class="draft-preview-col">
+                <span class="draft-preview-kicker">{{ t('profile.draftCard.previewLabel') }}</span>
+
+                <div class="draft-slot-preview-card" :class="`tier-glow-${previewDraftTierSlug}`">
+                  <div v-if="previewDraftCardArtUrl" class="dsp-art-layer" aria-hidden="true">
+                    <img
+                      :src="previewDraftCardArtUrl"
+                      alt=""
+                      class="dsp-art-img"
+                      @error="failedDraftPreviewUrls[previewDraftCardArtUrl] = true"
+                    />
+                    <div class="dsp-art-vignette"></div>
+                  </div>
+
+                  <div class="dsp-top-badges">
+                    <span class="dsp-lane-pill">TOP</span>
+                    <span class="dsp-pts-pill">7 pts</span>
+                  </div>
+
+                  <div class="dsp-avatar-orbit">
+                    <RankedAvatar
+                      mode="winged"
+                      :avatar-url="previewDraftAvatarUrl"
+                      :username="previewDraftNameParts.name"
+                      :tier-slug="previewDraftTierSlug"
+                      :lol-rank="previewDraftShortRank"
+                      :size="84"
+                    />
+                  </div>
+
+                  <div class="dsp-meta">
+                    <div class="dsp-nick">
+                      <span>{{ previewDraftNameParts.name }}</span>
+                      <span v-if="previewDraftNameParts.tag" class="dsp-tag">
+                        {{ previewDraftNameParts.tag }}
+                      </span>
+                    </div>
+                    <div class="dsp-rank-row">
+                      <span class="dsp-rank" :class="`t-${previewDraftTierSlug}`">
+                        {{ previewDraftShortRank }}
+                      </span>
+                      <span class="dsp-you">YOU</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="draft-avatar-selector">
+                  <span class="field-label-sm">{{ t('profile.draftCard.avatarTitle') }}</span>
+
+                  <button
+                    type="button"
+                    class="avatar-source-card"
+                    :class="{ active: draftAvatarMode === 'discord' }"
+                    @click="draftAvatarMode = 'discord'"
+                  >
+                    <img :src="displayAvatarUrl" alt="Discord" class="asc-thumb" />
+                    <div class="asc-text">
+                      <strong>{{ t('profile.draftCard.avatarDiscord') }}</strong>
+                      <span>{{ t('profile.draftCard.avatarDiscordHint') }}</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    class="avatar-source-card"
+                    :class="{ active: draftAvatarMode === 'lol_icon' }"
+                    :disabled="!primaryProfileIconUrl"
+                    @click="primaryProfileIconUrl && (draftAvatarMode = 'lol_icon')"
+                  >
+                    <img
+                      v-if="primaryProfileIconUrl"
+                      :src="primaryProfileIconUrl"
+                      alt="LoL Icon"
+                      class="asc-thumb"
+                    />
+                    <div v-else class="asc-thumb placeholder">LoL</div>
+                    <div class="asc-text">
+                      <strong>{{ t('profile.draftCard.avatarLol') }}</strong>
+                      <span>
+                        {{
+                          primaryProfileIconUrl
+                            ? t('profile.draftCard.avatarLolHint')
+                            : t('profile.draftCard.avatarLolUnavailable')
+                        }}
+                      </span>
+                    </div>
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  class="primary-cta-btn"
+                  :class="{ dirty: hasDraftCardChanges }"
+                  :disabled="!hasDraftCardChanges || isSavingDraftCard"
+                  @click="handleSaveDraftCard"
+                >
+                  {{
+                    isSavingDraftCard
+                      ? t('profile.draftCard.saving')
+                      : t('profile.draftCard.saveBtn')
+                  }}
+                </button>
+              </div>
+
+              <div class="draft-skins-col">
+                <div class="modal-section-top">
+                  <div>
+                    <h3>{{ t('profile.draftCard.skinTitle') }}</h3>
+                    <p>{{ t('profile.draftCard.hint') }}</p>
+                  </div>
+
+                  <button
+                    v-if="selectedDraftCardSkin"
+                    type="button"
+                    class="ghost-btn"
+                    @click="selectedDraftCardSkin = null"
+                  >
+                    {{ t('profile.draftCard.resetSkin') }}
+                  </button>
+                  <span v-else class="auto-skin-pill">
+                    {{ t('profile.draftCard.skinAutoBadge') }}
+                  </span>
+                </div>
+
+                <div class="skins-browser">
+                  <input
+                    v-model="championSearch"
+                    type="text"
+                    class="dark-input"
+                    :placeholder="t('profile.appearance.searchChampion')"
+                  />
+
+                  <div class="champions-strip">
+                    <button
+                      v-for="champ in displayedChampions"
+                      :key="champ.id"
+                      type="button"
+                      class="champ-selector-item"
+                      :class="{ active: activeDraftChampionObj?.id === champ.id }"
+                      @click="selectChampionForDraftCard(champ.id)"
+                    >
+                      <img :src="champ.iconUrl" :alt="champ.name" loading="lazy" />
+                      <span>{{ champ.name }}</span>
+                    </button>
+                  </div>
+
+                  <div v-if="activeDraftChampionObj" class="skins-section">
+                    <div class="skins-section-title">
+                      {{
+                        t('profile.draftCard.skinsForChampion', {
+                          name: activeDraftChampionObj.name,
+                          count: activeDraftChampionSkins.length,
+                        })
+                      }}
+                    </div>
+
+                    <div v-if="isLoadingSkins" class="showcase-empty compact">
+                      <div class="spinner"></div>
+                    </div>
+
+                    <div v-else class="loading-art-grid">
+                      <button
+                        v-for="skin in activeDraftChampionSkins"
+                        :key="`${activeDraftChampionObj.id}_${skin.num}`"
+                        type="button"
+                        class="loading-art-tile"
+                        :class="{
+                          selected:
+                            selectedDraftCardSkin === `${activeDraftChampionObj.id}_${skin.num}`,
+                        }"
+                        @click="selectedDraftCardSkin = `${activeDraftChampionObj.id}_${skin.num}`"
+                      >
+                        <img
+                          :src="skin.loadingUrl"
+                          :alt="skin.name"
+                          loading="lazy"
+                          @error="removeBrokenSkin(activeDraftChampionObj.id, skin.num)"
+                        />
+                        <span class="splash-caption">{{ skin.name }}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -3897,6 +4237,297 @@ onMounted(async () => {
   grid-template-columns: minmax(0, 1fr) 305px;
   gap: 22px;
   align-items: start;
+}
+
+.modal-draft-card-layout {
+  display: grid;
+  grid-template-columns: 270px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.draft-preview-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.draft-preview-kicker,
+.field-label-sm {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #a9a2b8;
+}
+
+.draft-slot-preview-card {
+  position: relative;
+  width: 186px;
+  height: 256px;
+  margin: 0 auto;
+  border-radius: 11px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px 10px;
+  background: rgba(216, 195, 165, 0.07);
+  border: 1px solid rgba(216, 195, 165, 0.36);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.5);
+}
+
+.dsp-art-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+.dsp-art-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 18%;
+  opacity: 0.34;
+  filter: saturate(0.9) contrast(1.06);
+}
+
+.dsp-art-vignette {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(ellipse 82% 58% at 50% 42%, transparent 15%, rgba(11, 10, 18, 0.56) 100%),
+    linear-gradient(
+      180deg,
+      rgba(11, 10, 18, 0.62) 0%,
+      rgba(11, 10, 18, 0.18) 38%,
+      rgba(11, 10, 18, 0.78) 76%,
+      rgba(11, 10, 18, 0.96) 100%
+    );
+}
+
+.dsp-top-badges {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 2;
+}
+
+.dsp-lane-pill {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: rgba(11, 10, 18, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #e6e0f0;
+}
+
+.dsp-pts-pill {
+  font-size: 10px;
+  font-weight: 700;
+  color: #fda4af;
+  background: rgba(225, 29, 72, 0.22);
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.dsp-avatar-orbit {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dsp-meta {
+  width: 100%;
+  text-align: center;
+  z-index: 2;
+}
+
+.dsp-nick {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f4f1f8;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dsp-tag {
+  font-size: 10.5px;
+  font-weight: 500;
+  color: #8b849b;
+}
+
+.dsp-rank-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin-top: 2px;
+  font-size: 11px;
+}
+
+.dsp-rank {
+  font-weight: 700;
+  color: #a8a2b8;
+}
+
+.dsp-rank.t-challenger { color: #38bdf8; }
+.dsp-rank.t-grandmaster { color: #f87171; }
+.dsp-rank.t-master { color: #c084fc; }
+.dsp-rank.t-diamond { color: #60a5fa; }
+.dsp-rank.t-emerald { color: #34d399; }
+.dsp-rank.t-platinum { color: #2dd4bf; }
+.dsp-rank.t-gold { color: #fbbf24; }
+
+.dsp-you {
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(216, 195, 165, 0.24);
+  color: #f5e6cf;
+}
+
+.draft-avatar-selector {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.avatar-source-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.03);
+  color: #e6e0f0;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.avatar-source-card:hover:not(:disabled) {
+  border-color: rgba(216, 195, 165, 0.42);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.avatar-source-card.active {
+  border-color: #d8c3a5;
+  background: rgba(216, 195, 165, 0.14);
+}
+
+.avatar-source-card:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.asc-thumb {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  object-fit: cover;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.asc-thumb.placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 800;
+  color: #8b849b;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.asc-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.asc-text strong {
+  font-size: 12px;
+  color: #f4f1f8;
+}
+
+.asc-text span {
+  font-size: 10.5px;
+  color: #9892a6;
+  line-height: 1.25;
+}
+
+.auto-skin-pill {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 6px;
+  background: rgba(216, 195, 165, 0.12);
+  border: 1px solid rgba(216, 195, 165, 0.28);
+  color: #d8c3a5;
+  white-space: nowrap;
+}
+
+.loading-art-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+  max-height: 350px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.loading-art-tile {
+  position: relative;
+  aspect-ratio: 308 / 560;
+  padding: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  background: #12101c;
+  cursor: pointer;
+}
+
+.loading-art-tile:hover {
+  border-color: rgba(216, 195, 165, 0.45);
+}
+
+.loading-art-tile.selected {
+  border-color: #e11d48;
+  box-shadow: 0 0 14px rgba(225, 29, 72, 0.35);
+}
+
+.loading-art-tile img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 15%;
+  display: block;
+}
+
+@media (max-width: 820px) {
+  .modal-draft-card-layout {
+    grid-template-columns: 1fr;
+  }
 }
 
 .modal-section-top {

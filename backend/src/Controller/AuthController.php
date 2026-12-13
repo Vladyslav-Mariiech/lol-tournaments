@@ -31,6 +31,8 @@ class AuthController extends AbstractController
                 'roles' => $user->getRoles(),
                 'profileBackground' => $user->getProfileBackground(),
                 'profileGlassOpacity' => $user->getProfileGlassOpacity(),
+                'draftAvatarMode' => $user->getDraftAvatarMode(),
+                'draftCardSkin' => $user->getDraftCardSkin(),
                 'preferredRoles' => $user->getPreferredRoles(),
                 'championTierList' => $user->getChampionTierList(),
                 'bio' => $user->getBio(),

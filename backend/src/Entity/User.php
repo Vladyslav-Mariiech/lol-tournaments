@@ -40,6 +40,12 @@ class User implements UserInterface
     #[ORM\Column(length: 20, options: ['default' => 'standard'])]
     private string $profileGlassOpacity = 'standard';
 
+    #[ORM\Column(length: 20, options: ['default' => 'discord'])]
+    private string $draftAvatarMode = 'discord';
+
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $draftCardSkin = null;
+
     /**
      * @var list<string>
      */
@@ -170,8 +176,52 @@ class User implements UserInterface
 
     public function setProfileGlassOpacity(string $profileGlassOpacity): static
     {
-        $this->profileGlassOpacity =$profileGlassOpacity;
+        $this->profileGlassOpacity = $profileGlassOpacity;
         return $this;
+    }
+
+    public function getDraftAvatarMode(): string
+    {
+        return in_array($this->draftAvatarMode, ['discord', 'lol_icon'], true)
+            ? $this->draftAvatarMode
+            : 'discord';
+    }
+
+    public function setDraftAvatarMode(string $draftAvatarMode): static
+    {
+        $this->draftAvatarMode = in_array($draftAvatarMode, ['discord', 'lol_icon'], true)
+            ? $draftAvatarMode
+            : 'discord';
+        return $this;
+    }
+
+    public function getDraftCardSkin(): ?string
+    {
+        return $this->draftCardSkin;
+    }
+
+    public function setDraftCardSkin(?string $draftCardSkin): static
+    {
+        $this->draftCardSkin = $draftCardSkin;
+        return $this;
+    }
+
+    public function resolveDraftAvatarUrl(?UserRiotLeagueAccount $account = null, string $ddragonVersion = '15.24.1'): ?string
+    {
+        if ($this->getDraftAvatarMode() === 'lol_icon') {
+            $targetAcc = $account ?? $this->getPrimaryRiotLeagueAccount();
+            $stats = $targetAcc?->getStatsJson();
+            $iconId = is_array($stats) ? ($stats['profileIconId'] ?? null) : null;
+            if ((is_int($iconId) || (is_string($iconId) && ctype_digit($iconId))) && (int) $iconId > 0) {
+                return sprintf(
+                    'https://ddragon.leagueoflegends.com/cdn/%s/img/profileicon/%d.png',
+                    $ddragonVersion,
+                    (int) $iconId
+                );
+            }
+        }
+
+        return $this->getAvatarUrl();
     }
 
     /**

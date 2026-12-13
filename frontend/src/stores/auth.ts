@@ -4,6 +4,7 @@ import type { ChampionTierRow, ChampionTierListBuild } from '@/utils/tierList'
 
 export type { ChampionTierRow, ChampionTierListBuild }
 export type ProfileGlassOpacity = 'transparent' | 'standard' | 'solid'
+export type DraftAvatarMode = 'discord' | 'lol_icon'
 
 export interface User {
   id: number
@@ -14,6 +15,8 @@ export interface User {
   roles: string[]
   profileBackground: string | null
   profileGlassOpacity?: ProfileGlassOpacity
+  draftAvatarMode?: DraftAvatarMode
+  draftCardSkin?: string | null
   preferredRoles: string[]
   championTierList?: ChampionTierListBuild[] | ChampionTierRow[]
   bio: string | null

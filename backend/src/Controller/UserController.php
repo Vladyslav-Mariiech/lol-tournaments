@@ -7,6 +7,7 @@ use App\Entity\TournamentRegistration;
 use App\Entity\User;
 use App\Entity\UserRiotLeagueAccount;
 use App\Service\Achievement\AchievementService;
+use App\Service\DraftService;
 use App\Service\League\RankTierResolver;
 use App\Service\Riot\RiotAccountStatsSyncService;
 use App\Service\UserAccountService;
@@ -18,6 +19,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\Mercure\HubInterface;
+use Symfony\Component\Mercure\Update;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -88,6 +91,8 @@ class UserController extends AbstractController
                 'roles' => $user->getRoles(),
                 'profileBackground' => $user->getProfileBackground(),
                 'profileGlassOpacity' => $user->getProfileGlassOpacity(),
+                'draftAvatarMode' => $user->getDraftAvatarMode(),
+                'draftCardSkin' => $user->getDraftCardSkin(),
                 'preferredRoles' => $user->getPreferredRoles(),
                 'championTierList' => $user->getChampionTierList(),
                 'bio' => $user->getBio(),
@@ -104,7 +109,9 @@ class UserController extends AbstractController
     public function updateProfile(
         Request $request,
         EntityManagerInterface $em,
+        DraftService $draftService,
         #[CurrentUser] ?User $user,
+        ?HubInterface $hub = null,
     ): JsonResponse {
         if (!$user) {
             return $this->json(['error' => 'Необходимо авторизоваться'], Response::HTTP_UNAUTHORIZED);
@@ -114,6 +121,9 @@ class UserController extends AbstractController
         if (!is_array($payload)) {
             return $this->json(['error' => 'Некорректный формат запроса'], Response::HTTP_BAD_REQUEST);
         }
+
+        $prevDraftAvatarMode = $user->getDraftAvatarMode();
+        $prevDraftCardSkin = $user->getDraftCardSkin();
 
         if (array_key_exists('username', $payload)) {
             $newUsername = trim((string) ($payload['username'] ?? ''));
@@ -163,6 +173,25 @@ class UserController extends AbstractController
                 return $this->json(['error' => 'Некорректный режим прозрачности'], Response::HTTP_BAD_REQUEST);
             }
             $user->setProfileGlassOpacity($glass);
+        }
+
+        if (array_key_exists('draftAvatarMode', $payload)) {
+            $avatarMode = trim((string) $payload['draftAvatarMode']);
+            if (!in_array($avatarMode, ['discord', 'lol_icon'], true)) {
+                return $this->json(['error' => 'Некорректный режим аватара для драфта'], Response::HTTP_BAD_REQUEST);
+            }
+            $user->setDraftAvatarMode($avatarMode);
+        }
+
+        if (array_key_exists('draftCardSkin', $payload)) {
+            $skin = $payload['draftCardSkin'] !== null ? trim((string) $payload['draftCardSkin']) : null;
+            if ($skin === null || $skin === '') {
+                $user->setDraftCardSkin(null);
+            } elseif (preg_match('/^[A-Za-z0-9]{2,32}_\d{1,3}$/', $skin)) {
+                $user->setDraftCardSkin($skin);
+            } else {
+                return $this->json(['error' => 'Некорректный образ для карточки драфта'], Response::HTTP_BAD_REQUEST);
+            }
         }
 
         if (array_key_exists('championTierList', $payload)) {
@@ -263,6 +292,13 @@ class UserController extends AbstractController
 
         $em->flush();
 
+        $draftCardChanged = $prevDraftAvatarMode !== $user->getDraftAvatarMode()
+            || $prevDraftCardSkin !== $user->getDraftCardSkin();
+
+        if ($draftCardChanged && $hub !== null) {
+            $this->publishDraftCardUpdates($em, $draftService, $hub, $user);
+        }
+
         return $this->json([
             'message' => 'Настройки профиля сохранены',
             'profile' => [
@@ -270,6 +306,8 @@ class UserController extends AbstractController
                 'discordUsername' => $user->getDiscordUsername() ?? $user->getUsername(),
                 'profileBackground' => $user->getProfileBackground(),
                 'profileGlassOpacity' => $user->getProfileGlassOpacity(),
+                'draftAvatarMode' => $user->getDraftAvatarMode(),
+                'draftCardSkin' => $user->getDraftCardSkin(),
                 'preferredRoles' => $user->getPreferredRoles(),
                 'championTierList' => $user->getChampionTierList(),
                 'bio' => $user->getBio(),
@@ -629,6 +667,38 @@ class UserController extends AbstractController
         $fullPath = $projectDir . '/public/uploads/backgrounds/' . $filename;
         if (is_file($fullPath)) {
             @unlink($fullPath);
+        }
+    }
+
+    private function publishDraftCardUpdates(
+        EntityManagerInterface $em,
+        DraftService $draftService,
+        HubInterface $hub,
+        User $user,
+    ): void {
+        $registrations = $em->getRepository(TournamentRegistration::class)->findBy(['user' => $user]);
+        $notifiedTournamentIds = [];
+
+        foreach ($registrations as $reg) {
+            $tournament = $reg->getTournament();
+            $tournamentId = $tournament?->getId();
+            if ($tournament === null || $tournamentId === null || isset($notifiedTournamentIds[$tournamentId])) {
+                continue;
+            }
+            if (!in_array($tournament->getStatus(), ['registration', 'draft', 'active'], true)) {
+                continue;
+            }
+            $notifiedTournamentIds[$tournamentId] = true;
+
+            try {
+                $state = $draftService->buildState($tournament);
+                $hub->publish(new Update(
+                    sprintf('/tournaments/%d/draft', $tournamentId),
+                    json_encode($state, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)
+                ));
+            } catch (\Throwable) {
+                // Не блокируем сохранение профиля при недоступности Mercure
+            }
         }
     }
 }

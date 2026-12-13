@@ -7,7 +7,6 @@ import {
   CANONICAL_ROLES,
   extractPlayerRoles,
   getRoleIconUrl,
-  getRolePercentage,
   normalizeRoleKey,
   type CanonicalRole,
 } from '@/utils/lolRoles'
@@ -201,16 +200,6 @@ function splitName(full: string): { name: string; tag: string } {
   return { name: full.slice(0, idx), tag: full.slice(idx) }
 }
 
-function getMemberRoles(member: DraftTeamMember): CanonicalRole[] {
-  return extractPlayerRoles(member.stats?.mainRoles)
-}
-
-function getMemberRoleTooltip(member: DraftTeamMember, role: CanonicalRole, idx: number): string {
-  const roleName = t(`draft.pool.roles.${role}`)
-  const tag = idx === 0 ? t('draft.pool.rolePrimaryTag') : t('draft.pool.roleSecondaryTag')
-  const pct = getRolePercentage(member.stats?.rolePercentages, role)
-  return pct !== null ? `${roleName} · ${tag} (${pct}%)` : `${roleName} · ${tag}`
-}
 
 function handleCellClick(slot: RoleSlot) {
   if (suppressNextClick) return
@@ -330,19 +319,19 @@ function hashSeed(seed: string): number {
   return h >>> 0
 }
 
-function normalizeProfileArtUrl(rawUrl?: string | null): string | null {
-  if (!rawUrl || typeof rawUrl !== 'string') return null
-  const trimmed = rawUrl.trim()
-  if (!trimmed.includes('ddragon.leagueoflegends.com/cdn/img/champion/')) {
+function resolveDraftSkinUrl(skinSlug?: string | null): string | null {
+  if (!skinSlug || typeof skinSlug !== 'string') return null
+  const trimmed = skinSlug.trim()
+  if (!/^[A-Za-z0-9]{2,32}_\d{1,3}$/.test(trimmed)) {
     return null
   }
-  return trimmed.replace('/champion/splash/', '/champion/loading/')
+  return `https://ddragon.leagueoflegends.com/cdn/img/champion/loading/${trimmed}.jpg`
 }
 
 function getMemberChampionArt(member: DraftTeamMember): string | null {
-  const profileSkinUrl = normalizeProfileArtUrl(member.profileBackground)
-  if (profileSkinUrl && !failedArtUrls.value[profileSkinUrl]) {
-    return profileSkinUrl
+  const customSkinUrl = resolveDraftSkinUrl(member.draftCardSkin)
+  if (customSkinUrl && !failedArtUrls.value[customSkinUrl]) {
+    return customSkinUrl
   }
 
   const topChampId = member.stats?.topChampions?.[0]?.championId
@@ -593,17 +582,6 @@ function handleSlotArtError(url: string | null) {
                 {{ t('draft.team.you') }}
               </span>
 
-              <span v-if="getMemberRoles(slot.member).length" class="slot-roles">
-                <img
-                  v-for="(role, rIdx) in getMemberRoles(slot.member)"
-                  :key="role"
-                  :src="getRoleIconUrl(role)"
-                  :alt="t(`draft.pool.roles.${role}`)"
-                  :title="getMemberRoleTooltip(slot.member, role, rIdx)"
-                  class="slot-role-ico"
-                  :class="{ secondary: rIdx > 0 }"
-                />
-              </span>
             </div>
           </div>
         </template>
@@ -1311,22 +1289,4 @@ function handleSlotArtError(url: string | null) {
   }
 }
 
-.slot-roles {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: 2px;
-}
-
-.slot-role-ico {
-  width: 13px;
-  height: 13px;
-  object-fit: contain;
-  opacity: 0.92;
-}
-
-.slot-role-ico.secondary {
-  opacity: 0.48;
-  filter: grayscale(0.35);
-}
 </style>
