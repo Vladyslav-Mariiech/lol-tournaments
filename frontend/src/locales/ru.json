@@ -351,7 +351,11 @@
       "roleUpdated": "Роль пользователя обновлена",
       "unlinkTitle": "Отвязать Riot-аккаунт",
       "confirmUnlink": "Отвязать Riot-аккаунт {riotId} у пользователя {user}?",
-      "accountUnlinked": "Аккаунт отвязан"
+      "accountUnlinked": "Аккаунт отвязан",
+      "roleUser": "Игрок",
+      "roleOrganizer": "Организатор",
+      "roleAdmin": "Администратор",
+      "ownerProtected": "Владелец системы"
     },
     "audit": {
       "empty": "Записей в журнале пока нет",

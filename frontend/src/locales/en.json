@@ -351,7 +351,11 @@
       "roleUpdated": "User role updated",
       "unlinkTitle": "Unlink Riot account",
       "confirmUnlink": "Unlink Riot account {riotId} from {user}?",
-      "accountUnlinked": "Account unlinked"
+      "accountUnlinked": "Account unlinked",
+      "roleUser": "Player",
+      "roleOrganizer": "Organizer",
+      "roleAdmin": "Administrator",
+      "ownerProtected": "System Owner"
     },
     "audit": {
       "empty": "No audit log entries yet",
