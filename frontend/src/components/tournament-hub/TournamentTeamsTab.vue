@@ -443,7 +443,7 @@ function openPlayerScout(member: RosterRowMember) {
 
 .toolbar-hint {
   font-size: 11.5px;
-  color: #7d778d;
+  color: var(--text-muted, #9d96ae);
 }
 
 .badge-mode-switch {
@@ -503,15 +503,16 @@ function openPlayerScout(member: RosterRowMember) {
 }
 
 .team-box {
-  background: linear-gradient(180deg, rgba(16, 15, 24, 0.82) 0%, rgba(9, 8, 14, 0.88) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, var(--bg-surface-2, #171525) 0%, #141220 100%);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   border-radius: 12px;
   padding: 16px;
   transition: border-color 0.16s ease, box-shadow 0.16s ease;
 }
 
 .team-box:hover {
-  border-color: rgba(255, 255, 255, 0.15);
+  border-color: rgba(222, 201, 170, 0.32);
 }
 
 .team-box.my-team-box {
@@ -583,9 +584,9 @@ function openPlayerScout(member: RosterRowMember) {
   font-variant-numeric: tabular-nums;
   padding: 2px 7px;
   border-radius: 4px;
-  background: rgba(147, 51, 234, 0.18);
-  border: 1px solid rgba(168, 85, 247, 0.25);
-  color: #d8b4fe;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-secondary, #c5bfd4);
 }
 
 .roll-die-svg {
@@ -676,7 +677,7 @@ function openPlayerScout(member: RosterRowMember) {
   gap: 8px;
   padding: 8px 10px;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.045);
   border: 1px solid transparent;
   font-size: 12.5px;
   cursor: pointer;
@@ -685,7 +686,7 @@ function openPlayerScout(member: RosterRowMember) {
 }
 
 .member-row:hover {
-  background: rgba(255, 255, 255, 0.065);
+  background: rgba(255, 255, 255, 0.085);
   border-color: rgba(216, 195, 165, 0.28);
 }
 

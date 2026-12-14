@@ -996,8 +996,8 @@ onMounted(async () => {
 .bk-empty-card {
   padding: 44px 28px;
   border-radius: 16px;
-  background: rgba(16, 14, 24, 0.85);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-surface-1, #12101d);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
   text-align: center;
 }
 
@@ -1010,7 +1010,7 @@ onMounted(async () => {
 .bk-empty-card p {
   margin: 0 0 18px;
   font-size: 14px;
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
 }
 
 .bk-cta-link {
@@ -1034,8 +1034,9 @@ onMounted(async () => {
 .ss-panel {
   padding: 20px;
   border-radius: 16px;
-  background: rgba(15, 13, 23, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-surface-1, #12101d);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .ss-panel-head {
@@ -1087,8 +1088,8 @@ onMounted(async () => {
   padding: 14px;
   margin-bottom: 16px;
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--bg-surface-2, #171525);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
 }
 
 .ss-control-row {
@@ -1102,7 +1103,7 @@ onMounted(async () => {
   min-width: 130px;
   font-size: 12px;
   font-weight: 600;
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
 }
 
 .ss-seg-group {
@@ -1121,7 +1122,7 @@ onMounted(async () => {
   font-weight: 600;
   background: transparent;
   border: 1px solid transparent;
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
   cursor: pointer;
 }
 
@@ -1157,7 +1158,7 @@ onMounted(async () => {
 .ss-preset-label {
   font-size: 12px;
   font-weight: 600;
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
 }
 
 .ss-preset-btn {
@@ -1189,8 +1190,8 @@ onMounted(async () => {
   gap: 12px;
   padding: 10px 12px;
   border-radius: 11px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--bg-surface-2, #171525);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
 }
 
 .ss-team-row.is-mine {
@@ -1294,8 +1295,8 @@ onMounted(async () => {
 .ss-pair-card {
   padding: 9px 11px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.025);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--bg-surface-2, #171525);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
 }
 
 .ss-pair-card.bye {
@@ -1359,7 +1360,7 @@ onMounted(async () => {
 .ss-viewer-note {
   margin: 0;
   font-size: 12.5px;
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
   text-align: center;
 }
 
@@ -1382,7 +1383,7 @@ onMounted(async () => {
   gap: 4px;
   padding: 16px 18px;
   border-radius: 14px;
-  background: rgba(18, 16, 27, 0.95);
+  background: var(--bg-surface-1, #12101d);
   border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -1413,7 +1414,7 @@ onMounted(async () => {
 
 .podium-item span:last-child {
   font-size: 12px;
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
 }
 
 .ba-toolbar {
@@ -1425,8 +1426,9 @@ onMounted(async () => {
   padding: 12px 16px;
   margin-bottom: 20px;
   border-radius: 12px;
-  background: rgba(15, 13, 23, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-surface-1, #12101d);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .ba-toolbar-left,
@@ -1461,7 +1463,7 @@ onMounted(async () => {
   font-weight: 600;
   background: transparent;
   border: none;
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
   cursor: pointer;
 }
 
@@ -1557,8 +1559,8 @@ onMounted(async () => {
   padding: 8px 12px;
   margin-bottom: 14px;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: var(--bg-surface-1, #12101d);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
   text-align: center;
   font-size: 12px;
   font-weight: 800;

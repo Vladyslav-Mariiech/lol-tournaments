@@ -160,8 +160,8 @@ onMounted(async () => {
   flex: 1;
   min-height: calc(100vh - var(--header-height));
   background:
-    radial-gradient(ellipse 75% 45% at 50% 0%, rgba(225, 29, 72, 0.1) 0%, transparent 65%),
-    #07060b;
+    radial-gradient(ellipse 75% 42% at 50% 0%, rgba(225, 29, 72, 0.08) 0%, transparent 65%),
+    var(--bg-canvas, #0b0a12);
   color: #f4f1f8;
 }
 
@@ -217,7 +217,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
   margin-bottom: 28px;
 }
 
@@ -233,7 +233,7 @@ onMounted(async () => {
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
   font-size: 13px;
   font-weight: 600;
   padding: 10px 2px;
@@ -269,8 +269,8 @@ onMounted(async () => {
 
 .format-btn {
   background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #9892a6;
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
+  color: var(--text-secondary, #c5bfd4);
   font-size: 11.5px;
   font-weight: 600;
   padding: 5px 12px;
@@ -297,7 +297,7 @@ onMounted(async () => {
 }
 
 .empty-glass {
-  background: rgba(14, 12, 22, 0.7);
+  background: var(--bg-surface-1, #12101d);
   border: 1px dashed rgba(255, 255, 255, 0.14);
   border-radius: 12px;
   padding: 60px 24px;

@@ -194,14 +194,15 @@ function openHub() {
 @import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&display=swap');
 
 .surface-card {
-  --card-bg: #0e0d15;
+  --card-bg: var(--bg-surface-1, #12101d);
   --title-font: 'Manrope', sans-serif;
 
   position: relative;
   overflow: hidden;
   border-radius: 16px;
   background: var(--card-bg);
-  border: 1px solid rgba(255, 255, 255, 0.075);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   display: flex;
   flex-direction: column;
   cursor: pointer;
@@ -213,8 +214,8 @@ function openHub() {
 }
 
 .surface-card:hover {
-  background: #12101b;
-  border-color: rgba(216, 195, 165, 0.26);
+  background: var(--bg-surface-2, #171525);
+  border-color: rgba(222, 201, 170, 0.34);
   transform: translateY(-2px);
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
 }
@@ -262,20 +263,20 @@ function openHub() {
   background:
     radial-gradient(90% 130% at 85% 0%, rgba(216, 195, 165, 0.11) 0%, transparent 65%),
     radial-gradient(80% 120% at 10% 0%, rgba(255, 255, 255, 0.04) 0%, transparent 60%),
-    linear-gradient(180deg, #161422 0%, var(--card-bg) 100%);
+    linear-gradient(180deg, #1b182b 0%, var(--card-bg) 100%);
 }
 
 .surface-card.is-live .card-media-fallback {
   background:
     radial-gradient(95% 135% at 15% 0%, rgba(225, 29, 72, 0.24) 0%, transparent 65%),
     radial-gradient(85% 120% at 85% 10%, rgba(216, 195, 165, 0.08) 0%, transparent 60%),
-    linear-gradient(180deg, #19121e 0%, var(--card-bg) 100%);
+    linear-gradient(180deg, #211526 0%, var(--card-bg) 100%);
 }
 
 .surface-card.is-finished .card-media-fallback {
   background:
     radial-gradient(85% 120% at 80% 0%, rgba(148, 163, 184, 0.07) 0%, transparent 65%),
-    linear-gradient(180deg, #13121b 0%, var(--card-bg) 100%);
+    linear-gradient(180deg, #171624 0%, var(--card-bg) 100%);
 }
 
 .card-media-fade {
@@ -283,8 +284,8 @@ function openHub() {
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(9, 8, 14, 0.45) 0%,
-    rgba(14, 13, 21, 0.22) 48%,
+    rgba(11, 10, 18, 0.38) 0%,
+    rgba(18, 16, 29, 0.18) 48%,
     var(--card-bg) 100%
   );
   pointer-events: none;
@@ -294,9 +295,9 @@ function openHub() {
 .surface-card:hover .card-media-fade {
   background: linear-gradient(
     180deg,
-    rgba(9, 8, 14, 0.42) 0%,
-    rgba(18, 16, 27, 0.18) 48%,
-    #12101b 100%
+    rgba(11, 10, 18, 0.34) 0%,
+    rgba(23, 21, 37, 0.14) 48%,
+    var(--bg-surface-2, #171525) 100%
   );
 }
 
@@ -316,7 +317,7 @@ function openHub() {
   gap: 7px;
   padding: 4px 10px;
   border-radius: 999px;
-  background: rgba(8, 7, 13, 0.72);
+  background: rgba(14, 12, 23, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.1);
   backdrop-filter: blur(6px);
   font-size: 10.5px;
@@ -357,7 +358,7 @@ function openHub() {
 .admin-link {
   font-size: 11px;
   font-weight: 600;
-  background: rgba(8, 7, 13, 0.72);
+  background: rgba(14, 12, 23, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.1);
   padding: 4px 10px;
   border-radius: 999px;
@@ -413,7 +414,7 @@ function openHub() {
   justify-content: space-between;
   gap: 12px;
   padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
 }
 
 .meta-inline {
@@ -422,7 +423,7 @@ function openHub() {
   flex-wrap: wrap;
   gap: 8px;
   font-size: 12.5px;
-  color: #8b849b;
+  color: var(--text-muted, #9d96ae);
   font-variant-numeric: tabular-nums;
 }
 

@@ -315,7 +315,7 @@ onMounted(async () => {
 .hub-page {
   flex: 1;
   min-height: calc(100vh - var(--header-height));
-  background: #07060b;
+  background: var(--bg-canvas, #0b0a12);
   color: #f4f1f8;
   padding-bottom: 80px;
 }
@@ -389,8 +389,9 @@ onMounted(async () => {
 }
 
 .sidebar-card {
-  background: rgba(14, 12, 22, 0.92);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-surface-1, #12101d);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   border-radius: 14px;
   padding: 20px;
 }
@@ -405,8 +406,9 @@ onMounted(async () => {
 }
 
 .hub-board {
-  background: rgba(14, 12, 22, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-surface-1, #12101d);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   border-radius: 16px;
   overflow: hidden;
 }
@@ -523,8 +525,9 @@ onMounted(async () => {
 }
 
 .state-card {
-  background: rgba(14, 12, 22, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-surface-1, #12101d);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   border-radius: 14px;
   padding: 40px 20px;
   text-align: center;

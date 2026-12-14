@@ -217,8 +217,9 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
 .bm-card {
   width: 268px;
   border-radius: 11px;
-  background: rgba(16, 14, 24, 0.94);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: var(--bg-surface-2, #171525);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   overflow: hidden;
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
 }
@@ -251,8 +252,8 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
   align-items: center;
   justify-content: space-between;
   padding: 6px 10px;
-  background: rgba(255, 255, 255, 0.025);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(255, 255, 255, 0.035);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 .bm-id-group {
@@ -264,7 +265,7 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
 .bm-num {
   font-size: 11px;
   font-weight: 800;
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
 }
 
 .bm-bo {
@@ -316,7 +317,7 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #7d778c;
+  color: #938ca4;
 }
 
 .bm-status.st-ready {
@@ -384,7 +385,7 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
 
 .bm-cap-sub {
   font-size: 10.5px;
-  color: #8b859a;
+  color: var(--text-muted, #9d96ae);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -393,7 +394,7 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
 .bm-tbd {
   font-size: 12px;
   font-style: italic;
-  color: #6b657a;
+  color: #857e96;
 }
 
 .bm-score {
@@ -419,7 +420,7 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
   justify-content: space-between;
   gap: 6px;
   padding: 5px 8px;
-  background: rgba(8, 7, 14, 0.72);
+  background: rgba(12, 11, 20, 0.78);
   border-top: 1px solid rgba(255, 255, 255, 0.05);
 }
 

@@ -128,9 +128,9 @@ const fillPercent = computed(() => {
   width: 100%;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 65% 80% at 15% 0%, rgba(225, 29, 72, 0.12) 0%, transparent 65%),
-    rgba(13, 11, 21, 0.92);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    radial-gradient(ellipse 65% 80% at 15% 0%, rgba(225, 29, 72, 0.1) 0%, transparent 65%),
+    #100e1a;
+  border-bottom: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
   padding: 28px 0 28px;
 }
 
@@ -142,8 +142,8 @@ const fillPercent = computed(() => {
   width: 62%;
   background-size: cover;
   background-position: right 22%;
-  opacity: 0.24;
-  filter: saturate(0.75) brightness(0.88);
+  opacity: 0.32;
+  filter: saturate(0.85) brightness(0.95);
   -webkit-mask-image:
     linear-gradient(90deg, transparent 8%, rgba(0, 0, 0, 0.6) 44%, #000 88%),
     linear-gradient(180deg, #000 0%, #000 72%, transparent 100%);
@@ -240,9 +240,9 @@ const fillPercent = computed(() => {
 }
 
 .pill-format {
-  background: rgba(147, 51, 234, 0.16);
-  color: #d8b4fe;
-  border: 1px solid rgba(147, 51, 234, 0.34);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-secondary, #c5bfd4);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
 }
 
 .pill-mode {
@@ -289,8 +289,8 @@ const fillPercent = computed(() => {
 .hero-counters :deep(.counter-box),
 .counter-box {
   min-width: 170px;
-  background: rgba(7, 6, 11, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(20, 18, 32, 0.8);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
   border-radius: 10px;
   padding: 12px 16px;
   display: flex;

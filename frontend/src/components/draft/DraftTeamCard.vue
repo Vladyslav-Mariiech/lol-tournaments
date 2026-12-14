@@ -652,8 +652,8 @@ function handleSlotArtError(url: string | null) {
   justify-content: space-between;
   padding: 12px 18px 14px;
   border-radius: 14px;
-  background: linear-gradient(180deg, rgba(16, 14, 26, 0.86) 0%, rgba(11, 10, 18, 0.78) 100%);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: linear-gradient(180deg, var(--bg-surface-1, #12101d) 0%, #0f0d19 100%);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   transition:
     background-color 0.2s ease,
@@ -664,7 +664,7 @@ function handleSlotArtError(url: string | null) {
   border-color: rgba(216, 195, 165, 0.38);
   background:
     radial-gradient(ellipse 60% 80% at 0% 0%, rgba(216, 195, 165, 0.07) 0%, transparent 65%),
-    linear-gradient(180deg, rgba(16, 14, 26, 0.88) 0%, rgba(11, 10, 18, 0.8) 100%);
+    linear-gradient(180deg, var(--bg-surface-2, #171525) 0%, #110f1c 100%);
 }
 
 .team-showcase-card::after {
@@ -694,7 +694,7 @@ function handleSlotArtError(url: string | null) {
   border-color: rgba(251, 113, 133, 0.55);
   background:
     radial-gradient(ellipse 75% 85% at 15% 0%, rgba(225, 29, 72, 0.14) 0%, transparent 68%),
-    linear-gradient(180deg, rgba(18, 14, 26, 0.92) 0%, rgba(11, 10, 18, 0.84) 100%);
+    linear-gradient(180deg, #1b1426 0%, #110f1c 100%);
 }
 
 .team-card-head {
