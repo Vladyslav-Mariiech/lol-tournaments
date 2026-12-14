@@ -209,7 +209,7 @@
             "picking": "ПИКАЕТ",
             "you": "ВЫ",
             "pts": "{count} pts",
-            "remaining": "Остаток: {count}",
+            "remaining": "Осталось: {count}",
             "captainChoosing": "Выбор капитана...",
             "slotNumber": "Слот #{number}",
             "openSlot": "Свободно",

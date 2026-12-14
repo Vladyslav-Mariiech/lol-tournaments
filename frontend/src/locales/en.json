@@ -209,7 +209,7 @@
             "picking": "PICKING",
             "you": "YOU",
             "pts": "{count} pts",
-            "remaining": "Remaining: {count}",
+            "remaining": "{count} left",
             "captainChoosing": "Captain choosing...",
             "slotNumber": "Slot #{number}",
             "openSlot": "Open slot",
