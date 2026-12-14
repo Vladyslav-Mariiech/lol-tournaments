@@ -278,10 +278,19 @@ onUnmounted(() => {
         <strong class="hlp-team">{{ shortTeamLabel(state.currentPick.teamName) }}</strong>
       </button>
 
-      <div v-else class="header-completed-pill">
-        <span class="hlp-done-dot" aria-hidden="true"></span>
-        <span class="hlp-done">{{ t('draft.header.completedShort') }}</span>
-      </div>
+      <template v-else>
+        <div class="header-completed-pill">
+          <span class="hlp-done-dot" aria-hidden="true"></span>
+          <span class="hlp-done">{{ t('draft.header.completedShort') }}</span>
+        </div>
+
+        <router-link
+          :to="`/tournaments/${tournamentId}/bracket`"
+          class="header-bracket-cta"
+        >
+          <span>{{ t('draft.header.goToBracket') }}</span>
+        </router-link>
+      </template>
     </Teleport>
 
     <!-- Компактные кнопки управления драфтом в правой части AppHeader -->
@@ -706,6 +715,32 @@ onUnmounted(() => {
   font-size: 11.5px;
   font-weight: 700;
   color: #6ee7b7;
+}
+
+.header-bracket-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  text-decoration: none;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #fff1f2;
+  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  border: 1px solid rgba(253, 164, 175, 0.55);
+  box-shadow: 0 2px 12px rgba(225, 29, 72, 0.35);
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.header-bracket-cta:hover {
+  color: #ffffff;
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 16px rgba(225, 29, 72, 0.5);
 }
 
 .header-draft-actions {
