@@ -31,14 +31,17 @@ final class BracketController extends AbstractController
     ) {}
 
     #[Route('/api/tournaments/{id}/bracket', name: 'app_tournament_bracket_state', methods: ['GET'])]
-    public function getState(int $id): JsonResponse
+    public function getState(int $id, #[CurrentUser] ?User $user): JsonResponse
     {
         $tournament = $this->em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
             return $this->json(['error' => 'TOURNAMENT_NOT_FOUND'], 404);
         }
 
-        return $this->json($this->stateBuilder->build($tournament));
+        $state = $this->stateBuilder->build($tournament);
+        $state['canManage'] = $user !== null && $this->isGranted(TournamentVoter::MANAGE, $tournament);
+
+        return $this->json($state);
     }
 
     #[Route('/api/tournaments/{id}/bracket/seeding', name: 'app_tournament_bracket_seeding', methods: ['POST'])]

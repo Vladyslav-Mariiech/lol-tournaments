@@ -14,6 +14,7 @@ use App\Repository\AccountAuditLogRepository;
 use App\Repository\TournamentRegistrationRepository;
 use App\Repository\TournamentRepository;
 use App\Repository\UserRepository;
+use App\Security\Voter\TournamentVoter;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -54,12 +55,16 @@ class AdminController extends AbstractController
 
         $realUsers = 0;
         $admins = 0;
+        $organizers = 0;
         foreach ($users as $u) {
             if (!str_starts_with((string) $u->getDiscordId(), self::BOT_PREFIX)) {
                 $realUsers++;
             }
-            if (in_array('ROLE_ADMIN', $u->getRoles(), true)) {
+            $primaryRole = $this->resolvePrimaryRole($u);
+            if (in_array($primaryRole, ['ROLE_ADMIN', 'ROLE_OWNER'], true)) {
                 $admins++;
+            } elseif ($primaryRole === 'ROLE_ORGANIZER') {
+                $organizers++;
             }
         }
 
@@ -69,6 +74,7 @@ class AdminController extends AbstractController
             'usersTotal' => count($users),
             'usersReal' => $realUsers,
             'adminsCount' => $admins,
+            'organizersCount' => $organizers,
             'registrationsTotal' => $registrationRepository->count([]),
         ]);
     }
@@ -244,6 +250,13 @@ class AdminController extends AbstractController
             ], Response::HTTP_NOT_FOUND);
         }
 
+        if (!$this->isGranted(TournamentVoter::DELETE, $tournament)) {
+            return $this->json([
+                'code' => 'TOURNAMENT_DELETE_FORBIDDEN',
+                'error' => 'Only tournament creator or owner can delete this tournament',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
         $tournamentName = $tournament->getName();
 
         try {
@@ -333,13 +346,18 @@ class AdminController extends AbstractController
                 ];
             }
 
+            $primaryRole = $this->resolvePrimaryRole($u);
             $result[] = [
                 'id' => $u->getId(),
                 'discordId' => $u->getDiscordId(),
+                'discordUsername' => $u->getDiscordUsername() ?? $u->getUsername(),
                 'username' => $u->getUsername(),
                 'avatarUrl' => $u->getAvatarUrl(),
                 'roles' => $u->getRoles(),
-                'isAdmin' => in_array('ROLE_ADMIN', $u->getRoles(), true),
+                'primaryRole' => $primaryRole,
+                'isOwner' => $primaryRole === 'ROLE_OWNER',
+                'isAdmin' => in_array($primaryRole, ['ROLE_ADMIN', 'ROLE_OWNER'], true),
+                'isOrganizer' => in_array($primaryRole, ['ROLE_ORGANIZER', 'ROLE_ADMIN', 'ROLE_OWNER'], true),
                 'isBot' => $isBot,
                 'registrationsCount' => $registrationRepository->count(['user' => $u]),
                 'accounts' => $accounts,
@@ -367,31 +385,61 @@ class AdminController extends AbstractController
             ], Response::HTTP_NOT_FOUND);
         }
 
-        $payload = json_decode($request->getContent(), true) ?? [];
-        $makeAdmin = (bool) ($payload['isAdmin'] ?? false);
-
-        if (!$makeAdmin && $currentUser && $currentUser->getId() === $targetUser->getId()) {
+        $previousRole = $this->resolvePrimaryRole($targetUser);
+        if ($previousRole === 'ROLE_OWNER') {
             return $this->json([
-                'code' => 'SELF_ADMIN_REVOKE_FORBIDDEN',
-                'error' => 'Cannot revoke admin privileges from yourself',
+                'code' => 'OWNER_ROLE_IMMUTABLE',
+                'error' => 'Owner role cannot be modified',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        if (array_key_exists('role', $payload)) {
+            $targetRole = strtoupper(trim((string) $payload['role']));
+        } else {
+            $targetRole = !empty($payload['isAdmin']) ? 'ROLE_ADMIN' : 'ROLE_USER';
+        }
+
+        $allowedAssignableRoles = ['ROLE_USER', 'ROLE_ORGANIZER', 'ROLE_ADMIN'];
+        if (!in_array($targetRole, $allowedAssignableRoles, true)) {
+            return $this->json([
+                'code' => 'INVALID_ROLE',
+                'error' => 'Invalid role value',
             ], Response::HTTP_BAD_REQUEST);
         }
 
+        if (($targetRole === 'ROLE_ADMIN' || $previousRole === 'ROLE_ADMIN') && !$this->isGranted('ROLE_OWNER')) {
+            return $this->json([
+                'code' => 'OWNER_REQUIRED_FOR_ADMIN_ROLE',
+                'error' => 'Only the site owner can grant or revoke ROLE_ADMIN',
+            ], Response::HTTP_FORBIDDEN);
+        }
+
+        if ($currentUser && $currentUser->getId() === $targetUser->getId() && $targetRole !== $previousRole) {
+            return $this->json([
+                'code' => 'SELF_ROLE_CHANGE_FORBIDDEN',
+                'error' => 'Cannot modify your own role',
+            ], Response::HTTP_BAD_REQUEST);
+        }
+
+        $managedRoles = ['ROLE_USER', 'ROLE_ORGANIZER', 'ROLE_ADMIN'];
         $roles = array_values(array_filter(
             $targetUser->getRoles(),
-            static fn (string $r): bool => $r !== 'ROLE_ADMIN' && $r !== 'ROLE_USER'
+            static fn (string $r): bool => !in_array($r, $managedRoles, true)
         ));
 
-        if ($makeAdmin) {
-            $roles[] = 'ROLE_ADMIN';
+        if ($targetRole !== 'ROLE_USER') {
+            $roles[] = $targetRole;
         }
 
         $targetUser->setRoles(array_values(array_unique($roles)));
+        $newPrimaryRole = $this->resolvePrimaryRole($targetUser);
 
         $this->logAdminAction($em, $currentUser, 'USER_ROLE_CHANGE', [
             'targetUserId' => $targetUser->getId(),
             'targetUsername' => $targetUser->getUsername(),
-            'isAdmin' => $makeAdmin,
+            'previousRole' => $previousRole,
+            'role' => $newPrimaryRole,
         ]);
         $em->flush();
 
@@ -403,8 +451,27 @@ class AdminController extends AbstractController
         return $this->json([
             'id' => $targetUser->getId(),
             'roles' => $targetUser->getRoles(),
-            'isAdmin' => in_array('ROLE_ADMIN', $targetUser->getRoles(), true),
+            'primaryRole' => $newPrimaryRole,
+            'isOwner' => $newPrimaryRole === 'ROLE_OWNER',
+            'isAdmin' => in_array($newPrimaryRole, ['ROLE_ADMIN', 'ROLE_OWNER'], true),
+            'isOrganizer' => in_array($newPrimaryRole, ['ROLE_ORGANIZER', 'ROLE_ADMIN', 'ROLE_OWNER'], true),
         ]);
+    }
+
+    private function resolvePrimaryRole(User $user): string
+    {
+        $roles = $user->getRoles();
+        if (in_array('ROLE_OWNER', $roles, true)) {
+            return 'ROLE_OWNER';
+        }
+        if (in_array('ROLE_ADMIN', $roles, true)) {
+            return 'ROLE_ADMIN';
+        }
+        if (in_array('ROLE_ORGANIZER', $roles, true)) {
+            return 'ROLE_ORGANIZER';
+        }
+
+        return 'ROLE_USER';
     }
 
     #[Route('/users/{userId}/accounts/{accountId}', name: 'api_admin_user_unlink_account', methods: ['DELETE'], requirements: ['userId' => '\d+', 'accountId' => '\d+'])]

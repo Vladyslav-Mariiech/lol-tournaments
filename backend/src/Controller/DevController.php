@@ -101,7 +101,7 @@ class DevController extends AbstractController
             return $this->json(['error' => 'Доступно только в dev-режиме'], 403);
         }
 
-        if (!$user || !in_array('ROLE_ADMIN', $user->getRoles(), true)) {
+        if (!$user || !$this->isGranted('ROLE_ADMIN')) {
             return $this->json(['error' => 'Требуются права администратора'], 403);
         }
 
@@ -249,7 +249,7 @@ class DevController extends AbstractController
             return $this->json(['error' => 'Доступно только в dev-режиме'], 403);
         }
 
-        if (!$user || !in_array('ROLE_ADMIN', $user->getRoles(), true)) {
+        if (!$user || !$this->isGranted('ROLE_ADMIN')) {
             return $this->json(['error' => 'Требуются права администратора'], 403);
         }
 
@@ -308,7 +308,7 @@ class DevController extends AbstractController
             return $this->json(['error' => 'Доступно только в dev-режиме'], 403);
         }
 
-        if (!$user || !in_array('ROLE_ADMIN', $user->getRoles(), true)) {
+        if (!$user || !$this->isGranted('ROLE_ADMIN')) {
             return $this->json(['error' => 'Требуются права администратора'], 403);
         }
 

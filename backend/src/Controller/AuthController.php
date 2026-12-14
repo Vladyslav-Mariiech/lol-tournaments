@@ -22,6 +22,12 @@ class AuthController extends AbstractController
         return $this->json([
             'authenticated' => true,
             'isDev' => $this->getParameter('kernel.environment') === 'dev',
+            'permissions' => [
+                'canCreateTournament' => $this->isGranted('ROLE_ORGANIZER'),
+                'canManageUsers' => $this->isGranted('ROLE_ADMIN'),
+                'isAdmin' => $this->isGranted('ROLE_ADMIN'),
+                'isOwner' => $this->isGranted('ROLE_OWNER'),
+            ],
             'user' => [
                 'id' => $user->getId(),
                 'discordId' => $user->getDiscordId(),

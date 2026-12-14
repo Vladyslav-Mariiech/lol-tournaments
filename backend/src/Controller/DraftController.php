@@ -25,14 +25,17 @@ class DraftController extends AbstractController
     ) {}
 
     #[Route('/api/tournaments/{id}/draft', name: 'app_tournament_draft_state', methods: ['GET'])]
-    public function getState(int $id): JsonResponse
+    public function getState(int $id, #[CurrentUser] ?User $user): JsonResponse
     {
         $tournament = $this->em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
             return $this->json(['error' => 'Турнир не найден'], 404);
         }
 
-        return $this->json($this->draftService->buildState($tournament));
+        $state = $this->draftService->buildState($tournament);
+        $state['canManage'] = $user !== null && $this->isGranted(TournamentVoter::MANAGE, $tournament);
+
+        return $this->json($state);
     }
 
     #[Route('/api/tournaments/{id}/draft/init', name: 'app_tournament_draft_init', methods: ['POST'])]
