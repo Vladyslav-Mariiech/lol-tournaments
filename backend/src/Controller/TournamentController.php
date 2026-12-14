@@ -9,6 +9,7 @@ use App\Entity\TournamentRegistration;
 use App\Entity\User;
 use App\Repository\TournamentRegistrationRepository;
 use App\Repository\TournamentRepository;
+use App\Security\Voter\TournamentVoter;
 use App\Service\League\RankTierResolver;
 use App\Service\TournamentEventPublisher;
 use App\Service\TournamentRegistrationService;
@@ -165,7 +166,7 @@ class TournamentController extends AbstractController
     }
 
     #[Route('/upload-banner', name: 'api_tournaments_upload_banner', methods: ['POST'])]
-    #[IsGranted('ROLE_ADMIN')]
+    #[IsGranted('ROLE_ORGANIZER')]
     public function uploadBanner(Request $request, LoggerInterface $logger): JsonResponse
     {
         try {
@@ -275,12 +276,13 @@ class TournamentController extends AbstractController
     }
 
     #[Route('', name: 'api_tournaments_create', methods: ['POST'])]
-    #[IsGranted('ROLE_ADMIN')]
+    #[IsGranted('ROLE_ORGANIZER')]
     public function create(
         Request $request,
         EntityManagerInterface $em,
         TournamentEventPublisher $eventPublisher,
         LoggerInterface $logger,
+        #[CurrentUser] ?User $user,
     ): JsonResponse {
         $payload = json_decode($request->getContent(), true);
         if (!is_array($payload)) {
@@ -300,6 +302,7 @@ class TournamentController extends AbstractController
 
         try {
             $tournament = new Tournament();
+            $tournament->setCreatedBy($user);
             $tournament->setName($name);
             $tournament->setFormat((string) ($payload['format'] ?? '5v5'));
             $tournament->setMaxTeams((int) ($payload['maxTeams'] ?? 16));

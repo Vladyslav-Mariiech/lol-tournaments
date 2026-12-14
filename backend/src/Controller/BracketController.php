@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\Tournament;
 use App\Entity\TournamentMatch;
 use App\Entity\User;
+use App\Security\Voter\TournamentVoter;
 use App\Service\Bracket\BracketGeneratorService;
 use App\Entity\ChampionDraftSession;
 use App\Service\Bracket\BracketStateBuilder;
@@ -46,13 +47,13 @@ final class BracketController extends AbstractController
         Request $request,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
-        if (!$this->isAdmin($user)) {
-            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
-        }
-
         $tournament = $this->em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
             return $this->json(['error' => 'TOURNAMENT_NOT_FOUND'], 404);
+        }
+
+        if (!$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'FORBIDDEN'], 403);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
@@ -85,13 +86,13 @@ final class BracketController extends AbstractController
         Request $request,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
-        if (!$this->isAdmin($user)) {
-            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
-        }
-
         $tournament = $this->em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
             return $this->json(['error' => 'TOURNAMENT_NOT_FOUND'], 404);
+        }
+
+        if (!$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'FORBIDDEN'], 403);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
@@ -127,13 +128,13 @@ final class BracketController extends AbstractController
         Request $request,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
-        if (!$this->isAdmin($user)) {
-            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
-        }
-
         $tournament = $this->em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
             return $this->json(['error' => 'TOURNAMENT_NOT_FOUND'], 404);
+        }
+
+        if (!$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'FORBIDDEN'], 403);
         }
 
         $match = $this->em->getRepository(TournamentMatch::class)->find($matchId);
@@ -166,13 +167,13 @@ final class BracketController extends AbstractController
         Request $request,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
-        if (!$this->isAdmin($user)) {
-            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
-        }
-
         $tournament = $this->em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
             return $this->json(['error' => 'TOURNAMENT_NOT_FOUND'], 404);
+        }
+
+        if (!$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'FORBIDDEN'], 403);
         }
 
         $match = $this->em->getRepository(TournamentMatch::class)->find($matchId);
@@ -211,13 +212,13 @@ final class BracketController extends AbstractController
         int $id,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
-        if (!$this->isAdmin($user)) {
-            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
-        }
-
         $tournament = $this->em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
             return $this->json(['error' => 'TOURNAMENT_NOT_FOUND'], 404);
+        }
+
+        if (!$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'FORBIDDEN'], 403);
         }
 
         try {
@@ -230,10 +231,6 @@ final class BracketController extends AbstractController
         }
     }
 
-    private function isAdmin(?User $user): bool
-    {
-        return $user !== null && in_array('ROLE_ADMIN', $user->getRoles(), true);
-    }
 
     private function publishBracketUpdate(int $tournamentId, string $type): void
     {

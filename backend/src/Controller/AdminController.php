@@ -117,6 +117,7 @@ class AdminController extends AbstractController
 
         try {
             $tournament = new Tournament();
+            $tournament->setCreatedBy($currentUser);
             $tournament->setName($name);
             $this->applyTournamentFields($tournament, $payload);
 

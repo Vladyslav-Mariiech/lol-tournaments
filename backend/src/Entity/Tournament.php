@@ -3,6 +3,8 @@
 namespace App\Entity;
 
 use App\Repository\TournamentRepository;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -50,9 +52,21 @@ class Tournament
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $rankCosts = null;
 
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $createdBy = null;
+
+    /**
+     * @var Collection<int, User>
+     */
+    #[ORM\ManyToMany(targetEntity: User::class)]
+    #[ORM\JoinTable(name: 'tournament_co_organizer')]
+    private Collection $coOrganizers;
+
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->coOrganizers = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -190,5 +204,59 @@ class Tournament
     {
         $this->rankCosts = $rankCosts;
         return $this;
+    }
+
+    public function getCreatedBy(): ?User
+    {
+        return $this->createdBy;
+    }
+
+    public function setCreatedBy(?User $createdBy): static
+    {
+        $this->createdBy = $createdBy;
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function getCoOrganizers(): Collection
+    {
+        return $this->coOrganizers;
+    }
+
+    public function addCoOrganizer(User $user): static
+    {
+        if (!$this->coOrganizers->contains($user)) {
+            $this->coOrganizers->add($user);
+        }
+
+        return $this;
+    }
+
+    public function removeCoOrganizer(User $user): static
+    {
+        $this->coOrganizers->removeElement($user);
+
+        return $this;
+    }
+
+    public function isOrganizerOrCoOrganizer(?User $user): bool
+    {
+        if ($user === null || $user->getId() === null) {
+            return false;
+        }
+
+        if ($this->createdBy?->getId() === $user->getId()) {
+            return true;
+        }
+
+        foreach ($this->coOrganizers as $coOrganizer) {
+            if ($coOrganizer->getId() === $user->getId()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }
