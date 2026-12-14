@@ -40,6 +40,7 @@ const confirmReset = ref(false)
 const formatDraft = ref<BracketFormat>('single_elimination')
 const thirdPlaceDraft = ref<boolean>(false)
 const defaultBestOfDraft = ref<1 | 3 | 5>(1)
+const finalBestOfDraft = ref<1 | 3 | 5>(3)
 const localSeededTeams = ref<BracketTeamCard[]>([])
 
 watch(
@@ -264,6 +265,7 @@ async function generateBracket() {
         seedingMode: 'manual',
         teamIds: localSeededTeams.value.map((team) => team.id),
         defaultBestOf: defaultBestOfDraft.value,
+        finalBestOf: finalBestOfDraft.value,
       }),
     })
     const data = await res.json()
@@ -591,6 +593,22 @@ onMounted(async () => {
                 />
                 <span>{{ t('bracket.seeding.thirdPlaceOption') }}</span>
               </label>
+            </div>
+
+            <div class="ss-control-row">
+              <label>{{ t('bracket.seeding.finalSeriesLabel') }}</label>
+              <div class="ss-seg-group">
+                <button
+                  v-for="bo in [1, 3, 5] as const"
+                  :key="bo"
+                  type="button"
+                  class="ss-seg-btn"
+                  :class="{ active: finalBestOfDraft === bo }"
+                  @click="finalBestOfDraft = bo"
+                >
+                  Bo{{ bo }}
+                </button>
+              </div>
             </div>
 
             <div class="ss-presets-row">

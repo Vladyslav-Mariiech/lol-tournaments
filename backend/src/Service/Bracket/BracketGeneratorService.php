@@ -108,8 +108,11 @@ final class BracketGeneratorService
         return $bracket;
     }
 
-    public function generateBracket(Tournament $tournament, int $defaultBestOf = 1): TournamentBracket
-    {
+    public function generateBracket(
+        Tournament $tournament,
+        int $defaultBestOf = 1,
+        ?int $finalBestOf = null,
+    ): TournamentBracket {
         $teams = $this->getDraftTeams($tournament);
         if (count($teams) < 2) {
             throw new \RuntimeException('BRACKET_NOT_ENOUGH_TEAMS');
@@ -125,6 +128,9 @@ final class BracketGeneratorService
         }
 
         $defaultBestOf = in_array($defaultBestOf, [1, 3, 5], true) ? $defaultBestOf : 1;
+        $resolvedFinalBestOf = ($finalBestOf !== null && in_array($finalBestOf, [1, 3, 5], true))
+            ? $finalBestOf
+            : ($bracket->getFormat() === 'double_elimination' ? max(3, $defaultBestOf) : $defaultBestOf);
 
         $this->em->createQuery('DELETE FROM App\Entity\TournamentMatch m WHERE m.bracket = :b')
             ->setParameter('b', $bracket)
@@ -203,6 +209,8 @@ final class BracketGeneratorService
         }
 
         if ($bracket->getFormat() === 'single_elimination') {
+            $wbMatches[$winnersRounds][0]->setBestOf($resolvedFinalBestOf);
+
             if ($bracket->hasThirdPlaceMatch() && $winnersRounds >= 2) {
                 $thirdMatch = new TournamentMatch();
                 $thirdMatch->setTournament($tournament);
@@ -280,7 +288,7 @@ final class BracketGeneratorService
             $grandFinal->setStage('grand_final');
             $grandFinal->setRoundNumber(1);
             $grandFinal->setMatchNumber(1);
-            $grandFinal->setBestOf(max(3, $defaultBestOf));
+            $grandFinal->setBestOf($resolvedFinalBestOf);
             $allMatches[] = $grandFinal;
 
             $wbFinal = $wbMatches[$winnersRounds][0];

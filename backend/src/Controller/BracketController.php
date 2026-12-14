@@ -96,6 +96,7 @@ final class BracketController extends AbstractController
 
         $payload = json_decode($request->getContent(), true) ?? [];
         $defaultBestOf = (int) ($payload['defaultBestOf'] ?? 1);
+        $finalBestOf = isset($payload['finalBestOf']) ? (int) $payload['finalBestOf'] : null;
 
         try {
             if (isset($payload['format']) || isset($payload['seedingMode']) || isset($payload['teamIds'])) {
@@ -110,7 +111,7 @@ final class BracketController extends AbstractController
                 );
             }
 
-            $this->generatorService->generateBracket($tournament, $defaultBestOf);
+            $this->generatorService->generateBracket($tournament, $defaultBestOf, $finalBestOf);
             $state = $this->stateBuilder->build($tournament);
             $this->publishBracketUpdate($id, 'bracket_generated');
             return $this->json($state);

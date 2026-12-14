@@ -250,6 +250,9 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
     if (next && entry.hub) {
       entry.hub.status = next.tournament.status
     }
+    if (next && next.initialized && next.currentPick === null && (next.teams?.length ?? 0) >= 2) {
+      void fetchBracket(id, true)
+    }
   }
 
   function setActiveDrafterTournamentId(id: number | null) {

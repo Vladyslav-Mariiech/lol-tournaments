@@ -101,14 +101,22 @@ const isDraftUnlocked = computed(
 
 const isDraftCurrent = computed(() => ['draft', 'drafting'].includes(heroHub.value.status))
 
+const isDraftFinished = computed(
+  () =>
+    Boolean(entry.value.draftState?.initialized) &&
+    entry.value.draftState?.currentPick === null &&
+    (entry.value.draftState?.teams?.length ?? 0) >= 2,
+)
+
 const isBracketUnlocked = computed(
   () =>
-    ['active', 'completed'].includes(heroHub.value.status) &&
+    isDraftFinished.value ||
+    ['active', 'completed'].includes(heroHub.value.status) ||
     Boolean(bracketSummary.value && seededTeamsCount.value > 0),
 )
 
 const isBracketCurrent = computed(
-  () => heroHub.value.status === 'active' && isBracketUnlocked.value,
+  () => isBracketUnlocked.value && heroHub.value.status !== 'completed',
 )
 
 const headerTournamentContext = computed(() => ({
