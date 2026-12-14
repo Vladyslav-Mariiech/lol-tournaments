@@ -257,7 +257,7 @@
         },
         "splash": {
             "kicker": "PICK #{pick} • ROUND {round}",
-            "pickingTeam": "{team} PICKS",
+            "pickingTeam": "{team} DRAFTS",
             "badgeLabel": "R{round} PICK"
         },
         "errors": {

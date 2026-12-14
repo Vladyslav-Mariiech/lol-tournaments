@@ -257,7 +257,7 @@
         },
         "splash": {
             "kicker": "ПИК #{pick} • РАУНД {round}",
-            "pickingTeam": "{team} ВЫБИРАЕТ",
+            "pickingTeam": "{team} ЗАБИРАЕТ",
             "badgeLabel": "R{round} PICK"
         },
         "errors": {
