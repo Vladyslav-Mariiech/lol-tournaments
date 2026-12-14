@@ -105,6 +105,7 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
     // Ignore storage errors
   }
   const inflight = new Map<string, Promise<unknown>>()
+  const prefetchedAt = new Map<number, number>()
 
   function ensure(id: number): TournamentWorkspaceEntry {
     if (!entries[id]) {
@@ -245,6 +246,30 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
     ])
   }
 
+  function prefetch(id: number, options?: { draft?: boolean; bracket?: boolean }): void {
+    if (!id || id <= 0) return
+    const now = Date.now()
+    const last = prefetchedAt.get(id) ?? 0
+    if (now - last < 15_000) {
+      if (options?.draft && ensure(id).draftState === null) {
+        void fetchDraft(id, false).catch(() => {})
+      }
+      if (options?.bracket && ensure(id).bracketState === null) {
+        void fetchBracket(id, false).catch(() => {})
+      }
+      return
+    }
+    prefetchedAt.set(id, now)
+    void fetchHub(id, false).catch(() => {})
+    void fetchRegistrations(id, false).catch(() => {})
+    if (options?.draft) {
+      void fetchDraft(id, false).catch(() => {})
+    }
+    if (options?.bracket) {
+      void fetchBracket(id, false).catch(() => {})
+    }
+  }
+
   function setDraftState(id: number, next: DraftState | null) {
     const entry = ensure(id)
     entry.draftState = next
@@ -297,6 +322,7 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
     getDrafterTournamentId,
     ensure,
     fetchTournamentsList,
+    prefetch,
     fetchHub,
     fetchRegistrations,
     fetchDraft,

@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
+import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import type { Tournament } from '@/types/tournament'
 
 const props = defineProps<{
@@ -16,6 +17,7 @@ const emit = defineEmits<{
 }>()
 
 const router = useRouter()
+const workspaceStore = useTournamentWorkspaceStore()
 const { t, locale } = useI18n({ useScope: 'global' })
 
 const isDraftLive = computed(() => ['draft', 'drafting'].includes(props.tournament.status))
@@ -84,6 +86,14 @@ const poolSummary = computed(() =>
   }),
 )
 
+function prefetchTournament() {
+  const st = props.tournament.status
+  workspaceStore.prefetch(props.tournament.id, {
+    draft: ['draft', 'drafting', 'active', 'completed'].includes(st),
+    bracket: ['active', 'completed'].includes(st),
+  })
+}
+
 function openHub() {
   void router.push(`/tournaments/${props.tournament.id}`)
 }
@@ -99,6 +109,8 @@ function openHub() {
     }"
     role="link"
     tabindex="0"
+    @mouseenter="prefetchTournament"
+    @focusin="prefetchTournament"
     @click="openHub"
     @keydown.enter="openHub"
   >

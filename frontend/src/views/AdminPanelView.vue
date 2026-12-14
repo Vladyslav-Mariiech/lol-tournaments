@@ -103,7 +103,8 @@ async function fetchOverview() {
 }
 
 async function fetchTournaments(silent = false) {
-  if (!silent) isLoading.value = true
+  const showSkeleton = !silent && tournaments.value.length === 0
+  if (showSkeleton) isLoading.value = true
   try {
     const res = await fetch('/api/admin/tournaments', { credentials: 'include' })
     if (res.ok) {
@@ -114,12 +115,13 @@ async function fetchTournaments(silent = false) {
   } catch {
     if (!silent) showToast('error', t('adminPanel.errors.networkError'))
   } finally {
-    if (!silent) isLoading.value = false
+    if (showSkeleton) isLoading.value = false
   }
 }
 
 async function fetchUsers(silent = false) {
-  if (!silent) isLoading.value = true
+  const showSkeleton = !silent && users.value.length === 0
+  if (showSkeleton) isLoading.value = true
   try {
     const params = new URLSearchParams()
     if (userSearch.value.trim()) params.set('q', userSearch.value.trim())
@@ -134,12 +136,13 @@ async function fetchUsers(silent = false) {
   } catch {
     if (!silent) showToast('error', t('adminPanel.errors.networkError'))
   } finally {
-    if (!silent) isLoading.value = false
+    if (showSkeleton) isLoading.value = false
   }
 }
 
 async function fetchAuditLogs(silent = false) {
-  if (!silent) isLoading.value = true
+  const showSkeleton = !silent && auditLogs.value.length === 0
+  if (showSkeleton) isLoading.value = true
   try {
     const res = await fetch('/api/admin/audit-logs', { credentials: 'include' })
     if (res.ok) {
@@ -150,7 +153,7 @@ async function fetchAuditLogs(silent = false) {
   } catch {
     if (!silent) showToast('error', t('adminPanel.errors.networkError'))
   } finally {
-    if (!silent) isLoading.value = false
+    if (showSkeleton) isLoading.value = false
   }
 }
 
@@ -503,9 +506,49 @@ onMounted(async () => {
           </div>
         </section>
 
+        <section v-else class="kpi-grid" aria-hidden="true">
+          <div v-for="n in 4" :key="n" class="kpi-card">
+            <div class="skeleton-block" style="width: 92px; height: 11px; margin-bottom: 12px"></div>
+            <div class="skeleton-block" style="width: 64px; height: 26px"></div>
+          </div>
+        </section>
+
         <!-- TAB 1: TOURNAMENTS -->
         <section v-if="activeTab === 'tournaments'" class="panel-card">
-          <div v-if="isLoading" class="empty-state">{{ $t('adminPanel.loading') }}</div>
+          <div v-if="isLoading" class="table-wrap" aria-hidden="true">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>{{ $t('adminPanel.tournaments.colName') }}</th>
+                  <th>{{ $t('adminPanel.tournaments.colFormat') }}</th>
+                  <th>{{ $t('adminPanel.tournaments.colStatus') }}</th>
+                  <th>{{ $t('adminPanel.tournaments.colSlots') }}</th>
+                  <th>{{ $t('adminPanel.tournaments.colStart') }}</th>
+                  <th>{{ $t('adminPanel.tournaments.colActions') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="n in 5" :key="n">
+                  <td><div class="skeleton-block" style="width: 28px; height: 14px"></div></td>
+                  <td>
+                    <div class="tournament-name-cell">
+                      <div class="skeleton-block" style="width: 44px; height: 28px; border-radius: 6px"></div>
+                      <div>
+                        <div class="skeleton-block" style="width: 150px; height: 14px; margin-bottom: 6px"></div>
+                        <div class="skeleton-block" style="width: 90px; height: 11px"></div>
+                      </div>
+                    </div>
+                  </td>
+                  <td><div class="skeleton-block" style="width: 36px; height: 20px"></div></td>
+                  <td><div class="skeleton-block" style="width: 92px; height: 22px; border-radius: 999px"></div></td>
+                  <td><div class="skeleton-block" style="width: 46px; height: 14px"></div></td>
+                  <td><div class="skeleton-block" style="width: 110px; height: 14px"></div></td>
+                  <td><div class="skeleton-block" style="width: 170px; height: 28px"></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
           <div v-else-if="tournaments.length === 0" class="empty-state">
             {{ $t('adminPanel.tournaments.empty') }}
@@ -597,7 +640,36 @@ onMounted(async () => {
             </label>
           </div>
 
-          <div v-if="isLoading" class="empty-state">{{ $t('adminPanel.loading') }}</div>
+          <div v-if="isLoading" class="table-wrap" aria-hidden="true">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>{{ $t('adminPanel.users.colUser') }}</th>
+                  <th>{{ $t('adminPanel.users.colAccounts') }}</th>
+                  <th>{{ $t('adminPanel.users.colRegs') }}</th>
+                  <th>{{ $t('adminPanel.users.colRole') }}</th>
+                  <th>{{ $t('adminPanel.tournaments.colActions') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="n in 5" :key="n">
+                  <td>
+                    <div class="user-cell">
+                      <div class="skeleton-block" style="width: 34px; height: 34px; border-radius: 50%"></div>
+                      <div>
+                        <div class="skeleton-block" style="width: 120px; height: 14px; margin-bottom: 6px"></div>
+                        <div class="skeleton-block" style="width: 136px; height: 11px"></div>
+                      </div>
+                    </div>
+                  </td>
+                  <td><div class="skeleton-block" style="width: 210px; height: 24px; border-radius: 999px"></div></td>
+                  <td><div class="skeleton-block" style="width: 24px; height: 14px"></div></td>
+                  <td><div class="skeleton-block" style="width: 58px; height: 22px"></div></td>
+                  <td><div class="skeleton-block" style="width: 132px; height: 30px"></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
           <div v-else-if="users.length === 0" class="empty-state">
             {{ $t('adminPanel.users.empty') }}
@@ -702,7 +774,26 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div v-if="isLoading" class="empty-state">{{ $t('adminPanel.loading') }}</div>
+          <div v-if="isLoading" class="table-wrap" aria-hidden="true">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>{{ $t('adminPanel.audit.colTime') }}</th>
+                  <th>{{ $t('adminPanel.audit.colActor') }}</th>
+                  <th>{{ $t('adminPanel.audit.colAction') }}</th>
+                  <th>{{ $t('adminPanel.audit.colDetails') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="n in 5" :key="n">
+                  <td><div class="skeleton-block" style="width: 112px; height: 14px"></div></td>
+                  <td><div class="skeleton-block" style="width: 110px; height: 14px"></div></td>
+                  <td><div class="skeleton-block" style="width: 128px; height: 22px"></div></td>
+                  <td><div class="skeleton-block" style="width: 220px; height: 14px"></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
           <div v-else-if="filteredAuditLogs.length === 0" class="empty-state">
             {{ $t('adminPanel.audit.empty') }}

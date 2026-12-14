@@ -267,9 +267,42 @@ onMounted(async () => {
 
 <template>
   <div class="hub-page">
-    <div v-if="isLoading && !errorMsg" class="hub-fallback-wrap">
-      <div class="state-card">{{ t('tournamentHub.loading') }}</div>
-    </div>
+    <main v-if="isLoading && !errorMsg" class="hub-workspace" aria-hidden="true">
+      <section class="hub-board">
+        <div class="board-header">
+          <div class="skeleton-block" style="width: 170px; height: 20px"></div>
+          <div class="skeleton-block" style="width: 240px; height: 32px"></div>
+        </div>
+        <div style="padding: 16px 24px; display: flex; flex-direction: column; gap: 12px">
+          <div
+            v-for="n in 7"
+            :key="n"
+            style="display: grid; grid-template-columns: 32px 1.4fr 1fr 1fr 90px; gap: 12px; align-items: center; padding: 8px 0"
+          >
+            <div class="skeleton-block" style="width: 22px; height: 14px"></div>
+            <div style="display: flex; align-items: center; gap: 10px">
+              <div class="skeleton-block" style="width: 32px; height: 32px; border-radius: 50%"></div>
+              <div class="skeleton-block" style="width: 135px; height: 15px"></div>
+            </div>
+            <div class="skeleton-block" style="width: 105px; height: 22px"></div>
+            <div class="skeleton-block" style="width: 90px; height: 16px"></div>
+            <div class="skeleton-block" style="width: 76px; height: 22px; justify-self: end"></div>
+          </div>
+        </div>
+      </section>
+
+      <aside class="hub-sidebar">
+        <div class="sidebar-card">
+          <div class="skeleton-block" style="width: 140px; height: 12px; margin-bottom: 14px"></div>
+          <div class="skeleton-block" style="width: 100%; height: 48px; margin-bottom: 12px"></div>
+          <div class="skeleton-block" style="width: 100%; height: 36px"></div>
+        </div>
+        <div class="sidebar-card">
+          <div class="skeleton-block" style="width: 130px; height: 12px; margin-bottom: 16px"></div>
+          <div class="skeleton-block" style="width: 100%; height: 130px"></div>
+        </div>
+      </aside>
+    </main>
 
     <div v-else-if="errorMsg && !hub" class="hub-fallback-wrap">
       <div class="state-card error">{{ errorMsg }}</div>

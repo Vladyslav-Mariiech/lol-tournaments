@@ -504,7 +504,29 @@ onMounted(async () => {
 
 <template>
   <main class="bracket-workspace">
-    <div v-if="isLoading" class="bk-state-card">{{ t('bracket.loading') }}</div>
+    <div
+      v-if="isLoading"
+      style="padding: 18px 3.5%; display: flex; flex-direction: column; gap: 20px"
+      aria-hidden="true"
+    >
+      <div style="display: flex; justify-content: space-between; align-items: center">
+        <div class="skeleton-block" style="width: 180px; height: 30px; border-radius: 999px"></div>
+        <div class="skeleton-block" style="width: 140px; height: 30px"></div>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(3, minmax(240px, 300px)); gap: 36px">
+        <div v-for="col in 3" :key="col" style="display: flex; flex-direction: column; gap: 18px">
+          <div class="skeleton-block" style="width: 120px; height: 14px"></div>
+          <div
+            v-for="m in Math.max(1, 3 - col)"
+            :key="m"
+            style="padding: 12px; border-radius: 12px; background: #12101d; border: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 8px"
+          >
+            <div class="skeleton-block" style="width: 100%; height: 30px"></div>
+            <div class="skeleton-block" style="width: 100%; height: 30px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
 
     <div v-else-if="state && !state.hasTeams" class="bk-empty-card">
       <h2>{{ t('bracket.empty.title') }}</h2>

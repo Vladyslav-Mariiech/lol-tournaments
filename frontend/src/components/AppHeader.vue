@@ -160,6 +160,7 @@ onUnmounted(() => {
           "
           class="back-tournaments-link"
           :class="{ 'is-context-return': !isTournamentOverview }"
+          @mouseenter="workspaceStore.prefetch(tournamentNav.id, { bracket: isDrafterRoom })"
         >
           <span class="back-arrow">←</span>
           <span>
@@ -191,7 +192,12 @@ onUnmounted(() => {
         <span class="topbar-divider hide-xs" aria-hidden="true"></span>
 
         <nav class="global-links" aria-label="Primary navigation">
-          <router-link to="/tournaments" class="top-link" active-class="is-active">
+          <router-link
+            to="/tournaments"
+            class="top-link"
+            active-class="is-active"
+            @mouseenter="workspaceStore.fetchTournamentsList()"
+          >
             {{ t('header.tournaments') }}
           </router-link>
 

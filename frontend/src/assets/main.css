@@ -74,6 +74,34 @@ button {
   opacity: 0;
 }
 
+/* Геометрические скелетоны загрузки в палитре интерфейса */
+.skeleton-block {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.065);
+}
+
+.skeleton-block::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(222, 201, 170, 0.11) 50%,
+    transparent 100%
+  );
+  animation: skeleton-shimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
 /* Тёмный скроллбар под стиль интерфейса */
 ::-webkit-scrollbar {
   width: 6px;

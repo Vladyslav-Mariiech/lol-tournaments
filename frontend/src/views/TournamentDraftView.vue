@@ -204,7 +204,28 @@ onMounted(async () => {
   <div class="draft-page" :class="{ 'is-setup': state && !state.initialized }">
     <main class="arena-shell">
       <div v-if="errorMsg" class="error-banner">{{ errorMsg }}</div>
-      <div v-if="isLoading" class="loading-box">{{ t('draft.loading') }}</div>
+      <div
+        v-if="isLoading"
+        style="padding: 20px 3.5%; display: flex; flex-direction: column; gap: 18px"
+        aria-hidden="true"
+      >
+        <div
+          style="display: flex; justify-content: space-between; align-items: center; padding: 14px 18px; border-radius: 14px; background: #12101d; border: 1px solid rgba(255,255,255,0.08)"
+        >
+          <div class="skeleton-block" style="width: 220px; height: 20px"></div>
+          <div class="skeleton-block" style="width: 150px; height: 32px"></div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px">
+          <div
+            v-for="n in 4"
+            :key="n"
+            style="padding: 16px; border-radius: 14px; background: #12101d; border: 1px solid rgba(255,255,255,0.08); display: flex; flex-direction: column; gap: 10px"
+          >
+            <div class="skeleton-block" style="width: 140px; height: 18px"></div>
+            <div v-for="r in 5" :key="r" class="skeleton-block" style="width: 100%; height: 34px"></div>
+          </div>
+        </div>
+      </div>
 
       <DraftLobbySetup
         v-else-if="state && !state.initialized"

@@ -220,6 +220,8 @@ watch(tournamentId, (newId) => {
             :to="`/tournaments/${tournamentId}/draft`"
             class="hero-stage-btn"
             :class="{ 'is-live': isDraftCurrent, 'is-secondary': !isDraftCurrent }"
+            @mouseenter="workspaceStore.prefetch(tournamentId, { draft: true })"
+            @focusin="workspaceStore.prefetch(tournamentId, { draft: true })"
           >
             <span v-if="isDraftCurrent" class="stage-live-dot" aria-hidden="true"></span>
             <span>{{ t('tournamentHub.heroActions.openDraft') }}</span>
@@ -241,6 +243,8 @@ watch(tournamentId, (newId) => {
             :to="`/tournaments/${tournamentId}/bracket`"
             class="hero-stage-btn"
             :class="{ 'is-primary': isBracketCurrent, 'is-secondary': !isBracketCurrent }"
+            @mouseenter="workspaceStore.prefetch(tournamentId, { bracket: true })"
+            @focusin="workspaceStore.prefetch(tournamentId, { bracket: true })"
           >
             <span>{{ t('tournamentHub.heroActions.openBracket') }}</span>
             <span aria-hidden="true">→</span>
