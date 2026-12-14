@@ -9,6 +9,7 @@ export interface HeaderTournament {
   name: string
   format: string
   startDate: string | null
+  canManage?: boolean
 }
 
 interface PaletteCommand {

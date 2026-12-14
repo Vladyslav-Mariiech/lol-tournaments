@@ -475,7 +475,7 @@ function recalcAllConnectors() {
 let bracketResizeObserver: ResizeObserver | null = null
 
 watch(
-  [() => state.value?.matches, () => stageFilter.value, () => Boolean(state?.canManage), highlightedTeamId],
+  [() => state.value?.matches, () => stageFilter.value, () => Boolean(state.value?.canManage), highlightedTeamId],
   async () => {
     await nextTick()
     recalcAllConnectors()

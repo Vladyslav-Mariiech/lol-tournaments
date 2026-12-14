@@ -53,18 +53,6 @@ export interface DraftTeam {
   roster: DraftTeamMember[]
 }
 
-export interface DraftState {
-  initialized: boolean
-  canManage?: boolean
-  tournament: Record<string, any>
-  poolStats?: Record<string, any>
-  lobbyPool?: any[]
-  teams: DraftTeam[]
-  currentPick?: Record<string, any> | null
-  timeline?: TimelinePick[]
-  [key: string]: any
-}
-
 export interface TimelinePick {
   id: number
   pickNumber: number
@@ -91,6 +79,7 @@ export interface PoolPlayer extends DraftPlayerSnapshot {
 
 export interface DraftState {
   initialized: boolean
+  canManage?: boolean
   tournament: {
     id: number
     name: string

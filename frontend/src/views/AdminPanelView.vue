@@ -237,7 +237,7 @@ function getUserPrimaryRole(u: AdminUser): UserPrimaryRole {
 function canEditUserRole(u: AdminUser): boolean {
   const role = getUserPrimaryRole(u)
   if (role === 'ROLE_OWNER') return false
-  if (isSelf(u.id)) return false
+  if (isSelf.value(u.id)) return false
   if (role === 'ROLE_ADMIN' && !authStore.isOwner) return false
   return authStore.canManageUsers
 }
@@ -1364,10 +1364,42 @@ onMounted(async () => {
   color: #9ca3af;
 }
 
+.role-badge.owner {
+  background: rgba(222, 201, 170, 0.22);
+  color: #f3e7d3;
+  border: 1px solid rgba(222, 201, 170, 0.55);
+}
+
 .role-badge.admin {
   background: rgba(212, 175, 55, 0.18);
   color: #fcd34d;
   border: 1px solid rgba(212, 175, 55, 0.35);
+}
+
+.role-badge.organizer {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.role-select {
+  background: #0b0a12;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: #f4f1f8;
+  cursor: pointer;
+}
+
+.role-select:focus {
+  outline: none;
+  border-color: rgba(222, 201, 170, 0.5);
+}
+
+.role-select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .details-cell {
