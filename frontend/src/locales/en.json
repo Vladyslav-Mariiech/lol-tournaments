@@ -771,7 +771,8 @@
             "matchLabel": "Match #{num}",
             "generateBtn": "Generate Tournament Bracket",
             "generating": "Generating bracket...",
-            "waitingAdmin": "The organizer is configuring team seeds. The bracket will appear here once published."
+            "waitingAdmin": "The organizer is configuring team seeds. The bracket will appear here once published.",
+            "finalSeriesLabel": "Final series"
         },
         "match": {
             "statusBye": "BYE",
