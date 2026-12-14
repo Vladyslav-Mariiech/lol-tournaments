@@ -219,7 +219,7 @@
         },
         "pool": {
             "title": "Free Agent Pool",
-            "searchPlaceholder": "Nick, alt or rank...",
+            "searchPlaceholder": "Nick, alt, rank or champ...",
             "tabAll": "All",
             "otherAccountsTooltip": "Player's other accounts: {list}",
             "accShort": "+{count} acc.",

@@ -219,7 +219,7 @@
         },
         "pool": {
             "title": "Свободный пул",
-            "searchPlaceholder": "Ник, твинк или ранг...",
+            "searchPlaceholder": "Ник, твинк, ранг или чемпион...",
             "tabAll": "Все",
             "otherAccountsTooltip": "Другие аккаунты игрока: {list}",
             "accShort": "+{count} акк.",
