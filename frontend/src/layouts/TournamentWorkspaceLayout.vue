@@ -283,7 +283,7 @@ watch(tournamentId, (newId) => {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #07060b;
+  background: var(--bg-canvas, #0b0a12);
   color: #f4f1f8;
 }
 

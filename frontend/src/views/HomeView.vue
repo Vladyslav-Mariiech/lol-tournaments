@@ -160,12 +160,12 @@ onMounted(async () => {
 
 <style scoped>
 .portal-page {
-  --bg-obsidian: #07060b;
+  --bg-obsidian: var(--bg-canvas, #0b0a12);
   --crimson: #e11d48;
-  --crimson-glow: rgba(225, 29, 72, 0.45);
-  --pearl: #f4f1f8;
-  --muted: #9892a6;
-  --champagne: #d8c3a5;
+  --crimson-glow: rgba(225, 29, 72, 0.42);
+  --pearl: var(--text-primary, #f5f3fa);
+  --muted: var(--text-secondary, #c5bfd4);
+  --champagne: var(--accent-champagne, #dec9aa);
 
   position: relative;
   width: 100%;
@@ -196,7 +196,7 @@ onMounted(async () => {
   inset: -8px;
   background-size: cover;
   background-position: center 14%;
-  filter: brightness(0.6) contrast(1.14) saturate(1.08);
+  filter: brightness(0.78) contrast(1.07) saturate(1.05);
   transition: transform 0.25s ease-out;
   z-index: 1;
 }
@@ -206,12 +206,12 @@ onMounted(async () => {
   inset: 0;
   z-index: 2;
   background:
-    radial-gradient(circle at 50% 45%, rgba(7, 6, 11, 0.22) 0%, rgba(7, 6, 11, 0.9) 80%),
+    radial-gradient(ellipse 64% 58% at 50% 48%, rgba(11, 10, 18, 0.5) 0%, rgba(11, 10, 18, 0.88) 84%),
     linear-gradient(
       180deg,
-      rgba(7, 6, 11, 0.65) 0%,
-      rgba(7, 6, 11, 0.15) 50%,
-      rgba(7, 6, 11, 0.95) 100%
+      rgba(11, 10, 18, 0.6) 0%,
+      rgba(11, 10, 18, 0.14) 48%,
+      rgba(11, 10, 18, 0.92) 100%
     );
 }
 
@@ -246,7 +246,10 @@ onMounted(async () => {
   line-height: 1.04;
   margin: 18px 0 20px;
   color: var(--champagne);
-  text-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
+  background: linear-gradient(180deg, #faf4eb 0%, #dec9aa 58%, #bfa37e 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 8px 28px rgba(0, 0, 0, 0.78));
 }
 
 .hero-subtitle {
@@ -324,8 +327,8 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 12px;
   padding: 16px 5%;
-  background: rgba(7, 6, 11, 0.78);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(15, 13, 24, 0.84);
+  border-top: 1px solid rgba(255, 255, 255, 0.11);
   backdrop-filter: blur(12px);
   font-size: 12px;
 }
@@ -363,9 +366,9 @@ onMounted(async () => {
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 4px;
-  background: rgba(147, 51, 234, 0.22);
-  color: #d8b4fe;
-  border: 1px solid rgba(147, 51, 234, 0.35);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--champagne);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .ticker-right {

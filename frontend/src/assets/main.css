@@ -1,5 +1,28 @@
 :root {
   --header-height: 56px;
+
+  /* Слои поверхностей */
+  --bg-canvas: #0b0a12;
+  --bg-surface-1: #12101d;
+  --bg-surface-2: #171525;
+  --bg-surface-3: #1e1b2f;
+  --bg-elevated: #232036;
+
+  /* Границы */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(222, 201, 170, 0.36);
+
+  /* Типографика */
+  --text-primary: #f5f3fa;
+  --text-secondary: #c5bfd4;
+  --text-muted: #9d96ae;
+
+  /* Акценты */
+  --accent-champagne: #dec9aa;
+  --accent-champagne-soft: rgba(222, 201, 170, 0.14);
+  --accent-crimson: #e11d48;
+  --accent-crimson-hover: #f43f5e;
 }
 
 * {
@@ -23,8 +46,8 @@ body,
 
 body {
   min-width: 320px;
-  background: #07060b;
-  color: #f4f1f8;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
@@ -51,21 +74,21 @@ button {
   opacity: 0;
 }
 
-/* Тёмный скроллбар под стиль модальных окон */
+/* Тёмный скроллбар под стиль интерфейса */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #07060b;
+  background: var(--bg-canvas);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(216, 195, 165, 0.25);
+  background: rgba(222, 201, 170, 0.26);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #e11d48;
+  background: var(--accent-crimson);
 }

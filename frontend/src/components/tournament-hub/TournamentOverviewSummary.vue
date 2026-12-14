@@ -428,8 +428,9 @@ const hasOverviewContent = computed(
 }
 
 .summary-block {
-  background: rgba(14, 12, 22, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-surface-1, #12101d);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   border-radius: 16px;
   padding: 20px 24px;
 }
@@ -437,7 +438,7 @@ const hasOverviewContent = computed(
 .podium-block {
   background:
     radial-gradient(ellipse 70% 100% at 10% 0%, rgba(251, 191, 36, 0.1) 0%, transparent 65%),
-    rgba(14, 12, 22, 0.94);
+    var(--bg-surface-1, #12101d);
   border-color: rgba(251, 191, 36, 0.24);
 }
 
@@ -505,8 +506,8 @@ const hasOverviewContent = computed(
 }
 
 .podium-card {
-  background: rgba(7, 6, 11, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: var(--bg-surface-2, #171525);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
   border-radius: 12px;
   padding: 16px 18px;
   display: flex;
@@ -545,7 +546,7 @@ const hasOverviewContent = computed(
 .seed-pill {
   font-size: 11px;
   font-weight: 700;
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
 }
 
 .podium-team-name {
@@ -582,8 +583,8 @@ const hasOverviewContent = computed(
 }
 
 .match-card {
-  background: rgba(7, 6, 11, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-surface-2, #171525);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
   border-radius: 12px;
   padding: 14px 16px;
   display: flex;
@@ -605,7 +606,7 @@ const hasOverviewContent = computed(
 .match-stage {
   font-size: 11px;
   font-weight: 600;
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
 }
 
 .match-status-tag {
@@ -616,7 +617,7 @@ const hasOverviewContent = computed(
   padding: 2px 7px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.06);
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
 }
 
 .match-status-tag.ready {
@@ -642,7 +643,7 @@ const hasOverviewContent = computed(
   gap: 10px;
   padding: 6px 10px;
   border-radius: 7px;
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(255, 255, 255, 0.045);
   color: #b7b1c6;
 }
 
@@ -661,7 +662,7 @@ const hasOverviewContent = computed(
 .team-seed {
   font-size: 11px;
   font-weight: 700;
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
 }
 
 .team-name {
@@ -692,13 +693,14 @@ const hasOverviewContent = computed(
   letter-spacing: 0.1em;
   padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(147, 51, 234, 0.16);
-  color: #d8b4fe;
+  background: var(--accent-champagne-soft, rgba(222, 201, 170, 0.14));
+  color: var(--accent-champagne, #dec9aa);
+  border: 1px solid rgba(222, 201, 170, 0.24);
 }
 
 .drafter-mode-muted {
   font-size: 11px;
-  color: #6b6678;
+  color: #8f88a0;
 }
 
 .match-action-link {
@@ -720,8 +722,8 @@ const hasOverviewContent = computed(
 }
 
 .meta-card {
-  background: rgba(7, 6, 11, 0.72);
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: var(--bg-surface-2, #171525);
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
   border-radius: 12px;
   padding: 14px 16px;
 }
@@ -792,7 +794,7 @@ const hasOverviewContent = computed(
 }
 
 .champ-metric span {
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
   min-width: 34px;
   text-align: right;
 }
@@ -800,6 +802,6 @@ const hasOverviewContent = computed(
 .meta-empty {
   margin: 0;
   font-size: 13px;
-  color: #6b6678;
+  color: #8f88a0;
 }
 </style>
