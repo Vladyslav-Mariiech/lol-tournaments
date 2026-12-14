@@ -14,6 +14,7 @@ export interface WorkspaceTournamentInfo {
   draftMode?: 'budget' | 'free'
   teamBudget?: number
   rankCosts?: Record<string, number>
+  canManage?: boolean
 }
 
 export interface WorkspaceRegistration {

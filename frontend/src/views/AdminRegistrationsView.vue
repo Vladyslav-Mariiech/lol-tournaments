@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
@@ -106,6 +106,7 @@ type FilterTab = 'all' | 'attention' | 'captains' | 'humans' | 'bots'
 const DEFAULT_DISCORD_AVATAR = 'https://cdn.discordapp.com/embed/avatars/0.png'
 
 const route = useRoute()
+const router = useRouter()
 const { t, te } = useI18n({ useScope: 'global' })
 const authStore = useAuthStore()
 const notifications = useNotificationsStore()
@@ -577,6 +578,10 @@ async function fetchRegistrations(silent = false) {
   try {
     if (!silent) errorMsg.value = ''
     await workspaceStore.fetchRegistrations(tournamentId, silent)
+    if (wsEntry.value.tournamentMeta && wsEntry.value.tournamentMeta.canManage === false) {
+      void router.replace(`/tournaments/${tournamentId}`)
+      return
+    }
     selectedIds.value = selectedIds.value.filter((id) =>
       registrations.value.some((r: Registration) => r.id === id),
     )

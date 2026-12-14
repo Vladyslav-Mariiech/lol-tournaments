@@ -86,6 +86,18 @@ export interface BracketSummary {
 }
 
 export interface BracketState {
+  canManage?: boolean
+  tournament: Record<string, any>
+  draftReady: boolean
+  hasTeams: boolean
+  bracket: (BracketSummary & Record<string, any>) | null
+  seededTeams: BracketTeamCard[]
+  matches: BracketMatch[]
+  [key: string]: any
+}
+}
+
+export interface BracketState {
   tournament: {
     id: number
     name: string

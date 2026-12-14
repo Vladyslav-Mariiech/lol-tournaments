@@ -66,7 +66,7 @@ onMounted(async () => {
     authStore.fetchAccounts(),
   ])
 
-  if (route.query.create === '1' && authStore.isAdmin) {
+  if (route.query.create === '1' && authStore.canCreateTournament) {
     showCreateModal.value = true
     void router.replace({ path: '/tournaments' })
   }
@@ -83,7 +83,7 @@ onMounted(async () => {
         </div>
 
         <button
-          v-if="authStore.isAdmin"
+          v-if="authStore.canCreateTournament"
           type="button"
           class="crimson-btn"
           @click="showCreateModal = true"
@@ -133,7 +133,7 @@ onMounted(async () => {
           :key="item.id"
           :tournament="item"
           :is-authenticated="authStore.isAuthenticated"
-          :is-admin="authStore.isAdmin"
+          :is-admin="Boolean(item.canManage)"
           @register="handleOpenRegister"
           @login="authStore.login"
         />

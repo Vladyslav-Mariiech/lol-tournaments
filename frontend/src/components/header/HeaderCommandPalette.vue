@@ -52,7 +52,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
     },
   ]
 
-  if (authStore.isAdmin) {
+  if (authStore.canManageUsers) {
     list.push({
       id: 'admin-panel',
       label: t('header.adminPanel'),
@@ -60,16 +60,20 @@ const allCommands = computed<PaletteCommand[]>(() => {
       accent: true,
       action: () => router.push('/admin'),
     })
+  }
 
+  if (authStore.canCreateTournament) {
     list.push({
       id: 'admin-create',
       label: t('header.createTournament'),
-      meta: 'ADMIN',
+      meta: 'ORG',
       accent: true,
       action: () => router.push({ path: '/tournaments', query: { create: '1' } }),
     })
+  }
 
-    for (const item of props.tournaments) {
+  for (const item of props.tournaments) {
+    if (item.canManage) {
       list.push({
         id: `admin-roster-${item.id}`,
         label: t('header.moderateRegistrations', { name: item.name }),

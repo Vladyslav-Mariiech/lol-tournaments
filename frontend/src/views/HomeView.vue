@@ -103,7 +103,7 @@ onMounted(async () => {
         </button>
 
         <router-link
-          v-else-if="authStore.isAdmin"
+          v-else-if="authStore.canCreateTournament"
           :to="{ path: '/tournaments', query: { create: '1' } }"
           class="ghost-outline-btn"
         >

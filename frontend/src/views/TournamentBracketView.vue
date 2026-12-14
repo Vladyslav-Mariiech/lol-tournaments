@@ -475,7 +475,7 @@ function recalcAllConnectors() {
 let bracketResizeObserver: ResizeObserver | null = null
 
 watch(
-  [() => state.value?.matches, () => stageFilter.value, () => authStore.isAdmin, highlightedTeamId],
+  [() => state.value?.matches, () => stageFilter.value, () => Boolean(state?.canManage), highlightedTeamId],
   async () => {
     await nextTick()
     recalcAllConnectors()
@@ -534,7 +534,7 @@ onMounted(async () => {
             {{ t('bracket.seeding.draftIncompleteWarn') }}
           </div>
 
-          <div v-if="authStore.isAdmin" class="ss-controls-box">
+          <div v-if="Boolean(state?.canManage)" class="ss-controls-box">
             <div class="ss-control-row">
               <label>{{ t('bracket.seeding.formatLabel') }}</label>
               <div class="ss-seg-group">
@@ -669,7 +669,7 @@ onMounted(async () => {
                 </div>
               </div>
 
-              <div v-if="authStore.isAdmin" class="ss-move-btns">
+              <div v-if="Boolean(state?.canManage)" class="ss-move-btns">
                 <button
                   type="button"
                   class="ss-move-btn"
@@ -726,7 +726,7 @@ onMounted(async () => {
           <p v-if="errorMsg" class="ss-error">{{ errorMsg }}</p>
 
           <button
-            v-if="authStore.isAdmin"
+            v-if="Boolean(state?.canManage)"
             type="button"
             class="ss-launch-btn"
             :disabled="isBusy || localSeededTeams.length < 2"
@@ -801,7 +801,7 @@ onMounted(async () => {
           </div>
         </div>
 
-        <div v-if="authStore.isAdmin" class="ba-toolbar-right">
+        <div v-if="Boolean(state?.canManage)" class="ba-toolbar-right">
           <template v-if="!confirmReset">
             <button type="button" class="ba-reset-btn" :disabled="isBusy" @click="confirmReset = true">
               {{ t('bracket.toolbar.resetToSeeding') }}
@@ -860,7 +860,7 @@ onMounted(async () => {
                   v-for="m in round.matches"
                   :key="m.id"
                   :match="m"
-                  :is-admin="authStore.isAdmin"
+                  :is-admin="Boolean(state?.canManage)"
                   :my-team-id="myTeamId"
                   :highlighted-team-id="highlightedTeamId"
                   @select="
@@ -880,7 +880,7 @@ onMounted(async () => {
               <div class="bracket-col-matches">
                 <BracketMatchCard
                   :match="grandFinalMatch"
-                  :is-admin="authStore.isAdmin"
+                  :is-admin="Boolean(state?.canManage)"
                   :my-team-id="myTeamId"
                   :highlighted-team-id="highlightedTeamId"
                   @select="
@@ -900,7 +900,7 @@ onMounted(async () => {
               <div class="bracket-col-matches">
                 <BracketMatchCard
                   :match="thirdPlaceMatch"
-                  :is-admin="authStore.isAdmin"
+                  :is-admin="Boolean(state?.canManage)"
                   :my-team-id="myTeamId"
                   :highlighted-team-id="highlightedTeamId"
                   @select="
@@ -956,7 +956,7 @@ onMounted(async () => {
                   v-for="m in round.matches"
                   :key="m.id"
                   :match="m"
-                  :is-admin="authStore.isAdmin"
+                  :is-admin="Boolean(state?.canManage)"
                   :my-team-id="myTeamId"
                   :highlighted-team-id="highlightedTeamId"
                   @select="
