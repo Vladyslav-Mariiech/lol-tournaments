@@ -73,7 +73,7 @@
             "completed": "Completed",
             "cancelled": "Cancelled"
         },
-        "inPoolCount": "{count} in pool"
+        "inPoolCount": "{registered}/{target} in pool"
     },
     "modal": {
         "organizerEyebrow": "ORGANIZER PANEL",
@@ -209,7 +209,7 @@
             "picking": "PICKING",
             "you": "YOU",
             "pts": "{count} pts",
-            "remaining": "Remaining: {count}",
+            "remaining": "{count} left",
             "captainChoosing": "Captain choosing...",
             "slotNumber": "Slot #{number}",
             "openSlot": "Open slot",
@@ -219,7 +219,7 @@
         },
         "pool": {
             "title": "Free Agent Pool",
-            "searchPlaceholder": "Nick, alt or rank...",
+            "searchPlaceholder": "Nick, alt, rank or champ...",
             "tabAll": "All",
             "otherAccountsTooltip": "Player's other accounts: {list}",
             "accShort": "+{count} acc.",
@@ -257,7 +257,7 @@
         },
         "splash": {
             "kicker": "PICK #{pick} • ROUND {round}",
-            "pickingTeam": "{team} PICKS",
+            "pickingTeam": "{team} DRAFTS",
             "badgeLabel": "R{round} PICK"
         },
         "errors": {

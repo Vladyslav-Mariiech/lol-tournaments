@@ -73,7 +73,7 @@
             "completed": "Завершён",
             "cancelled": "Отменён"
         },
-        "inPoolCount": "{count} в пуле"
+        "inPoolCount": "{registered}/{target} в пуле"
     },
     "modal": {
         "organizerEyebrow": "ПАНЕЛЬ ОРГАНИЗАТОРА",
@@ -209,7 +209,7 @@
             "picking": "ПИКАЕТ",
             "you": "ВЫ",
             "pts": "{count} pts",
-            "remaining": "Остаток: {count}",
+            "remaining": "Осталось: {count}",
             "captainChoosing": "Выбор капитана...",
             "slotNumber": "Слот #{number}",
             "openSlot": "Свободно",
@@ -219,7 +219,7 @@
         },
         "pool": {
             "title": "Свободный пул",
-            "searchPlaceholder": "Ник, твинк или ранг...",
+            "searchPlaceholder": "Ник, твинк, ранг или чемпион...",
             "tabAll": "Все",
             "otherAccountsTooltip": "Другие аккаунты игрока: {list}",
             "accShort": "+{count} акк.",
@@ -257,7 +257,7 @@
         },
         "splash": {
             "kicker": "ПИК #{pick} • РАУНД {round}",
-            "pickingTeam": "{team} ВЫБИРАЕТ",
+            "pickingTeam": "{team} ЗАБИРАЕТ",
             "badgeLabel": "R{round} PICK"
         },
         "errors": {

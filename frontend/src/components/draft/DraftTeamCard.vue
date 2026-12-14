@@ -301,14 +301,31 @@ function onSlotDragEnd() {
   }, 60)
 }
 
-const championsByKey = computed<Record<number, string>>(() => {
-  const map: Record<number, string> = {}
+const championItemByKey = computed<Record<number, ChampionCatalogData['champions'][number]>>(() => {
+  const map: Record<number, ChampionCatalogData['champions'][number]> = {}
   if (!catalog.value) return map
   for (const champ of catalog.value.champions) {
-    map[champ.key] = champ.loadingUrl
+    map[champ.key] = champ
   }
   return map
 })
+
+function getMemberTopChampions(member: DraftTeamMember): { id: number; name: string; iconUrl: string }[] {
+  const raw = member.stats?.topChampions
+  if (!Array.isArray(raw) || raw.length === 0) return []
+  const result: { id: number; name: string; iconUrl: string }[] = []
+  for (const entry of raw.slice(0, 3)) {
+    const meta = championItemByKey.value[entry.championId]
+    if (meta) {
+      result.push({
+        id: meta.key,
+        name: meta.name,
+        iconUrl: meta.iconUrl,
+      })
+    }
+  }
+  return result
+}
 
 function hashSeed(seed: string): number {
   let h = 2166136261
@@ -336,7 +353,7 @@ function getMemberChampionArt(member: DraftTeamMember): string | null {
 
   const topChampId = member.stats?.topChampions?.[0]?.championId
   if (typeof topChampId === 'number' && topChampId > 0) {
-    const masteryUrl = championsByKey.value[topChampId]
+    const masteryUrl = championItemByKey.value[topChampId]?.loadingUrl
     if (masteryUrl && !failedArtUrls.value[masteryUrl]) {
       return masteryUrl
     }
@@ -384,10 +401,11 @@ function handleSlotArtError(url: string | null) {
       </div>
 
       <div v-if="isBudgetMode" class="head-budget">
-        <div class="budget-readout">
-          <span class="b-cap">{{ team.captainCost }}</span>
-          <span class="b-op">+</span>
-          <span class="b-picks">{{ team.picksCost }}</span>
+        <div
+          class="budget-readout"
+          :title="`${t('draft.team.captain')}: ${team.captainCost} + Picks: ${team.picksCost}`"
+        >
+          <span class="b-spent">{{ team.totalSpent }}</span>
           <span v-if="previewCost > 0" class="b-preview">+ {{ previewCost }}</span>
           <span class="b-total">/ {{ teamBudget }} pts</span>
           <span class="b-dot">•</span>
@@ -581,7 +599,21 @@ function handleSlotArtError(url: string | null) {
               <span v-if="isMe(slot.member.userId)" class="you-chip">
                 {{ t('draft.team.you') }}
               </span>
+            </div>
 
+            <div
+              v-if="getMemberTopChampions(slot.member).length > 0"
+              class="slot-champs-row"
+            >
+              <img
+                v-for="champ in getMemberTopChampions(slot.member)"
+                :key="champ.id"
+                :src="champ.iconUrl"
+                :alt="champ.name"
+                :title="champ.name"
+                class="slot-champ-ico"
+                loading="lazy"
+              />
             </div>
           </div>
         </template>
@@ -724,7 +756,7 @@ function handleSlotArtError(url: string | null) {
   flex-direction: column;
   align-items: flex-end;
   gap: 4px;
-  min-width: 220px;
+  min-width: 190px;
 }
 
 .budget-readout {
@@ -732,15 +764,11 @@ function handleSlotArtError(url: string | null) {
   align-items: center;
   gap: 5px;
   font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
   color: #9892a6;
 }
 
-.b-cap {
-  color: #fbbf24;
-  font-weight: 700;
-}
-
-.b-picks {
+.b-spent {
   color: #f4f1f8;
   font-weight: 700;
 }
@@ -1138,7 +1166,7 @@ function handleSlotArtError(url: string | null) {
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: -10px 0 -8px;
+  margin: -6px 0 -2px;
 }
 
 .rank-aura {
@@ -1151,13 +1179,15 @@ function handleSlotArtError(url: string | null) {
 }
 
 .player-meta {
+  position: relative;
   width: 100%;
+  min-width: 0;
   text-align: center;
-  z-index: 2;
+  z-index: 3;
 }
 
 .nick-row {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 700;
   color: #f4f1f8;
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
@@ -1169,7 +1199,7 @@ function handleSlotArtError(url: string | null) {
 }
 
 .nick-tag {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 500;
   color: #8b849b;
 }
@@ -1178,15 +1208,21 @@ function handleSlotArtError(url: string | null) {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
+  flex-wrap: nowrap;
+  gap: 4px;
+  min-width: 0;
+  padding: 0 2px;
   margin-top: 3px;
-  font-size: 11.5px;
+  font-size: 11px;
   line-height: 1.2;
 }
 
 .rank-name {
   font-weight: 700;
   color: #a8a2b8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .t-challenger { color: #38bdf8; }
@@ -1198,9 +1234,10 @@ function handleSlotArtError(url: string | null) {
 .t-gold { color: #fbbf24; }
 
 .alt-chip {
-  font-size: 9.5px;
+  flex-shrink: 0;
+  font-size: 9px;
   font-weight: 700;
-  padding: 1px 5px;
+  padding: 1px 4px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.08);
   color: #d8c3a5;
@@ -1208,13 +1245,32 @@ function handleSlotArtError(url: string | null) {
 }
 
 .you-chip {
-  font-size: 9px;
+  flex-shrink: 0;
+  font-size: 8.5px;
   font-weight: 800;
-  letter-spacing: 0.06em;
-  padding: 1px 5px;
+  letter-spacing: 0.05em;
+  padding: 1px 4px;
   border-radius: 4px;
   background: rgba(216, 195, 165, 0.24);
   color: #f5e6cf;
+}
+
+.slot-champs-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.slot-champ-ico {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(216, 195, 165, 0.35);
+  background: #0d0c14;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
 }
 
 /* Пустые слоты */

@@ -40,6 +40,7 @@ const activeFocusTeamId = ref<number | null>(null)
 const highlightedTeamId = ref<number | null>(null)
 const teamsColumnRef = ref<HTMLElement | null>(null)
 let highlightTimer: ReturnType<typeof setTimeout> | null = null
+let autoScrollTimer: ReturnType<typeof setTimeout> | null = null
 
 const isBudgetMode = computed(() => props.state.tournament.draftMode === 'budget')
 
@@ -162,23 +163,38 @@ function onTeamsScroll() {
   }
 }
 
-function scrollToTeam(teamId: number) {
+function scrollToTeam(teamId: number, force = true) {
   activeFocusTeamId.value = teamId
   triggerTeamHighlight(teamId)
   const container = teamsColumnRef.value
   if (!container) return
   const target = container.querySelector(`[data-team-id="${teamId}"]`) as HTMLElement | null
-  if (target) {
-    target.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  if (!target) return
+
+  if (!force) {
+    const cRect = container.getBoundingClientRect()
+    const tRect = target.getBoundingClientRect()
+    const isAlreadyVisible = tRect.top >= cRect.top - 10 && tRect.bottom <= cRect.bottom + 10
+    if (isAlreadyVisible) return
   }
+
+  target.scrollIntoView({
+    behavior: 'smooth',
+    block: force ? 'start' : 'nearest',
+  })
 }
 
 watch(
   () => props.state.currentPick?.teamId,
   (teamId) => {
-    if (teamId) {
-      scrollToTeam(teamId)
+    if (autoScrollTimer) {
+      clearTimeout(autoScrollTimer)
+      autoScrollTimer = null
     }
+    if (!teamId) return
+    autoScrollTimer = setTimeout(() => {
+      scrollToTeam(teamId, false)
+    }, 550)
   },
 )
 
@@ -234,6 +250,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onDraftKeydown)
   document.removeEventListener('click', onDocumentClick)
   if (highlightTimer) clearTimeout(highlightTimer)
+  if (autoScrollTimer) clearTimeout(autoScrollTimer)
 })
 </script>
 
@@ -242,7 +259,7 @@ onUnmounted(() => {
     <div class="ambient-backdrop" aria-hidden="true"></div>
 
     <!-- Эфирная вспышка при новом пике -->
-    <DraftPickSplash :picks="state.picks" @new-pick="emit('newPick')" />
+    <DraftPickSplash :picks="state.picks" :pool-open="isPoolExpanded" @new-pick="emit('newPick')" />
 
     <!-- Компактный индикатор текущего пика в верхней шапке AppHeader -->
     <Teleport v-if="headerSlotsReady" to="#header-draft-status-slot">
@@ -1052,7 +1069,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 2px 10px 16px 4px;
+  padding: 2px 10px 84px 4px;
   scroll-behavior: smooth;
   scrollbar-width: auto;
 }

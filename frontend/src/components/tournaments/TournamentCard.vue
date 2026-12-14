@@ -71,8 +71,17 @@ const teamsSummary = computed(() => {
   return `${count} команд`
 })
 
+const targetPlayersCount = computed(() =>
+  props.tournament.format === '1v1'
+    ? props.tournament.maxTeams
+    : props.tournament.maxTeams * 5,
+)
+
 const poolSummary = computed(() =>
-  t('tournaments.inPoolCount', { count: props.tournament.registeredTeams ?? 0 }),
+  t('tournaments.inPoolCount', {
+    registered: props.tournament.registeredTeams ?? 0,
+    target: targetPlayersCount.value,
+  }),
 )
 
 function openHub() {
@@ -83,201 +92,251 @@ function openHub() {
 <template>
   <article
     class="surface-card"
-    :class="{ 'is-live': isDraftLive, 'has-art': Boolean(tournament.bannerUrl) }"
+    :class="{
+      'is-live': isDraftLive,
+      'is-finished': isFinished,
+      'has-art': Boolean(tournament.bannerUrl),
+    }"
     role="link"
     tabindex="0"
     @click="openHub"
     @keydown.enter="openHub"
   >
-    <div
-      v-if="tournament.bannerUrl"
-      class="card-art"
-      :style="{ backgroundImage: `url(${tournament.bannerUrl})` }"
-      aria-hidden="true"
-    ></div>
+    <!-- Top Media / Atmospheric Header -->
+    <div class="card-media">
+      <div
+        v-if="tournament.bannerUrl"
+        class="card-media-img"
+        :style="{ backgroundImage: `url(${tournament.bannerUrl})` }"
+        aria-hidden="true"
+      />
+      <div v-else class="card-media-fallback" aria-hidden="true" />
+      <div class="card-media-fade" aria-hidden="true" />
 
-    <div class="card-head">
-      <div class="status-line" :class="tournament.status">
-        <span class="status-dot"></span>
-        <span>{{ localizedStatus }}</span>
-        <span class="sep">·</span>
-        <span class="format-tag">{{ tournament.format }}</span>
-      </div>
-
-      <router-link
-        v-if="isAdmin"
-        :to="`/admin/tournaments/${tournament.id}/registrations`"
-        class="admin-link"
-        @click.stop
-      >
-        {{ t('tournaments.manageRoster') }}
-      </router-link>
-    </div>
-
-    <div class="card-main">
-      <h3 class="card-title">{{ tournament.name }}</h3>
-    </div>
-
-    <div class="card-foot">
-      <div class="meta-inline">
-        <span>{{ formattedDate }}</span>
-        <span class="sep">·</span>
-        <span>{{ teamsSummary }}</span>
-        <span class="sep">·</span>
-        <span>{{ poolSummary }}</span>
-      </div>
-
-      <div class="action-slot" @click.stop>
-        <router-link
-          v-if="isDraftLive"
-          :to="`/tournaments/${tournament.id}/draft`"
-          class="editorial-link live"
-        >
-          {{ t('tournaments.watchDraftLive') }}
-        </router-link>
+      <div class="card-head">
+        <div class="status-pill" :class="tournament.status">
+          <span class="status-dot" />
+          <span>{{ localizedStatus }}</span>
+          <span class="sep">·</span>
+          <span class="format-tag">{{ tournament.format }}</span>
+        </div>
 
         <router-link
-          v-else-if="isFinished"
-          :to="`/tournaments/${tournament.id}`"
-          class="editorial-link muted"
+          v-if="isAdmin"
+          :to="`/admin/tournaments/${tournament.id}/registrations`"
+          class="admin-link"
+          @click.stop
         >
-          {{ t('tournaments.viewRosters') }}
+          {{ t('tournaments.manageRoster') }}
         </router-link>
+      </div>
+    </div>
 
-        <template v-else>
+    <!-- Clean Card Body -->
+    <div class="card-body">
+      <h3 class="card-title" :title="tournament.name">{{ tournament.name }}</h3>
+
+      <div class="card-foot">
+        <div class="meta-inline">
+          <span>{{ formattedDate }}</span>
+          <span class="sep">·</span>
+          <span>{{ teamsSummary }}</span>
+          <span class="sep">·</span>
+          <span>{{ poolSummary }}</span>
+        </div>
+
+        <div class="action-slot" @click.stop>
           <router-link
-            v-if="isAuthenticated && tournament.isRegistered"
-            :to="`/tournaments/${tournament.id}`"
-            class="editorial-link registered"
+            v-if="isDraftLive"
+            :to="`/tournaments/${tournament.id}/draft`"
+            class="editorial-link live"
           >
-            {{ t('tournaments.inPoolOpenHub') }}
+            {{ t('tournaments.watchDraftLive') }}
           </router-link>
 
-          <button
-            v-else-if="isAuthenticated"
-            type="button"
-            class="editorial-link primary"
-            @click="emit('register', tournament)"
+          <router-link
+            v-else-if="isFinished"
+            :to="`/tournaments/${tournament.id}`"
+            class="editorial-link muted"
           >
-            {{ t('tournaments.register') }} →
-          </button>
+            {{ t('tournaments.viewRosters') }}
+          </router-link>
 
-          <button v-else type="button" class="editorial-link primary" @click="emit('login')">
-            {{ t('tournaments.loginToJoin') }} →
-          </button>
-        </template>
+          <template v-else>
+            <router-link
+              v-if="isAuthenticated && tournament.isRegistered"
+              :to="`/tournaments/${tournament.id}`"
+              class="editorial-link registered"
+            >
+              {{ t('tournaments.inPoolOpenHub') }}
+            </router-link>
+
+            <button
+              v-else-if="isAuthenticated"
+              type="button"
+              class="editorial-link primary"
+              @click="emit('register', tournament)"
+            >
+              {{ t('tournaments.register') }} →
+            </button>
+
+            <button v-else type="button" class="editorial-link primary" @click="emit('login')">
+              {{ t('tournaments.loginToJoin') }} →
+            </button>
+          </template>
+        </div>
       </div>
     </div>
   </article>
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&display=swap');
 
 .surface-card {
+  --card-bg: #0e0d15;
   --title-font: 'Manrope', sans-serif;
-  --title-size: clamp(24px, 2.1vw, 30px);
-  --title-weight: 500;
-  --title-tracking: -0.02em;
 
   position: relative;
   overflow: hidden;
-  min-height: 244px;
-  padding: 32px 36px;
   border-radius: 16px;
-  background: rgba(255, 255, 255, 0.024);
+  background: var(--card-bg);
+  border: 1px solid rgba(255, 255, 255, 0.075);
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 36px;
   cursor: pointer;
   transition:
-    background-color 0.28s ease,
-    transform 0.28s ease;
+    border-color 0.24s ease,
+    background-color 0.24s ease,
+    transform 0.24s ease,
+    box-shadow 0.24s ease;
 }
 
 .surface-card:hover {
-  background: rgba(255, 255, 255, 0.048);
+  background: #12101b;
+  border-color: rgba(216, 195, 165, 0.26);
   transform: translateY(-2px);
+  box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
 }
 
 .surface-card.is-live {
-  background:
-    radial-gradient(115% 110% at 0% 0%, rgba(225, 29, 72, 0.13) 0%, transparent 62%),
-    rgba(255, 255, 255, 0.028);
+  border-color: rgba(225, 29, 72, 0.34);
 }
 
 .surface-card.is-live:hover {
-  background:
-    radial-gradient(115% 110% at 0% 0%, rgba(225, 29, 72, 0.2) 0%, transparent 65%),
-    rgba(255, 255, 255, 0.05);
+  border-color: rgba(251, 113, 133, 0.55);
+  box-shadow: 0 14px 34px rgba(225, 29, 72, 0.14);
 }
 
-.card-art {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  width: 68%;
-  background-size: cover;
-  background-position: right 22%;
-  opacity: 0.24;
-  filter: saturate(0.72) contrast(1.04) brightness(0.86);
-  -webkit-mask-image:
-    linear-gradient(90deg, transparent 18%, rgba(0, 0, 0, 0.55) 48%, #000 84%),
-    linear-gradient(180deg, #000 0%, #000 66%, transparent 100%);
-  -webkit-mask-composite: source-in;
-  mask-image:
-    linear-gradient(90deg, transparent 18%, rgba(0, 0, 0, 0.55) 48%, #000 84%),
-    linear-gradient(180deg, #000 0%, #000 66%, transparent 100%);
-  mask-composite: intersect;
-  pointer-events: none;
-  transition:
-    opacity 0.35s ease,
-    transform 0.5s ease,
-    filter 0.35s ease;
-}
-
-.surface-card:hover .card-art {
-  opacity: 0.38;
-  filter: saturate(0.88) contrast(1.06) brightness(0.94);
-  transform: scale(1.025);
-}
-
-.card-head,
-.card-main,
-.card-foot {
+/* Top Media Zone */
+.card-media {
   position: relative;
-  z-index: 1;
+  height: 124px;
+  width: 100%;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.card-media-img {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center 28%;
+  opacity: 0.78;
+  filter: saturate(0.88) contrast(1.04);
+  transition:
+    transform 0.45s ease,
+    opacity 0.3s ease,
+    filter 0.3s ease;
+}
+
+.surface-card:hover .card-media-img {
+  transform: scale(1.03);
+  opacity: 0.92;
+  filter: saturate(1) contrast(1.06);
+}
+
+.card-media-fallback {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(90% 130% at 85% 0%, rgba(216, 195, 165, 0.11) 0%, transparent 65%),
+    radial-gradient(80% 120% at 10% 0%, rgba(255, 255, 255, 0.04) 0%, transparent 60%),
+    linear-gradient(180deg, #161422 0%, var(--card-bg) 100%);
+}
+
+.surface-card.is-live .card-media-fallback {
+  background:
+    radial-gradient(95% 135% at 15% 0%, rgba(225, 29, 72, 0.24) 0%, transparent 65%),
+    radial-gradient(85% 120% at 85% 10%, rgba(216, 195, 165, 0.08) 0%, transparent 60%),
+    linear-gradient(180deg, #19121e 0%, var(--card-bg) 100%);
+}
+
+.surface-card.is-finished .card-media-fallback {
+  background:
+    radial-gradient(85% 120% at 80% 0%, rgba(148, 163, 184, 0.07) 0%, transparent 65%),
+    linear-gradient(180deg, #13121b 0%, var(--card-bg) 100%);
+}
+
+.card-media-fade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(9, 8, 14, 0.45) 0%,
+    rgba(14, 13, 21, 0.22) 48%,
+    var(--card-bg) 100%
+  );
+  pointer-events: none;
+  transition: background 0.24s ease;
+}
+
+.surface-card:hover .card-media-fade {
+  background: linear-gradient(
+    180deg,
+    rgba(9, 8, 14, 0.42) 0%,
+    rgba(18, 16, 27, 0.18) 48%,
+    #12101b 100%
+  );
 }
 
 .card-head {
+  position: relative;
+  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  padding: 16px 22px 0;
 }
 
-.status-line {
+.status-pill {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(8, 7, 13, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(6px);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #d8c3a5;
+  color: #e6d5bc;
 }
 
-.status-line.draft,
-.status-line.drafting {
-  color: #fb7185;
+.status-pill.draft,
+.status-pill.drafting {
+  color: #fda4af;
+  border-color: rgba(244, 63, 94, 0.35);
+  background: rgba(24, 9, 15, 0.78);
 }
 
-.status-line.completed,
-.status-line.closed,
-.status-line.cancelled {
-  color: #7d778c;
+.status-pill.completed,
+.status-pill.closed,
+.status-pill.cancelled {
+  color: #9892a6;
 }
 
 .status-dot {
@@ -292,36 +351,54 @@ function openHub() {
 }
 
 .format-tag {
-  color: #8b849b;
+  color: #9e97ae;
 }
 
 .admin-link {
   font-size: 11px;
-  background: rgba(7, 6, 11, 0.65);
-  padding: 3px 8px;
-  border-radius: 4px;
-  backdrop-filter: blur(4px);
-  letter-spacing: 0.08em;
-  color: #8b849b;
+  font-weight: 600;
+  background: rgba(8, 7, 13, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  padding: 4px 10px;
+  border-radius: 999px;
+  backdrop-filter: blur(6px);
+  letter-spacing: 0.06em;
+  color: #b4adc4;
   text-decoration: none;
-  transition: color 0.18s ease;
+  transition:
+    color 0.18s ease,
+    border-color 0.18s ease;
 }
 
 .admin-link:hover {
   color: #f4f1f8;
+  border-color: rgba(255, 255, 255, 0.24);
+}
+
+/* Clean Lower Body */
+.card-body {
+  position: relative;
+  z-index: 2;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 6px 24px 22px;
 }
 
 .card-title {
   font-family: var(--title-font);
-  font-size: var(--title-size);
-  font-weight: var(--title-weight);
+  font-size: clamp(21px, 1.8vw, 26px);
+  font-weight: 600;
   font-variant-numeric: lining-nums;
-  line-height: 1.18;
-  letter-spacing: var(--title-tracking);
+  line-height: 1.24;
+  letter-spacing: -0.02em;
   margin: 0;
-  max-width: 72%;
   color: #f4f1f8;
-  text-shadow: 0 2px 18px rgba(7, 6, 11, 0.75);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   transition: color 0.22s ease;
 }
 
@@ -334,24 +411,28 @@ function openHub() {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 
 .meta-inline {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
-  font-size: 13px;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 12.5px;
   color: #8b849b;
+  font-variant-numeric: tabular-nums;
 }
 
 .editorial-link {
   background: transparent;
   border: 0;
   padding: 0;
-  font-size: 11.5px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   text-decoration: none;
   cursor: pointer;

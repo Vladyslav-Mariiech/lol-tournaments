@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import RankedAvatar from '@/components/ranked/RankedAvatar.vue'
 import DraftPlayerScoutModal from '@/components/draft/DraftPlayerScoutModal.vue'
+import { loadChampionCatalog, type ChampionCatalogData } from '@/utils/championCatalog'
 import {
   CANONICAL_ROLES,
   ROLE_ORDER,
@@ -32,9 +33,58 @@ const emit = defineEmits<{
   (e: 'hover-player', player: PoolPlayer | null): void
 }>()
 
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
+const catalog = ref<ChampionCatalogData | null>(null)
 const search = ref('')
+
+onMounted(() => {
+  void loadChampionCatalog(locale.value === 'ru' ? 'ru' : 'en').then((data) => {
+    catalog.value = data
+  })
+})
+
+const championItemByKey = computed<Record<number, ChampionCatalogData['champions'][number]>>(() => {
+  const map: Record<number, ChampionCatalogData['champions'][number]> = {}
+  if (!catalog.value) return map
+  for (const champ of catalog.value.champions) {
+    map[champ.key] = champ
+  }
+  return map
+})
+
+function formatMasteryShort(points?: number): string {
+  if (!points || points <= 0) return ''
+  if (points >= 1_000_000) return `${(points / 1_000_000).toFixed(1)}M`
+  if (points >= 1_000) return `${Math.round(points / 1_000)}k`
+  return String(points)
+}
+
+function getTopChampions(
+  player: PoolPlayer,
+): { id: string; key: number; name: string; iconUrl: string; tooltip: string }[] {
+  const raw = player.stats?.topChampions
+  if (!Array.isArray(raw) || raw.length === 0) return []
+  const list: { id: string; key: number; name: string; iconUrl: string; tooltip: string }[] = []
+  for (const entry of raw.slice(0, 2)) {
+    const meta = championItemByKey.value[entry.championId]
+    if (!meta) continue
+    const pts = formatMasteryShort(entry.masteryPoints)
+    const tooltip = pts ? `${meta.name} (${pts})` : meta.name
+    list.push({
+      id: meta.id,
+      key: meta.key,
+      name: meta.name,
+      iconUrl: meta.iconUrl,
+      tooltip,
+    })
+  }
+  return list
+}
+
+function shortRank(rank: string | null | undefined): string {
+  return (rank || 'Unranked').split(' (')[0] ?? 'Unranked'
+}
 const tierFilter = ref<'ALL' | 'HIGH' | 'EMERALD' | 'LOW'>('ALL')
 const selectedRole = ref<'ALL' | CanonicalRole>('ALL')
 const rolePriorityMode = ref<RolePriorityMode>('priority')
@@ -158,7 +208,10 @@ const filteredPool = computed(() => {
     const inMain =
       (p.riotId || p.username).toLowerCase().includes(q) || p.lolRank.toLowerCase().includes(q)
     const inAlts = (p.secondaryAccounts || []).some((a) => a.riotId.toLowerCase().includes(q))
-    return inMain || inAlts
+    const inChamps = getTopChampions(p).some(
+      (c) => c.name.toLowerCase().includes(q) || c.id.toLowerCase().includes(q),
+    )
+    return inMain || inAlts || inChamps
   })
 
   if (activeRole !== 'ALL' && rolePriorityMode.value === 'priority') {
@@ -415,7 +468,13 @@ function handleDirectTake(player: PoolPlayer) {
           </div>
 
           <div class="sub-line">
-            <span class="rank-lbl" :class="`r-${player.tierSlug}`">{{ player.lolRank }}</span>
+            <span
+              class="rank-lbl"
+              :class="`r-${player.tierSlug}`"
+              :title="player.lolRank"
+            >
+              {{ shortRank(player.lolRank) }}
+            </span>
 
             <span v-if="getRoles(player).length" class="pool-role-badges">
               <span
@@ -434,6 +493,24 @@ function handleDirectTake(player: PoolPlayer) {
                   class="pool-role-ico"
                 />
               </span>
+            </span>
+
+            <span
+              v-if="getRoles(player).length && getTopChampions(player).length"
+              class="pool-meta-sep"
+              aria-hidden="true"
+            ></span>
+
+            <span v-if="getTopChampions(player).length" class="pool-champ-badges">
+              <img
+                v-for="champ in getTopChampions(player)"
+                :key="champ.key"
+                :src="champ.iconUrl"
+                :alt="champ.name"
+                :title="champ.tooltip"
+                class="pool-champ-ico"
+                loading="lazy"
+              />
             </span>
           </div>
         </div>
@@ -918,6 +995,62 @@ function handleDirectTake(player: PoolPlayer) {
   width: 12px;
   height: 12px;
   object-fit: contain;
+}
+
+.pool-meta-sep {
+  width: 1px;
+  height: 11px;
+  background: rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
+}
+
+.pool-champ-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.pool-champ-ico {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(216, 195, 165, 0.32);
+  background: #0d0c14;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.pool-item:hover .pool-champ-ico {
+  border-color: rgba(216, 195, 165, 0.6);
+}
+
+.pool-meta-sep {
+  width: 1px;
+  height: 11px;
+  background: rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
+}
+
+.pool-champ-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.pool-champ-ico {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid rgba(216, 195, 165, 0.32);
+  background: #0d0c14;
+  transition: transform 0.14s ease, border-color 0.14s ease;
+}
+
+.pool-item:hover .pool-champ-ico {
+  border-color: rgba(216, 195, 165, 0.6);
 }
 
 .r-challenger { color: #38bdf8; }
