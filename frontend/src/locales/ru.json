@@ -579,7 +579,19 @@
         "teams": {
             "seed": "ПОСЕВ #{seed}",
             "budgetSpent": "{spent} / {budget} pts",
-            "captainTag": "Капитан"
+            "captainTag": "КАПИТАН",
+            "salaryLabel": "БЮДЖЕТ",
+            "rollLabel": "БРОСОК",
+            "memberCost": "{cost} pts",
+            "freeDraftLabel": "СВОБОДНЫЙ ДРАФТ",
+            "avgRank": "Ср. ранг: {rank}",
+            "multiOpgg": "Multi-OP.GG",
+            "multiOpggTitle": "Открыть всех 5 игроков в OP.GG Multisearch",
+            "scoutPlayerHint": "Нажмите на игрока, чтобы открыть досье",
+            "viewModeCost": "Стоимость",
+            "viewModeDraft": "Раунды драфта",
+            "captainPickBadge": "КАП",
+            "roundPickBadge": "Р{round}"
         },
         "adminModerationDesc": "Проверка поданных заявок, ручная корректировка стоимости и управление составом участников.",
         "adminModerationCta": "Открыть модерацию заявок"

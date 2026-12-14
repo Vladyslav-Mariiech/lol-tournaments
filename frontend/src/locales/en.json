@@ -579,7 +579,19 @@
         "teams": {
             "seed": "SEED #{seed}",
             "budgetSpent": "{spent} / {budget} pts",
-            "captainTag": "Captain"
+            "captainTag": "CAPTAIN",
+            "salaryLabel": "SALARY",
+            "rollLabel": "ROLL",
+            "memberCost": "{cost} pts",
+            "freeDraftLabel": "FREE DRAFT",
+            "avgRank": "AVG: {rank}",
+            "multiOpgg": "Multi-OP.GG",
+            "multiOpggTitle": "Open all 5 players on OP.GG Multisearch",
+            "scoutPlayerHint": "Click any player to inspect dossier",
+            "viewModeCost": "Cost",
+            "viewModeDraft": "Draft Order",
+            "captainPickBadge": "CAP",
+            "roundPickBadge": "R{round}"
         },
         "adminModerationDesc": "Review submitted registrations, adjust player point costs, and manage the participant pool.",
         "adminModerationCta": "Open registration moderation"

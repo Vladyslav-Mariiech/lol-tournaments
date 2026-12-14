@@ -114,8 +114,28 @@ export interface LobbyParticipant {
 export interface DraftTeamMember {
   userId: number | null
   username: string
+  riotId?: string
+  region?: string
+  avatar?: string | null
+  avatarUrl?: string | null
+  profileBackground?: string | null
+  draftCardSkin?: string | null
+  isBot?: boolean
   lolRank: string
+  tier?: string
+  tierSlug?: string
+  tierOrder?: number
+  secondaryAccounts?: {
+    riotId: string
+    region: string
+    lolRank: string
+  }[]
+  stats?: PlayerRiotStats | null
+  links?: SocialStatLinks
+  registrationId?: number | null
   cost: number
+  assignedRole?: string | null
+  pickNumber?: number
   roundNumber?: number
 }
 
@@ -125,7 +145,9 @@ export interface DraftTeamSummary {
   seedOrder: number
   rollValue: number | null
   captainCost: number
+  picksCost?: number
   totalSpent: number
+  remainingBudget?: number | null
   captain: DraftTeamMember
   roster: DraftTeamMember[]
 }
