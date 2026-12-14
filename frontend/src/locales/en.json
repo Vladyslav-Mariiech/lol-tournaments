@@ -73,7 +73,7 @@
             "completed": "Completed",
             "cancelled": "Cancelled"
         },
-        "inPoolCount": "{count} in pool"
+        "inPoolCount": "{registered}/{target} in pool"
     },
     "modal": {
         "organizerEyebrow": "ORGANIZER PANEL",

@@ -73,7 +73,7 @@
             "completed": "Завершён",
             "cancelled": "Отменён"
         },
-        "inPoolCount": "{count} в пуле"
+        "inPoolCount": "{registered}/{target} в пуле"
     },
     "modal": {
         "organizerEyebrow": "ПАНЕЛЬ ОРГАНИЗАТОРА",
