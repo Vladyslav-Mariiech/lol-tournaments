@@ -86,6 +86,7 @@ export interface BracketSummary {
 }
 
 export interface BracketState {
+  canManage?: boolean
   tournament: {
     id: number
     name: string

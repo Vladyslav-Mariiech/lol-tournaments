@@ -13,12 +13,12 @@ import TournamentStageTimeline from '@/components/tournament-hub/TournamentStage
 import TournamentLobbyTab from '@/components/tournament-hub/TournamentLobbyTab.vue'
 import TournamentTeamsTab from '@/components/tournament-hub/TournamentTeamsTab.vue'
 import type {
+  BriefTournamentStaff,
   DraftTeamSummary,
   LobbyParticipant,
   LolAccount,
   MyRegistration,
   Tournament,
-  TournamentHub,
 } from '@/types/tournament'
 
 type HubTabKey = 'lobby' | 'teams'
@@ -47,6 +47,81 @@ const isLoading = computed(() => !hub.value)
 const isMutating = ref(false)
 const errorMsg = ref('')
 const registerTarget = ref<Tournament | null>(null)
+
+const canManageTournament = computed(() => Boolean(hub.value?.canManage))
+const coOrgQuery = ref('')
+const coOrgCandidates = ref<BriefTournamentStaff[]>([])
+const isSearchingCoOrgs = ref(false)
+const isUpdatingCoOrgs = ref(false)
+let coOrgSearchTimer: ReturnType<typeof setTimeout> | null = null
+
+function handleCoOrgSearchInput() {
+  if (coOrgSearchTimer) {
+    clearTimeout(coOrgSearchTimer)
+  }
+  const q = coOrgQuery.value.trim()
+  if (q.length < 2) {
+    coOrgCandidates.value = []
+    return
+  }
+  coOrgSearchTimer = setTimeout(async () => {
+    isSearchingCoOrgs.value = true
+    try {
+      const res = await fetch(
+        `/api/tournaments/${tournamentId}/co-organizers/candidates?q=${encodeURIComponent(q)}`,
+        { credentials: 'include' },
+      )
+      if (res.ok) {
+        coOrgCandidates.value = await res.json()
+      }
+    } finally {
+      isSearchingCoOrgs.value = false
+    }
+  }, 240)
+}
+
+async function addCoOrganizer(candidate: BriefTournamentStaff) {
+  if (isUpdatingCoOrgs.value) return
+  isUpdatingCoOrgs.value = true
+  try {
+    const res = await fetch(`/api/tournaments/${tournamentId}/co-organizers`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ userId: candidate.id }),
+    })
+    if (res.ok) {
+      coOrgQuery.value = ''
+      coOrgCandidates.value = []
+      await loadAll(true)
+    } else {
+      const errData = await res.json().catch(() => null)
+      alert(resolveApiError(errData, t, te, t('errors.ACTION_FAILED')))
+    }
+  } finally {
+    isUpdatingCoOrgs.value = false
+  }
+}
+
+async function removeCoOrganizer(userId: number) {
+  if (isUpdatingCoOrgs.value) return
+  isUpdatingCoOrgs.value = true
+  try {
+    const res = await fetch(`/api/tournaments/${tournamentId}/co-organizers/${userId}`, {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (res.ok) {
+      await loadAll(true)
+    } else {
+      const errData = await res.json().catch(() => null)
+      alert(resolveApiError(errData, t, te, t('errors.ACTION_FAILED')))
+    }
+  } finally {
+    isUpdatingCoOrgs.value = false
+  }
+}
 
 const captainsCount = computed(() => participants.value.filter((p) => p.isCaptainWilling).length)
 
@@ -277,7 +352,7 @@ onMounted(async () => {
             @withdraw="withdrawRegistration"
           />
 
-          <div v-if="authStore.isAdmin" class="sidebar-card admin-mod-card">
+          <div v-if="canManageTournament" class="sidebar-card admin-mod-card">
             <div class="admin-mod-head">
               <span class="sidebar-card-title" style="margin-bottom: 0">
                 {{ t('tournamentNav.registrations') }}
@@ -292,6 +367,59 @@ onMounted(async () => {
               <span>{{ t('tournamentHub.adminModerationCta') }}</span>
               <span aria-hidden="true">→</span>
             </router-link>
+
+            <div class="coorg-section">
+              <div class="coorg-head">
+                <span class="coorg-label">{{ t('tournamentHub.staff.title') }}</span>
+                <span v-if="hub.createdBy" class="coorg-owner-tag">
+                  {{ t('tournamentHub.staff.host') }}: {{ hub.createdBy.username }}
+                </span>
+              </div>
+
+              <div v-if="hub.coOrganizers && hub.coOrganizers.length > 0" class="coorg-list">
+                <div v-for="co in hub.coOrganizers" :key="co.id" class="coorg-chip">
+                  <span class="coorg-chip-name">
+                    {{ co.username }}
+                    <small v-if="co.primaryRiotId">· {{ co.primaryRiotId }}</small>
+                  </span>
+                  <button
+                    type="button"
+                    class="coorg-remove-btn"
+                    :disabled="isUpdatingCoOrgs"
+                    :title="t('tournamentHub.staff.removeHint')"
+                    @click="removeCoOrganizer(co.id)"
+                  >
+                    ×
+                  </button>
+                </div>
+              </div>
+              <p v-else class="coorg-empty">{{ t('tournamentHub.staff.empty') }}</p>
+
+              <div class="coorg-search-wrap">
+                <input
+                  v-model="coOrgQuery"
+                  type="text"
+                  class="coorg-input"
+                  :placeholder="t('tournamentHub.staff.searchPlaceholder')"
+                  @input="handleCoOrgSearchInput"
+                />
+                <div v-if="coOrgCandidates.length > 0" class="coorg-results">
+                  <button
+                    v-for="cand in coOrgCandidates"
+                    :key="cand.id"
+                    type="button"
+                    class="coorg-result-item"
+                    :disabled="isUpdatingCoOrgs"
+                    @click="addCoOrganizer(cand)"
+                  >
+                    <span>{{ cand.username }}</span>
+                    <span class="coorg-result-meta">
+                      {{ cand.primaryRiotId || cand.discordUsername || '' }}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>
 
           <div class="sidebar-card">
@@ -394,6 +522,136 @@ onMounted(async () => {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
   border-radius: 14px;
   padding: 20px;
+}
+
+.coorg-section {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.coorg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.coorg-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #dec9aa;
+}
+
+.coorg-owner-tag {
+  font-size: 11px;
+  color: #9892a6;
+}
+
+.coorg-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.coorg-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-surface-2, #171525);
+  border: 1px solid rgba(222, 201, 170, 0.24);
+  font-size: 12px;
+  color: #f4f1f8;
+}
+
+.coorg-chip-name small {
+  color: #9892a6;
+  font-size: 11px;
+}
+
+.coorg-remove-btn {
+  border: 0;
+  background: transparent;
+  color: #9892a6;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.coorg-remove-btn:hover {
+  color: #fb7185;
+}
+
+.coorg-empty {
+  margin: 0;
+  font-size: 12px;
+  color: #9892a6;
+}
+
+.coorg-search-wrap {
+  position: relative;
+}
+
+.coorg-input {
+  width: 100%;
+  box-sizing: border-box;
+  background: #0b0a12;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 12.5px;
+  color: #f4f1f8;
+}
+
+.coorg-input:focus {
+  outline: none;
+  border-color: rgba(222, 201, 170, 0.48);
+}
+
+.coorg-results {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg-surface-2, #171525);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.coorg-result-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  color: #f4f1f8;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.coorg-result-item:last-child {
+  border-bottom: 0;
+}
+
+.coorg-result-item:hover {
+  background: rgba(222, 201, 170, 0.1);
+}
+
+.coorg-result-meta {
+  font-size: 11px;
+  color: #9892a6;
 }
 
 .sidebar-card-title {

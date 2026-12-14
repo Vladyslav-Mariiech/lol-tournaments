@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\Tournament;
 use App\Entity\TournamentRegistration;
 use App\Entity\User;
+use App\Security\Voter\TournamentVoter;
 use App\Service\League\RankTierResolver;
 use App\Service\Riot\RiotAccountStatsSyncService;
 use App\Service\TournamentEventPublisher;
@@ -28,13 +29,14 @@ class RegistrationAdminController extends AbstractController
         TournamentEventPublisher $eventPublisher,
         RankTierResolver $rankResolver,
     ): JsonResponse {
-        if (!$this->isAdminUser($user)) {
-            return $this->json(['error' => 'Forbidden'], 403);
-        }
-
         $registration = $em->getRepository(TournamentRegistration::class)->find($id);
         if (!$registration) {
             return $this->json(['error' => 'Registration not found'], 404);
+        }
+
+        $regTournament = $registration->getTournament();
+        if (!$regTournament || !$this->isGranted(TournamentVoter::MANAGE, $regTournament)) {
+            return $this->json(['error' => 'Forbidden'], 403);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
@@ -106,6 +108,11 @@ class RegistrationAdminController extends AbstractController
             return $this->json(['error' => 'Registration not found'], 404);
         }
 
+        $regTournament = $registration->getTournament();
+        if (!$regTournament || !$this->isGranted(TournamentVoter::MANAGE, $regTournament)) {
+            return $this->json(['error' => 'Forbidden'], 403);
+        }
+
         $tournamentId = $registration->getTournament()?->getId();
         $regUser = $registration->getUser();
         $em->remove($registration);
@@ -132,13 +139,13 @@ class RegistrationAdminController extends AbstractController
         EntityManagerInterface $em,
         TournamentEventPublisher $eventPublisher,
     ): JsonResponse {
-        if (!$this->isAdminUser($user)) {
-            return $this->json(['error' => 'Forbidden'], 403);
-        }
-
         $tournament = $em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
             return $this->json(['error' => 'Tournament not found'], 404);
+        }
+
+        if (!$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'Forbidden'], 403);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
@@ -199,13 +206,13 @@ class RegistrationAdminController extends AbstractController
         RiotAccountStatsSyncService $syncService,
         TournamentEventPublisher $eventPublisher,
     ): JsonResponse {
-        if (!$this->isAdminUser($user)) {
-            return $this->json(['error' => 'Forbidden'], 403);
-        }
-
         $tournament = $em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
             return $this->json(['error' => 'Tournament not found'], 404);
+        }
+
+        if (!$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'Forbidden'], 403);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
@@ -270,8 +277,4 @@ class RegistrationAdminController extends AbstractController
         ]);
     }
 
-    private function isAdminUser(?User $user): bool
-    {
-        return $user !== null && in_array('ROLE_ADMIN', $user->getRoles(), true);
-    }
 }

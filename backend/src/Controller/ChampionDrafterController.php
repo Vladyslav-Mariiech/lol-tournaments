@@ -7,6 +7,7 @@ namespace App\Controller;
 use App\Entity\ChampionDraftSession;
 use App\Entity\TournamentMatch;
 use App\Entity\User;
+use App\Security\Voter\TournamentVoter;
 use App\Service\Drafter\ChampionDrafterService;
 use App\Service\TournamentEventPublisher;
 use Doctrine\ORM\EntityManagerInterface;
@@ -56,13 +57,13 @@ final class ChampionDrafterController extends AbstractController
         Request $request,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
-        if (!$this->isAdmin($user)) {
-            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
-        }
-
         $session = $this->em->getRepository(ChampionDraftSession::class)->findOneBy(['slug' => $slug]);
         if (!$session) {
             return $this->json(['error' => 'DRAFTER_SESSION_NOT_FOUND'], 404);
+        }
+
+        if (!$this->canManageSession($session, $user)) {
+            return $this->json(['error' => 'FORBIDDEN'], 403);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
@@ -83,13 +84,13 @@ final class ChampionDrafterController extends AbstractController
         Request $request,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
-        if (!$this->isAdmin($user)) {
-            return $this->json(['error' => 'ADMIN_REQUIRED'], 403);
-        }
-
         $session = $this->em->getRepository(ChampionDraftSession::class)->findOneBy(['slug' => $slug]);
         if (!$session) {
             return $this->json(['error' => 'DRAFTER_SESSION_NOT_FOUND'], 404);
+        }
+
+        if (!$this->canManageSession($session, $user)) {
+            return $this->json(['error' => 'FORBIDDEN'], 403);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
@@ -313,9 +314,19 @@ final class ChampionDrafterController extends AbstractController
         }
     }
 
-    private function isAdmin(?User $user): bool
+    private function canManageSession(ChampionDraftSession $session, ?User $user): bool
     {
-        return $user !== null && in_array('ROLE_ADMIN', $user->getRoles(), true);
+        if ($user === null) {
+            return false;
+        }
+        if ($this->isGranted('ROLE_ADMIN')) {
+            return true;
+        }
+        if ($session->getCreatedBy()?->getId() === $user->getId()) {
+            return true;
+        }
+        $tournament = $session->getTournamentMatch()?->getTournament();
+        return $tournament !== null && $this->isGranted(TournamentVoter::MANAGE, $tournament);
     }
 
     /**

@@ -74,7 +74,7 @@ async function toggleDevAdmin() {
       await authStore.fetchUser()
       showProfileMenu.value = false
 
-      if (!authStore.isAdmin && route.path.startsWith('/admin')) {
+      if (!authStore.canManageUsers && route.path === '/admin') {
         router.push('/tournaments')
       }
     }
@@ -269,7 +269,9 @@ onUnmounted(() => {
         >
           <img :src="authStore.avatarUrl" alt="Avatar" class="user-avatar" />
           <span class="user-name">{{ authStore.user?.username }}</span>
-          <span v-if="authStore.isAdmin" class="admin-tag">ADMIN</span>
+          <span v-if="authStore.isOwner" class="admin-tag">OWNER</span>
+          <span v-else-if="authStore.isAdmin" class="admin-tag">ADMIN</span>
+          <span v-else-if="authStore.isOrganizer" class="admin-tag">ORG</span>
           <span class="chevron" :class="{ open: showProfileMenu }">▾</span>
         </button>
 
@@ -278,14 +280,24 @@ onUnmounted(() => {
             {{ t('header.profileSettings') }}
           </router-link>
 
-          <template v-if="authStore.isAdmin">
+          <template v-if="authStore.canManageUsers || authStore.canCreateTournament">
             <div class="dropdown-divider"></div>
 
-            <router-link to="/admin" class="dropdown-action" @click="closeAllMenus">
+            <router-link
+              v-if="authStore.canManageUsers"
+              to="/admin"
+              class="dropdown-action"
+              @click="closeAllMenus"
+            >
               {{ t('header.adminPanel') }}
             </router-link>
 
-            <button type="button" class="dropdown-action accent" @click="handleCreateClick">
+            <button
+              v-if="authStore.canCreateTournament"
+              type="button"
+              class="dropdown-action accent"
+              @click="handleCreateClick"
+            >
               {{ t('header.createTournament') }}
             </button>
           </template>

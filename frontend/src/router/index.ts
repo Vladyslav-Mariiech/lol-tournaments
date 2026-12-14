@@ -67,7 +67,7 @@ const router = createRouter({
           path: '/admin/tournaments/:id/registrations',
           name: 'admin-registrations',
           component: () => import('@/views/AdminRegistrationsView.vue'),
-          meta: { requiresAdmin: true },
+          meta: { requiresAuth: true },
         },
       ],
     },
@@ -84,7 +84,7 @@ router.beforeEach(async (to) => {
     return '/'
   }
 
-  if (to.meta.requiresAdmin && !authStore.isAdmin) {
+  if (to.meta.requiresAdmin && !authStore.canManageUsers) {
     return '/'
   }
 

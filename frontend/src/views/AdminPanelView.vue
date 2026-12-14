@@ -10,6 +10,7 @@ import AdminTournamentModal, { type AdminTournamentItem } from '@/components/adm
 
 type AdminTab = 'tournaments' | 'users' | 'audit'
 type AuditCategory = 'all' | 'tournaments' | 'roles' | 'accounts'
+type UserPrimaryRole = 'ROLE_OWNER' | 'ROLE_ADMIN' | 'ROLE_ORGANIZER' | 'ROLE_USER'
 
 interface OverviewStats {
   tournamentsTotal: number
@@ -17,6 +18,7 @@ interface OverviewStats {
   usersTotal: number
   usersReal: number
   adminsCount: number
+  organizersCount?: number
   registrationsTotal: number
 }
 
@@ -36,7 +38,10 @@ interface AdminUser {
   username: string
   avatarUrl: string | null
   roles: string[]
+  primaryRole?: UserPrimaryRole
+  isOwner?: boolean
   isAdmin: boolean
+  isOrganizer?: boolean
   isBot: boolean
   registrationsCount: number
   accounts: UserRiotAccount[]
@@ -221,23 +226,43 @@ async function confirmDeleteTournament() {
   }
 }
 
-async function toggleUserAdmin(target: AdminUser) {
-  if (target.id === authStore.user?.id && target.isAdmin) return
+function getUserPrimaryRole(u: AdminUser): UserPrimaryRole {
+  if (u.primaryRole) return u.primaryRole
+  if (u.roles.includes('ROLE_OWNER')) return 'ROLE_OWNER'
+  if (u.roles.includes('ROLE_ADMIN')) return 'ROLE_ADMIN'
+  if (u.roles.includes('ROLE_ORGANIZER')) return 'ROLE_ORGANIZER'
+  return 'ROLE_USER'
+}
+
+function canEditUserRole(u: AdminUser): boolean {
+  const role = getUserPrimaryRole(u)
+  if (role === 'ROLE_OWNER') return false
+  if (isSelf(u.id)) return false
+  if (role === 'ROLE_ADMIN' && !authStore.isOwner) return false
+  return authStore.canManageUsers
+}
+
+async function changeUserRole(target: AdminUser, nextRole: string) {
+  const currentRole = getUserPrimaryRole(target)
+  if (nextRole === currentRole || !canEditUserRole(target)) return
 
   try {
     const res = await fetch(`/api/admin/users/${target.id}/roles`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ isAdmin: !target.isAdmin }),
+      body: JSON.stringify({ role: nextRole }),
     })
     const data = await res.json().catch(() => null)
     if (!res.ok) {
       showToast('error', resolveApiError(data, t, te, t('adminPanel.errors.saveFailed')))
       return
     }
-    target.isAdmin = data.isAdmin
     target.roles = data.roles
+    target.primaryRole = data.primaryRole
+    target.isOwner = Boolean(data.isOwner)
+    target.isAdmin = Boolean(data.isAdmin)
+    target.isOrganizer = Boolean(data.isOrganizer)
     showToast('success', t('adminPanel.users.roleUpdated'))
     await fetchOverview()
   } catch {
@@ -628,22 +653,31 @@ onMounted(async () => {
                   </td>
                   <td class="mono">{{ u.registrationsCount }}</td>
                   <td>
-                    <span v-if="u.isAdmin" class="role-badge admin">ADMIN</span>
+                    <span v-if="getUserPrimaryRole(u) === 'ROLE_OWNER'" class="role-badge owner">OWNER</span>
+                    <span v-else-if="getUserPrimaryRole(u) === 'ROLE_ADMIN'" class="role-badge admin">ADMIN</span>
+                    <span v-else-if="getUserPrimaryRole(u) === 'ROLE_ORGANIZER'" class="role-badge organizer">ORG</span>
                     <span v-else class="role-badge">USER</span>
                   </td>
                   <td>
-                    <button
-                      type="button"
-                      class="btn-ghost"
-                      :disabled="u.isAdmin && isSelf(u.id)"
-                      @click="toggleUserAdmin(u)"
+                    <span v-if="getUserPrimaryRole(u) === 'ROLE_OWNER'" class="muted mono">
+                      {{ $t('adminPanel.users.ownerProtected') }}
+                    </span>
+                    <select
+                      v-else
+                      class="role-select"
+                      :value="getUserPrimaryRole(u)"
+                      :disabled="!canEditUserRole(u)"
+                      @change="changeUserRole(u, ($event.target as HTMLSelectElement).value)"
                     >
-                      {{
-                        u.isAdmin
-                          ? $t('adminPanel.users.revokeAdmin')
-                          : $t('adminPanel.users.grantAdmin')
-                      }}
-                    </button>
+                      <option value="ROLE_USER">{{ $t('adminPanel.users.roleUser') }}</option>
+                      <option value="ROLE_ORGANIZER">{{ $t('adminPanel.users.roleOrganizer') }}</option>
+                      <option
+                        value="ROLE_ADMIN"
+                        :disabled="!authStore.isOwner && getUserPrimaryRole(u) !== 'ROLE_ADMIN'"
+                      >
+                        {{ $t('adminPanel.users.roleAdmin') }}
+                      </option>
+                    </select>
                   </td>
                 </tr>
               </tbody>

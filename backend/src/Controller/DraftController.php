@@ -5,6 +5,7 @@ namespace App\Controller;
 use App\Entity\DraftTeam;
 use App\Entity\Tournament;
 use App\Entity\User;
+use App\Security\Voter\TournamentVoter;
 use App\Service\DraftService;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -24,14 +25,17 @@ class DraftController extends AbstractController
     ) {}
 
     #[Route('/api/tournaments/{id}/draft', name: 'app_tournament_draft_state', methods: ['GET'])]
-    public function getState(int $id): JsonResponse
+    public function getState(int $id, #[CurrentUser] ?User $user): JsonResponse
     {
         $tournament = $this->em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
             return $this->json(['error' => 'Турнир не найден'], 404);
         }
 
-        return $this->json($this->draftService->buildState($tournament));
+        $state = $this->draftService->buildState($tournament);
+        $state['canManage'] = $user !== null && $this->isGranted(TournamentVoter::MANAGE, $tournament);
+
+        return $this->json($state);
     }
 
     #[Route('/api/tournaments/{id}/draft/init', name: 'app_tournament_draft_init', methods: ['POST'])]
@@ -40,13 +44,13 @@ class DraftController extends AbstractController
         Request $request,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
-        if (!$this->isAdmin($user)) {
-            return $this->json(['error' => 'Требуются права администратора'], 403);
-        }
-
         $tournament = $this->em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
             return $this->json(['error' => 'Турнир не найден'], 404);
+        }
+
+        if (!$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'Требуются права организатора турнира'], 403);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
@@ -84,7 +88,7 @@ class DraftController extends AbstractController
         $activeCaptainUserId = $state['currentPick']['captainUserId'] ?? null;
 
         // Пикать может админ или капитан текущей команды
-        if (!$this->isAdmin($user) && $user->getId() !== $activeCaptainUserId) {
+        if (!$this->isGranted(TournamentVoter::MANAGE, $tournament) && $user->getId() !== $activeCaptainUserId) {
             return $this->json(['error' => 'Сейчас очередь другого капитана'], 403);
         }
 
@@ -124,7 +128,7 @@ class DraftController extends AbstractController
             return $this->json(['error' => 'Команда не найдена'], 404);
         }
 
-        $isAdmin = $this->isAdmin($user);
+        $isAdmin = $this->isGranted(TournamentVoter::MANAGE, $tournament);
         $isTeamCaptain = $team->getCaptain()?->getUser()?->getId() === $user->getId();
 
         if (!$isAdmin && !$isTeamCaptain) {
@@ -155,13 +159,13 @@ class DraftController extends AbstractController
         Request $request,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
-        if (!$this->isAdmin($user)) {
-            return $this->json(['error' => 'Требуются права администратора'], 403);
-        }
-
         $tournament = $this->em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
             return $this->json(['error' => 'Турнир не найден'], 404);
+        }
+
+        if (!$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'Требуются права организатора турнира'], 403);
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
@@ -178,13 +182,13 @@ class DraftController extends AbstractController
         int $id,
         #[CurrentUser] ?User $user,
     ): JsonResponse {
-        if (!$this->isAdmin($user)) {
-            return $this->json(['error' => 'Требуются права администратора'], 403);
-        }
-
         $tournament = $this->em->getRepository(Tournament::class)->find($id);
         if (!$tournament) {
             return $this->json(['error' => 'Турнир не найден'], 404);
+        }
+
+        if (!$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'Требуются права организатора турнира'], 403);
         }
 
         $this->draftService->resetDraft($tournament);
@@ -193,10 +197,6 @@ class DraftController extends AbstractController
         return $this->json($nextState);
     }
 
-    private function isAdmin(?User $user): bool
-    {
-        return $user !== null && in_array('ROLE_ADMIN', $user->getRoles(), true);
-    }
 
     private function safePublishState(?int $tournamentId, array $state): void
     {

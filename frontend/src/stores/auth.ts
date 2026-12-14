@@ -75,6 +75,12 @@ export const useAuthStore = defineStore('auth', () => {
   const accountsLoaded = ref<boolean>(false)
   const isAuthenticated = ref<boolean>(false)
   const isDev = ref<boolean>(import.meta.env.DEV)
+  const permissions = ref<{
+    canCreateTournament?: boolean
+    canManageUsers?: boolean
+    isAdmin?: boolean
+    isOwner?: boolean
+  }>({})
   const isLoading = ref<boolean>(true)
   const isInitialized = ref<boolean>(false)
 
@@ -88,9 +94,33 @@ export const useAuthStore = defineStore('auth', () => {
     return `https://cdn.discordapp.com/avatars/${user.value.discordId}/${user.value.avatar}.png`
   })
 
-  const isAdmin = computed(() => {
-    return user.value?.roles.includes('ROLE_ADMIN') ?? false
+  const isOwner = computed(() => {
+    return permissions.value.isOwner ?? user.value?.roles.includes('ROLE_OWNER') ?? false
   })
+
+  const isAdmin = computed(() => {
+    return (
+      permissions.value.isAdmin ??
+      Boolean(
+        user.value?.roles.includes('ROLE_ADMIN') ||
+          user.value?.roles.includes('ROLE_OWNER'),
+      )
+    )
+  })
+
+  const isOrganizer = computed(() => {
+    return (
+      permissions.value.canCreateTournament ??
+      Boolean(
+        user.value?.roles.includes('ROLE_ORGANIZER') ||
+          user.value?.roles.includes('ROLE_ADMIN') ||
+          user.value?.roles.includes('ROLE_OWNER'),
+      )
+    )
+  })
+
+  const canCreateTournament = computed(() => isOrganizer.value)
+  const canManageUsers = computed(() => permissions.value.canManageUsers ?? isAdmin.value)
 
   const primaryAccount = computed<LolAccount | null>(() => {
     return accounts.value.find((a) => a.isPrimary) || accounts.value[0] || null
@@ -150,16 +180,19 @@ export const useAuthStore = defineStore('auth', () => {
           }
           if (data.authenticated) {
             user.value = data.user
+            permissions.value = data.permissions ?? {}
             isAuthenticated.value = true
             void fetchAccounts()
           } else {
             user.value = null
+            permissions.value = {}
             accounts.value = []
             accountsLoaded.value = false
             isAuthenticated.value = false
           }
         } else {
           user.value = null
+          permissions.value = {}
           accounts.value = []
           accountsLoaded.value = false
           isAuthenticated.value = false
@@ -186,6 +219,7 @@ export const useAuthStore = defineStore('auth', () => {
 
   function logout() {
     user.value = null
+    permissions.value = {}
     accounts.value = []
     accountsLoaded.value = false
     isAuthenticated.value = false
@@ -201,7 +235,11 @@ export const useAuthStore = defineStore('auth', () => {
     isDev,
     isLoading,
     isInitialized,
+    isOwner,
     isAdmin,
+    isOrganizer,
+    canCreateTournament,
+    canManageUsers,
     avatarUrl,
     fetchUser,
     fetchAccounts,

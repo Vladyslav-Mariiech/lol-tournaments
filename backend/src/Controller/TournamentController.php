@@ -9,6 +9,7 @@ use App\Entity\TournamentRegistration;
 use App\Entity\User;
 use App\Repository\TournamentRegistrationRepository;
 use App\Repository\TournamentRepository;
+use App\Security\Voter\TournamentVoter;
 use App\Service\League\RankTierResolver;
 use App\Service\TournamentEventPublisher;
 use App\Service\TournamentRegistrationService;
@@ -36,7 +37,7 @@ class TournamentController extends AbstractController
     ): JsonResponse {
         $tournaments = $tournamentRepository->findBy([], ['createdAt' => 'DESC']);
 
-        $data = array_map(static function (Tournament $t) use ($registrationRepository, $user): array {
+        $data = array_map(function (Tournament $t) use ($registrationRepository, $user): array {
             $registeredCount = $registrationRepository->count(['tournament' => $t]);
             $myRegsCount = $user ? $registrationRepository->count(['tournament' => $t, 'user' => $user]) : 0;
 
@@ -53,6 +54,7 @@ class TournamentController extends AbstractController
                 'draftDate' => $t->getDraftDate()?->format('Y-m-d H:i'),
                 'startDate' => $t->getStartDate()?->format('Y-m-d H:i'),
                 'bannerUrl' => $t->getBannerUrl(),
+                'canManage' => $user !== null && $this->isGranted(TournamentVoter::MANAGE, $t),
             ];
         }, $tournaments);
 
@@ -161,11 +163,18 @@ class TournamentController extends AbstractController
             'isRegistered' => count($myRegistrations) > 0,
             'myRegistrations' => $myRegistrations,
             'myTeam' => $myTeam,
+            'canManage' => $user !== null && $this->isGranted(TournamentVoter::MANAGE, $tournament),
+            'canDelete' => $user !== null && $this->isGranted(TournamentVoter::DELETE, $tournament),
+            'createdBy' => $tournament->getCreatedBy() ? $this->serializeBriefUser($tournament->getCreatedBy()) : null,
+            'coOrganizers' => array_values(array_map(
+                fn (User $co): array => $this->serializeBriefUser($co),
+                $tournament->getCoOrganizers()->toArray()
+            )),
         ]);
     }
 
     #[Route('/upload-banner', name: 'api_tournaments_upload_banner', methods: ['POST'])]
-    #[IsGranted('ROLE_ADMIN')]
+    #[IsGranted('ROLE_ORGANIZER')]
     public function uploadBanner(Request $request, LoggerInterface $logger): JsonResponse
     {
         try {
@@ -275,12 +284,13 @@ class TournamentController extends AbstractController
     }
 
     #[Route('', name: 'api_tournaments_create', methods: ['POST'])]
-    #[IsGranted('ROLE_ADMIN')]
+    #[IsGranted('ROLE_ORGANIZER')]
     public function create(
         Request $request,
         EntityManagerInterface $em,
         TournamentEventPublisher $eventPublisher,
         LoggerInterface $logger,
+        #[CurrentUser] ?User $user,
     ): JsonResponse {
         $payload = json_decode($request->getContent(), true);
         if (!is_array($payload)) {
@@ -300,6 +310,7 @@ class TournamentController extends AbstractController
 
         try {
             $tournament = new Tournament();
+            $tournament->setCreatedBy($user);
             $tournament->setName($name);
             $tournament->setFormat((string) ($payload['format'] ?? '5v5'));
             $tournament->setMaxTeams((int) ($payload['maxTeams'] ?? 16));
@@ -525,11 +536,169 @@ class TournamentController extends AbstractController
                 'bannerUrl' => $tournament->getBannerUrl(),
                 'maxTeams' => $tournament->getMaxTeams(),
                 'draftMode' => $tournament->getDraftMode(),
-                'teamBudget' => $tournament->getTeamBudget() ?? 30, 'rankCosts' => array_merge(RankTierResolver::DEFAULT_RANK_COSTS,$tournament->getRankCosts() ?? []),
+                'teamBudget' => $tournament->getTeamBudget() ?? 30,
+                'rankCosts' => array_merge(RankTierResolver::DEFAULT_RANK_COSTS, $tournament->getRankCosts() ?? []),
+                'canManage' => $this->isGranted(TournamentVoter::MANAGE, $tournament),
             ],
             'totalRegistrations' => count($data),
             'registrations' => $data,
         ]);
+    }
+
+    #[Route('/{id}/co-organizers/candidates', name: 'api_tournaments_coorg_candidates', methods: ['GET'], requirements: ['id' => '\d+'])]
+    public function searchCoOrganizerCandidates(
+        int $id,
+        Request $request,
+        TournamentRepository $tournamentRepository,
+        EntityManagerInterface $em,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        $tournament = $tournamentRepository->find($id);
+        if (!$tournament) {
+            return $this->json(['code' => 'TOURNAMENT_NOT_FOUND', 'error' => 'Tournament not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!$user || !$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['code' => 'FORBIDDEN', 'error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
+        }
+
+        $query = mb_strtolower(trim((string) $request->query->get('q', '')));
+        if (mb_strlen($query) < 2) {
+            return $this->json([]);
+        }
+
+        $excludedIds = [];
+        if ($tournament->getCreatedBy()?->getId() !== null) {
+            $excludedIds[] = $tournament->getCreatedBy()->getId();
+        }
+        foreach ($tournament->getCoOrganizers() as $co) {
+            if ($co->getId() !== null) {
+                $excludedIds[] = $co->getId();
+            }
+        }
+
+        $allUsers = $em->getRepository(User::class)->findBy([], ['username' => 'ASC']);
+        $matches = [];
+
+        foreach ($allUsers as $candidate) {
+            if ($candidate->getId() === null || in_array($candidate->getId(), $excludedIds, true)) {
+                continue;
+            }
+            if (str_starts_with((string) $candidate->getDiscordId(), 'dev_bot_')) {
+                continue;
+            }
+
+            $matched = str_contains(mb_strtolower((string) $candidate->getUsername()), $query)
+                || str_contains(mb_strtolower((string) $candidate->getDiscordUsername()), $query)
+                || str_contains(mb_strtolower((string) $candidate->getDiscordId()), $query);
+
+            if (!$matched) {
+                foreach ($candidate->getRiotLeagueAccounts() as $acc) {
+                    if (!$acc->isUnlinked() && str_contains(mb_strtolower((string) $acc->getRiotId()), $query)) {
+                        $matched = true;
+                        break;
+                    }
+                }
+            }
+
+            if ($matched) {
+                $matches[] = $this->serializeBriefUser($candidate);
+                if (count($matches) >= 12) {
+                    break;
+                }
+            }
+        }
+
+        return $this->json($matches);
+    }
+
+    #[Route('/{id}/co-organizers', name: 'api_tournaments_coorg_add', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function addCoOrganizer(
+        int $id,
+        Request $request,
+        TournamentRepository $tournamentRepository,
+        EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        $tournament = $tournamentRepository->find($id);
+        if (!$tournament) {
+            return $this->json(['code' => 'TOURNAMENT_NOT_FOUND', 'error' => 'Tournament not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!$user || !$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['code' => 'FORBIDDEN', 'error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $targetUserId = (int) ($payload['userId'] ?? 0);
+        $targetUser = $targetUserId > 0 ? $em->getRepository(User::class)->find($targetUserId) : null;
+
+        if (!$targetUser || str_starts_with((string) $targetUser->getDiscordId(), 'dev_bot_')) {
+            return $this->json(['code' => 'USER_NOT_FOUND', 'error' => 'User not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if ($tournament->getCreatedBy()?->getId() === $targetUser->getId()) {
+            return $this->json(['code' => 'ALREADY_TOURNAMENT_OWNER', 'error' => 'Creator already manages this tournament'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $tournament->addCoOrganizer($targetUser);
+        $em->flush();
+        $eventPublisher->publishTournamentChanged($id, 'co_organizers_updated');
+
+        return $this->json([
+            'coOrganizers' => array_values(array_map(
+                fn (User $co): array => $this->serializeBriefUser($co),
+                $tournament->getCoOrganizers()->toArray()
+            )),
+        ]);
+    }
+
+    #[Route('/{id}/co-organizers/{userId}', name: 'api_tournaments_coorg_remove', methods: ['DELETE'], requirements: ['id' => '\d+', 'userId' => '\d+'])]
+    public function removeCoOrganizer(
+        int $id,
+        int $userId,
+        TournamentRepository $tournamentRepository,
+        EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        $tournament = $tournamentRepository->find($id);
+        if (!$tournament) {
+            return $this->json(['code' => 'TOURNAMENT_NOT_FOUND', 'error' => 'Tournament not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!$user || !$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['code' => 'FORBIDDEN', 'error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
+        }
+
+        $targetUser = $em->getRepository(User::class)->find($userId);
+        if ($targetUser) {
+            $tournament->removeCoOrganizer($targetUser);
+            $em->flush();
+            $eventPublisher->publishTournamentChanged($id, 'co_organizers_updated');
+        }
+
+        return $this->json([
+            'coOrganizers' => array_values(array_map(
+                fn (User $co): array => $this->serializeBriefUser($co),
+                $tournament->getCoOrganizers()->toArray()
+            )),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function serializeBriefUser(User $u): array
+    {
+        return [
+            'id' => $u->getId(),
+            'username' => $u->getUsername(),
+            'discordUsername' => $u->getDiscordUsername() ?? $u->getUsername(),
+            'avatarUrl' => $u->getAvatarUrl(),
+            'primaryRiotId' => $u->getPrimaryRiotLeagueAccount()?->getRiotId(),
+        ];
     }
 
     private function parseDateTime(mixed $value, string $field): ?\DateTime

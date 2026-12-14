@@ -11,6 +11,15 @@ export interface Tournament {
   draftDate?: string | null
   startDate: string | null
   bannerUrl?: string | null
+  canManage?: boolean
+}
+
+export interface BriefTournamentStaff {
+  id: number
+  username: string
+  discordUsername?: string | null
+  avatarUrl?: string | null
+  primaryRiotId?: string | null
 }
 
 export interface LolAccount {
@@ -62,6 +71,10 @@ export interface TournamentHub extends Tournament {
   isRegistered: boolean
   myRegistrations: MyRegistration[]
   myTeam: MyTeamSummary | null
+  canManage?: boolean
+  canDelete?: boolean
+  createdBy?: BriefTournamentStaff | null
+  coOrganizers?: BriefTournamentStaff[]
 }
 
 export interface PlayerChampionMastery {
