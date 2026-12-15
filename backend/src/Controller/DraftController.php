@@ -32,10 +32,6 @@ class DraftController extends AbstractController
             return $this->json(['error' => 'Турнир не найден'], 404);
         }
 
-        if ($tournament->getDraftLobbyPhase() !== 'live') {
-            return $this->json(['error' => 'Драфт ещё не запущен — завершите подготовку лобби'], 400);
-        }
-
         $state = $this->draftService->buildState($tournament);
         $state['canManage'] = $user !== null && $this->isGranted(TournamentVoter::MANAGE, $tournament);
 

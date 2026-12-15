@@ -637,6 +637,88 @@ class TournamentController extends AbstractController
         ]);
     }
 
+    #[Route('/{id}/checkin/confirm', name: 'api_tournaments_checkin_cancel', methods: ['DELETE'], requirements: ['id' => '\d+' ])]
+    public function cancelMyCheckin(
+        int $id,
+        TournamentRepository $tournamentRepository,
+        TournamentRegistrationRepository $registrationRepository,
+        EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        if (!$user) {
+            return $this->json(['error' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $tournament = $tournamentRepository->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'Tournament not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!in_array($tournament->getStatus(), ['registration', 'checkin'], true)) {
+            return $this->json(['error' => 'Check-in window is already closed'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $regs = $registrationRepository->findBy(['tournament' => $tournament, 'user' => $user]);
+        if ($regs === []) {
+            return $this->json(['error' => 'You are not registered for this tournament'], Response::HTTP_BAD_REQUEST);
+        }
+
+        foreach ($regs as $reg) {
+            if ($reg->getCheckinStatus() === 'confirmed') {
+                $reg->setCheckinStatus('pending');
+                $reg->setCheckedInAt(null);
+            }
+        }
+
+        $em->flush();
+        $eventPublisher->publishTournamentChanged($id, 'checkin_cancelled');
+
+        return $this->json([
+            'checkinStatus' => 'pending',
+        ]);
+    }
+
+    #[Route('/{id}/checkin/reset', name: 'api_tournaments_checkin_reset', methods: ['POST'], requirements: ['id' => '\d+' ])]
+    public function resetCheckin(
+        int $id,
+        TournamentRepository $tournamentRepository,
+        TournamentRegistrationRepository $registrationRepository,
+        EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        $tournament = $tournamentRepository->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'Tournament not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!$user || !$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
+        }
+
+        if (in_array($tournament->getStatus(), ['draft', 'active', 'completed'], true)) {
+            return $this->json(['error' => 'Cannot reset check-in after draft has started'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $tournament->setStatus('registration');
+        $tournament->setCheckinOpensAt(null);
+        $tournament->setCheckinDeadline(null);
+
+        $regs = $registrationRepository->findBy(['tournament' => $tournament]);
+        foreach ($regs as $reg) {
+            $reg->setCheckinStatus('pending');
+            $reg->setCheckedInAt(null);
+        }
+
+        $em->flush();
+        $eventPublisher->publishTournamentChanged($id, 'checkin_reset');
+
+        return $this->json([
+            'status' => $tournament->getStatus(),
+        ]);
+    }
+
     #[Route('/{id}/registrations', name: 'app_admin_tournament_registrations', methods: ['GET'])]
     public function getRegistrations(
         int $id,
