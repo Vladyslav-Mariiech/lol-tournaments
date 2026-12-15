@@ -258,11 +258,11 @@ onMounted(async () => {
 
 <style scoped>
 .draft-page {
-  --bg-obsidian: #07060b;
-  --crimson: #e11d48;
-  --pearl: #f4f1f8;
-  --muted: #9892a6;
-  --champagne: #d8c3a5;
+  --bg-obsidian: var(--bg-deep);
+  --crimson: var(--accent-primary);
+  --pearl: var(--text-primary);
+  --muted: var(--text-muted);
+  --champagne: var(--accent-secondary);
 
   position: relative;
   height: calc(100vh - var(--header-height));
@@ -308,8 +308,8 @@ onMounted(async () => {
 }
 
 .error-banner {
-  background: rgba(225, 29, 72, 0.16);
-  border: 1px solid rgba(225, 29, 72, 0.5);
+  background: rgba(var(--accent-primary-rgb), 0.16);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.5);
   color: #fecdd3;
   padding: 10px 14px;
   border-radius: 8px;

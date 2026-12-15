@@ -1022,7 +1022,7 @@ onUnmounted(() => {
   flex: 1;
   min-height: calc(100vh - var(--header-height));
   background: #09080f;
-  color: #f4f1f8;
+  color: var(--text-primary);
   display: flex;
   flex-direction: column;
 }
@@ -1046,7 +1046,7 @@ onUnmounted(() => {
   gap: 16px;
   padding: 10px 16px;
   border-radius: 13px;
-  background: rgba(16, 14, 24, 0.94);
+  background: rgba(var(--bg-surface-rgb), 0.94);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -1150,8 +1150,8 @@ onUnmounted(() => {
   font-size: 10.5px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  background: rgba(216, 195, 165, 0.16);
-  color: #d8c3a5;
+  background: rgba(var(--accent-secondary-rgb), 0.16);
+  color: var(--accent-secondary);
 }
 
 .dr-tool-btn {
@@ -1168,8 +1168,8 @@ onUnmounted(() => {
 }
 
 .dr-tool-btn:hover {
-  border-color: rgba(216, 195, 165, 0.45);
-  color: #f4f1f8;
+  border-color: rgba(var(--accent-secondary-rgb), 0.45);
+  color: var(--text-primary);
 }
 
 .dr-tool-btn.bot-trigger {
@@ -1180,7 +1180,7 @@ onUnmounted(() => {
 
 .dr-tool-btn.bot-trigger:hover {
   background: rgba(56, 189, 248, 0.25);
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .dr-bot-active-pill {
@@ -1208,7 +1208,7 @@ onUnmounted(() => {
 }
 
 .dr-phase-tag.ban {
-  background: rgba(225, 29, 72, 0.2);
+  background: rgba(var(--accent-primary-rgb), 0.2);
   color: #fda4af;
 }
 
@@ -1237,11 +1237,11 @@ onUnmounted(() => {
   font-size: 13px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .dr-timer.urgent {
-  background: rgba(225, 29, 72, 0.3);
+  background: rgba(var(--accent-primary-rgb), 0.3);
   color: #fda4af;
 }
 
@@ -1284,7 +1284,7 @@ onUnmounted(() => {
 }
 
 .dr-pick-slot.active.red {
-  border-color: #f43f5e;
+  border-color: var(--accent-primary-hover);
   box-shadow: 0 0 18px rgba(244, 63, 94, 0.28);
 }
 
@@ -1320,13 +1320,13 @@ onUnmounted(() => {
 .dr-pick-idx {
   font-size: 10.5px;
   font-weight: 800;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .dr-pick-overlay strong {
   font-size: 15px;
   font-weight: 800;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .dr-empty-slot {
@@ -1373,16 +1373,16 @@ onUnmounted(() => {
   border-radius: 7px;
   border: 1px solid rgba(255, 255, 255, 0.09);
   background: rgba(255, 255, 255, 0.03);
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .dr-game-tab.active {
-  background: rgba(216, 195, 165, 0.16);
-  border-color: #d8c3a5;
-  color: #f4f1f8;
+  background: rgba(var(--accent-secondary-rgb), 0.16);
+  border-color: var(--accent-secondary);
+  color: var(--text-primary);
 }
 
 .dr-game-tab.done:not(.active) {
@@ -1409,16 +1409,16 @@ onUnmounted(() => {
   border-radius: 7px;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.03);
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .dr-role-btn.active {
-  background: rgba(216, 195, 165, 0.15);
-  border-color: rgba(216, 195, 165, 0.45);
-  color: #f4f1f8;
+  background: rgba(var(--accent-secondary-rgb), 0.15);
+  border-color: rgba(var(--accent-secondary-rgb), 0.45);
+  color: var(--text-primary);
 }
 
 .dr-search {
@@ -1428,13 +1428,13 @@ onUnmounted(() => {
   border-radius: 7px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(8, 7, 13, 0.9);
-  color: #f4f1f8;
+  color: var(--text-primary);
   font-size: 12.5px;
 }
 
 .dr-search:focus {
   outline: none;
-  border-color: #d8c3a5;
+  border-color: var(--accent-secondary);
 }
 
 .dr-stage-overlay {
@@ -1442,7 +1442,7 @@ onUnmounted(() => {
   inset: 96px 14px 14px;
   z-index: 5;
   border-radius: 11px;
-  background: rgba(9, 8, 15, 0.88);
+  background: rgba(var(--bg-deep-rgb), 0.88);
   backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
@@ -1456,7 +1456,7 @@ onUnmounted(() => {
   padding: 24px;
   border-radius: 14px;
   background: #141220;
-  border: 1px solid rgba(216, 195, 165, 0.3);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.3);
 }
 
 .dr-stage-card h3 {
@@ -1467,7 +1467,7 @@ onUnmounted(() => {
 .dr-stage-card p {
   margin: 0 0 18px;
   font-size: 13px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .dr-side-choice-btns {
@@ -1551,12 +1551,12 @@ onUnmounted(() => {
   justify-content: center;
   background: rgba(255, 255, 255, 0.04);
   font-size: 22px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .dr-champ-cell.selected .dr-champ-img {
-  border-color: #d8c3a5;
-  box-shadow: 0 0 14px rgba(216, 195, 165, 0.55);
+  border-color: var(--accent-secondary);
+  box-shadow: 0 0 14px rgba(var(--accent-secondary-rgb), 0.55);
 }
 
 .dr-champ-cell.unavailable img {
@@ -1595,7 +1595,7 @@ onUnmounted(() => {
   gap: 16px;
   padding: 10px 16px;
   border-radius: 13px;
-  background: rgba(16, 14, 24, 0.94);
+  background: rgba(var(--bg-surface-rgb), 0.94);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -1612,7 +1612,7 @@ onUnmounted(() => {
   width: 44px;
   height: 44px;
   border-radius: 8px;
-  background: rgba(9, 8, 15, 0.9);
+  background: rgba(var(--bg-deep-rgb), 0.9);
   border: 1px solid rgba(255, 255, 255, 0.1);
   overflow: hidden;
   display: flex;
@@ -1621,8 +1621,8 @@ onUnmounted(() => {
 }
 
 .dr-ban-slot.active {
-  border-color: #e11d48;
-  box-shadow: 0 0 12px rgba(225, 29, 72, 0.35);
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 12px rgba(var(--accent-primary-rgb), 0.35);
 }
 
 .dr-ban-slot img {
@@ -1648,8 +1648,8 @@ onUnmounted(() => {
   height: 42px;
   padding: 0 22px;
   border-radius: 10px;
-  border: 1px solid rgba(216, 195, 165, 0.55);
-  background: linear-gradient(135deg, #d8c3a5, #b89d76);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.55);
+  background: linear-gradient(135deg, var(--accent-secondary), #b89d76);
   color: #0e0c15;
   font-size: 14px;
   font-weight: 800;
@@ -1658,7 +1658,7 @@ onUnmounted(() => {
 }
 
 .dr-primary-cta.ban {
-  background: linear-gradient(135deg, #e11d48, #be123c);
+  background: linear-gradient(135deg, var(--accent-primary), var(--accent-primary-deep));
   border-color: #fb7185;
   color: #fff;
 }

@@ -145,7 +145,7 @@ function resetSelection() {
   display: flex;
   flex-direction: column;
   background: #12101c;
-  border: 1px solid rgba(216, 195, 165, 0.25);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.25);
   border-radius: 16px;
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.78);
   overflow: hidden;
@@ -164,13 +164,13 @@ function resetSelection() {
   margin: 0;
   font-size: 19px;
   font-weight: 700;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .dc-head p {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .dc-close {
@@ -212,14 +212,14 @@ function resetSelection() {
 }
 
 .dc-role-btn:hover {
-  color: #f4f1f8;
-  border-color: rgba(216, 195, 165, 0.35);
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
 }
 
 .dc-role-btn.active {
-  background: rgba(216, 195, 165, 0.16);
-  border-color: #d8c3a5;
-  color: #f4f1f8;
+  background: rgba(var(--accent-secondary-rgb), 0.16);
+  border-color: var(--accent-secondary);
+  color: var(--text-primary);
 }
 
 .dc-search {
@@ -230,13 +230,13 @@ function resetSelection() {
   border-radius: 8px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(8, 7, 14, 0.9);
-  color: #f4f1f8;
+  color: var(--text-primary);
   font-size: 13px;
 }
 
 .dc-search:focus {
   outline: none;
-  border-color: #d8c3a5;
+  border-color: var(--accent-secondary);
 }
 
 .dc-grid {
@@ -283,7 +283,7 @@ function resetSelection() {
 }
 
 .dc-champ-tile.disabled .dc-champ-thumb {
-  border-color: #e11d48;
+  border-color: var(--accent-primary);
 }
 
 .dc-champ-tile.disabled img {
@@ -317,13 +317,13 @@ function resetSelection() {
   justify-content: space-between;
   padding: 14px 24px;
   border-top: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(9, 8, 15, 0.92);
+  background: rgba(var(--bg-deep-rgb), 0.92);
 }
 
 .dc-count {
   font-size: 13px;
   font-weight: 600;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .dc-actions {
@@ -351,7 +351,7 @@ function resetSelection() {
 }
 
 .dc-btn.primary {
-  background: linear-gradient(135deg, #d8c3a5, #b89d76);
+  background: linear-gradient(135deg, var(--accent-secondary), #b89d76);
   border: 0;
   color: #110f19;
 }

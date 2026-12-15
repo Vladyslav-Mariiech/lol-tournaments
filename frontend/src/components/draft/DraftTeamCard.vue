@@ -661,9 +661,9 @@ function handleSlotArtError(url: string | null) {
 }
 
 .team-showcase-card.is-my-team {
-  border-color: rgba(216, 195, 165, 0.38);
+  border-color: rgba(var(--accent-secondary-rgb), 0.38);
   background:
-    radial-gradient(ellipse 60% 80% at 0% 0%, rgba(216, 195, 165, 0.07) 0%, transparent 65%),
+    radial-gradient(ellipse 60% 80% at 0% 0%, rgba(var(--accent-secondary-rgb), 0.07) 0%, transparent 65%),
     linear-gradient(180deg, var(--bg-surface-2, #171525) 0%, #110f1c 100%);
 }
 
@@ -677,7 +677,7 @@ function handleSlotArtError(url: string | null) {
   border: 1.5px solid rgba(251, 191, 36, 0.85);
   background:
     radial-gradient(ellipse 90% 85% at 50% 0%, rgba(251, 191, 36, 0.16) 0%, transparent 72%),
-    radial-gradient(ellipse 70% 60% at 50% 100%, rgba(225, 29, 72, 0.1) 0%, transparent 75%);
+    radial-gradient(ellipse 70% 60% at 50% 100%, rgba(var(--accent-primary-rgb), 0.1) 0%, transparent 75%);
   box-shadow:
     inset 0 0 24px rgba(251, 191, 36, 0.14),
     0 0 18px rgba(251, 191, 36, 0.16);
@@ -693,7 +693,7 @@ function handleSlotArtError(url: string | null) {
 .team-showcase-card.is-turn {
   border-color: rgba(251, 113, 133, 0.55);
   background:
-    radial-gradient(ellipse 75% 85% at 15% 0%, rgba(225, 29, 72, 0.14) 0%, transparent 68%),
+    radial-gradient(ellipse 75% 85% at 15% 0%, rgba(var(--accent-primary-rgb), 0.14) 0%, transparent 68%),
     linear-gradient(180deg, #1b1426 0%, #110f1c 100%);
 }
 
@@ -717,7 +717,7 @@ function handleSlotArtError(url: string | null) {
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
-  color: rgba(216, 195, 165, 0.78);
+  color: rgba(var(--accent-secondary-rgb), 0.78);
 }
 
 .team-name {
@@ -725,7 +725,7 @@ function handleSlotArtError(url: string | null) {
   font-size: 24px;
   font-weight: 500;
   letter-spacing: 0.03em;
-  color: #f4f1f8;
+  color: var(--text-primary);
   margin: 0;
   line-height: 1.05;
 }
@@ -746,7 +746,7 @@ function handleSlotArtError(url: string | null) {
   letter-spacing: 0.14em;
   padding: 3px 8px;
   border-radius: 5px;
-  background: rgba(225, 29, 72, 0.26);
+  background: rgba(var(--accent-primary-rgb), 0.26);
   border: 1px solid rgba(251, 113, 133, 0.55);
   color: #ffe4e6;
 }
@@ -765,11 +765,11 @@ function handleSlotArtError(url: string | null) {
   gap: 5px;
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .b-spent {
-  color: #f4f1f8;
+  color: var(--text-primary);
   font-weight: 700;
 }
 
@@ -810,7 +810,7 @@ function handleSlotArtError(url: string | null) {
 }
 
 .prog-picks {
-  background: #e11d48;
+  background: var(--accent-primary);
   transition: width 0.25s ease;
 }
 
@@ -913,28 +913,28 @@ function handleSlotArtError(url: string | null) {
 }
 
 .player-cell.is-me {
-  background: rgba(216, 195, 165, 0.07);
-  border-color: rgba(216, 195, 165, 0.34);
+  background: rgba(var(--accent-secondary-rgb), 0.07);
+  border-color: rgba(var(--accent-secondary-rgb), 0.34);
 }
 
 /* Предпросмотр слота при наведении на игрока в пуле */
 .player-cell.is-preview-target {
-  background: rgba(225, 29, 72, 0.09);
+  background: rgba(var(--accent-primary-rgb), 0.09);
   border-color: rgba(251, 113, 133, 0.52);
-  box-shadow: inset 0 0 18px rgba(225, 29, 72, 0.14);
+  box-shadow: inset 0 0 18px rgba(var(--accent-primary-rgb), 0.14);
 }
 
 /* Состояния внутрикомандного Drag-and-Drop */
 .player-cell.is-dragging-source {
   opacity: 0.42;
   border-style: dashed;
-  border-color: rgba(216, 195, 165, 0.45);
+  border-color: rgba(var(--accent-secondary-rgb), 0.45);
 }
 
 .player-cell.is-drop-candidate {
   border-style: dashed;
-  border-color: rgba(216, 195, 165, 0.38);
-  background: rgba(216, 195, 165, 0.04);
+  border-color: rgba(var(--accent-secondary-rgb), 0.38);
+  background: rgba(var(--accent-secondary-rgb), 0.04);
 }
 
 .player-cell.is-drop-candidate > *:not(.drop-target-banner) {
@@ -1033,8 +1033,8 @@ function handleSlotArtError(url: string | null) {
 }
 
 .slot-lane-pill.interactive:hover {
-  border-color: rgba(216, 195, 165, 0.55);
-  background: rgba(216, 195, 165, 0.16);
+  border-color: rgba(var(--accent-secondary-rgb), 0.55);
+  background: rgba(var(--accent-secondary-rgb), 0.16);
   color: #fff;
 }
 
@@ -1054,7 +1054,7 @@ function handleSlotArtError(url: string | null) {
 .lane-grip {
   font-size: 10px;
   letter-spacing: -1px;
-  color: rgba(216, 195, 165, 0.75);
+  color: rgba(var(--accent-secondary-rgb), 0.75);
   margin-left: 1px;
   flex-shrink: 0;
 }
@@ -1067,8 +1067,8 @@ function handleSlotArtError(url: string | null) {
   min-width: 132px;
   padding: 4px;
   border-radius: 8px;
-  background: rgba(13, 11, 21, 0.98);
-  border: 1px solid rgba(216, 195, 165, 0.42);
+  background: rgba(var(--bg-surface-rgb), 0.98);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.42);
   box-shadow: 0 12px 28px rgba(0, 0, 0, 0.78);
   backdrop-filter: blur(12px);
   display: flex;
@@ -1099,7 +1099,7 @@ function handleSlotArtError(url: string | null) {
 }
 
 .rqm-item.current {
-  background: rgba(216, 195, 165, 0.14);
+  background: rgba(var(--accent-secondary-rgb), 0.14);
   color: #f5e6cf;
 }
 
@@ -1141,7 +1141,7 @@ function handleSlotArtError(url: string | null) {
   font-size: 10px;
   font-weight: 700;
   color: #fda4af;
-  background: rgba(225, 29, 72, 0.2);
+  background: rgba(var(--accent-primary-rgb), 0.2);
   padding: 2px 6px;
   border-radius: 4px;
   flex-shrink: 0;
@@ -1154,7 +1154,7 @@ function handleSlotArtError(url: string | null) {
 
 .cost-pill.preview {
   color: #fda4af;
-  background: rgba(225, 29, 72, 0.24);
+  background: rgba(var(--accent-primary-rgb), 0.24);
   border: 1px dashed rgba(251, 113, 133, 0.55);
 }
 
@@ -1189,7 +1189,7 @@ function handleSlotArtError(url: string | null) {
 .nick-row {
   font-size: 13px;
   font-weight: 700;
-  color: #f4f1f8;
+  color: var(--text-primary);
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.85);
   white-space: nowrap;
   overflow: hidden;
@@ -1240,7 +1240,7 @@ function handleSlotArtError(url: string | null) {
   padding: 1px 4px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.08);
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   cursor: help;
 }
 
@@ -1251,7 +1251,7 @@ function handleSlotArtError(url: string | null) {
   letter-spacing: 0.05em;
   padding: 1px 4px;
   border-radius: 4px;
-  background: rgba(216, 195, 165, 0.24);
+  background: rgba(var(--accent-secondary-rgb), 0.24);
   color: #f5e6cf;
 }
 
@@ -1268,7 +1268,7 @@ function handleSlotArtError(url: string | null) {
   height: 18px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1px solid rgba(216, 195, 165, 0.35);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.35);
   background: #0d0c14;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.65);
 }
@@ -1305,7 +1305,7 @@ function handleSlotArtError(url: string | null) {
 
 .ghost-ring.preview {
   border-color: rgba(251, 113, 133, 0.72);
-  background: rgba(225, 29, 72, 0.14);
+  background: rgba(var(--accent-primary-rgb), 0.14);
 }
 
 .ghost-ring.preview .ghost-role-ico {

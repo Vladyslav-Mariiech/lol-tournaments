@@ -160,12 +160,12 @@ onMounted(async () => {
 
 <style scoped>
 .portal-page {
-  --bg-obsidian: var(--bg-canvas, #0b0a12);
-  --crimson: #e11d48;
-  --crimson-glow: rgba(225, 29, 72, 0.42);
+  --bg-obsidian: var(--bg-canvas, var(--bg-canvas));
+  --crimson: var(--accent-primary);
+  --crimson-glow: rgba(var(--accent-primary-rgb), 0.42);
   --pearl: var(--text-primary, #f5f3fa);
   --muted: var(--text-secondary, #c5bfd4);
-  --champagne: var(--accent-champagne, #dec9aa);
+  --champagne: var(--accent-champagne, var(--accent-secondary));
 
   position: relative;
   width: 100%;
@@ -246,7 +246,7 @@ onMounted(async () => {
   line-height: 1.04;
   margin: 18px 0 20px;
   color: var(--champagne);
-  background: linear-gradient(180deg, #faf4eb 0%, #dec9aa 58%, #bfa37e 100%);
+  background: linear-gradient(180deg, #faf4eb 0%, var(--accent-secondary) 58%, #bfa37e 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   filter: drop-shadow(0 8px 28px rgba(0, 0, 0, 0.78));
@@ -272,7 +272,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   text-decoration: none;
-  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-deep) 100%);
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.18);
   padding: 14px 30px;
@@ -290,7 +290,7 @@ onMounted(async () => {
 
 .crimson-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 12px 34px rgba(225, 29, 72, 0.65);
+  box-shadow: 0 12px 34px rgba(var(--accent-primary-rgb), 0.65);
 }
 
 .ghost-outline-btn {
@@ -298,8 +298,8 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   text-decoration: none;
-  background: rgba(7, 6, 11, 0.55);
-  border: 1px solid rgba(216, 195, 165, 0.45);
+  background: rgba(var(--bg-deep-rgb), 0.55);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.45);
   color: var(--champagne);
   padding: 14px 26px;
   border-radius: 4px;

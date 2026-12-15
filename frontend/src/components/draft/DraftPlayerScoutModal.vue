@@ -761,7 +761,7 @@ function formatQueueRank(
 }
 
 .alt-r {
-  color: #9892a6;
+  color: var(--text-muted);
   flex-shrink: 0;
 }
 
@@ -981,14 +981,14 @@ function formatQueueRank(
   font-size: 9px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .hex-empty {
   padding: 26px 8px;
   text-align: center;
   font-size: 11.5px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 /* Нижняя полка эмблем (Solo / Flex / Mastery) */
@@ -1154,7 +1154,7 @@ function formatQueueRank(
   padding: 10px 20px;
   border-radius: 9px;
   border: 1px solid rgba(251, 113, 133, 0.7);
-  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-deep) 100%);
   color: #fff;
   font-size: 13px;
   font-weight: 800;
@@ -1170,7 +1170,7 @@ function formatQueueRank(
 
 .dossier-hint {
   font-size: 12px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .dossier-hint.warn {

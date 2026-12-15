@@ -318,7 +318,7 @@ onBeforeUnmount(() => {
 
 .dt-label {
   font-size: 12px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .dt-trigger {
@@ -327,7 +327,7 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   gap: 8px;
   width: 100%;
-  background: #07060b;
+  background: var(--bg-deep);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 6px;
   padding: 10px 12px;
@@ -339,15 +339,15 @@ onBeforeUnmount(() => {
 }
 
 .dt-trigger:hover {
-  border-color: rgba(216, 195, 165, 0.45);
+  border-color: rgba(var(--accent-secondary-rgb), 0.45);
 }
 
 .dt-trigger.open {
-  border-color: #e11d48;
+  border-color: var(--accent-primary);
 }
 
 .dt-trigger.filled {
-  color: #f4f1f8;
+  color: var(--text-primary);
   font-weight: 500;
 }
 
@@ -364,7 +364,7 @@ onBeforeUnmount(() => {
 }
 
 .dt-popover {
-  background: #0b0a12;
+  background: var(--bg-canvas);
   border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 10px;
   padding: 12px;
@@ -384,7 +384,7 @@ onBeforeUnmount(() => {
 .preset-chip {
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 11px;
   padding: 3px 8px;
   border-radius: 4px;
@@ -392,18 +392,18 @@ onBeforeUnmount(() => {
 }
 
 .preset-chip:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
   border-color: rgba(255, 255, 255, 0.24);
 }
 
 .preset-chip.gold {
-  color: #d8c3a5;
-  border-color: rgba(216, 195, 165, 0.35);
+  color: var(--accent-secondary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
 }
 
 .preset-chip.danger {
   color: #fda4af;
-  border-color: rgba(225, 29, 72, 0.35);
+  border-color: rgba(var(--accent-primary-rgb), 0.35);
   margin-left: auto;
 }
 
@@ -423,14 +423,14 @@ onBeforeUnmount(() => {
 .cal-title {
   font-size: 12px;
   font-weight: 600;
-  color: #f4f1f8;
+  color: var(--text-primary);
   text-transform: capitalize;
 }
 
 .cal-arrow {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   width: 24px;
   height: 22px;
   border-radius: 4px;
@@ -454,7 +454,7 @@ onBeforeUnmount(() => {
 .cal-day {
   background: transparent;
   border: 1px solid transparent;
-  color: #f4f1f8;
+  color: var(--text-primary);
   font-size: 11.5px;
   padding: 4px 0;
   border-radius: 4px;
@@ -466,13 +466,13 @@ onBeforeUnmount(() => {
 }
 
 .cal-day.today {
-  border-color: rgba(216, 195, 165, 0.45);
-  color: #d8c3a5;
+  border-color: rgba(var(--accent-secondary-rgb), 0.45);
+  color: var(--accent-secondary);
 }
 
 .cal-day.selected {
-  background: #e11d48;
-  border-color: #e11d48;
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
   color: #fff;
   font-weight: 700;
 }
@@ -490,7 +490,7 @@ onBeforeUnmount(() => {
 .time-option {
   background: transparent;
   border: 0;
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 12px;
   padding: 5px 6px;
   border-radius: 4px;
@@ -500,11 +500,11 @@ onBeforeUnmount(() => {
 
 .time-option:hover {
   background: rgba(255, 255, 255, 0.06);
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .time-option.active {
-  background: #e11d48;
+  background: var(--accent-primary);
   color: #fff;
   font-weight: 700;
 }

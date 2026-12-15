@@ -468,16 +468,16 @@ const hasOverviewContent = computed(
   text-transform: uppercase;
   padding: 3px 8px;
   border-radius: 5px;
-  background: rgba(216, 195, 165, 0.1);
-  color: #d8c3a5;
-  border: 1px solid rgba(216, 195, 165, 0.24);
+  background: rgba(var(--accent-secondary-rgb), 0.1);
+  color: var(--accent-secondary);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.24);
 }
 
 .block-title-row h2 {
   margin: 0;
   font-size: 16px;
   font-weight: 600;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .count-pill {
@@ -486,13 +486,13 @@ const hasOverviewContent = computed(
   padding: 2px 9px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.07);
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .block-link {
   font-size: 12.5px;
   font-weight: 600;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   text-decoration: none;
   transition: color 0.15s ease;
 }
@@ -556,7 +556,7 @@ const hasOverviewContent = computed(
   margin: 0;
   font-size: 17px;
   font-weight: 700;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .podium-roster {
@@ -629,8 +629,8 @@ const hasOverviewContent = computed(
 }
 
 .match-status-tag.completed {
-  background: rgba(216, 195, 165, 0.12);
-  color: #d8c3a5;
+  background: rgba(var(--accent-secondary-rgb), 0.12);
+  color: var(--accent-secondary);
 }
 
 .match-teams {
@@ -652,7 +652,7 @@ const hasOverviewContent = computed(
 
 .match-team-row.winner {
   background: rgba(52, 211, 153, 0.1);
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .team-label {
@@ -696,9 +696,9 @@ const hasOverviewContent = computed(
   letter-spacing: 0.1em;
   padding: 2px 6px;
   border-radius: 4px;
-  background: var(--accent-champagne-soft, rgba(222, 201, 170, 0.14));
-  color: var(--accent-champagne, #dec9aa);
-  border: 1px solid rgba(222, 201, 170, 0.24);
+  background: var(--accent-champagne-soft, rgba(var(--accent-secondary-rgb), 0.14));
+  color: var(--accent-champagne, var(--accent-secondary));
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.24);
 }
 
 .drafter-mode-muted {
@@ -709,7 +709,7 @@ const hasOverviewContent = computed(
 .match-action-link {
   font-size: 12px;
   font-weight: 600;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   text-decoration: none;
 }
 
@@ -736,7 +736,7 @@ const hasOverviewContent = computed(
   font-weight: 700;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   margin-bottom: 10px;
 }
 
@@ -778,7 +778,7 @@ const hasOverviewContent = computed(
 .champ-name {
   font-size: 13px;
   font-weight: 600;
-  color: #f4f1f8;
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -793,7 +793,7 @@ const hasOverviewContent = computed(
 }
 
 .champ-metric strong {
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .champ-metric span {

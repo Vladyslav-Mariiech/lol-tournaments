@@ -264,7 +264,7 @@ async function submit() {
 }
 
 .glass-modal {
-  background: #0e0c16;
+  background: var(--bg-surface);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   width: 100%;
@@ -286,20 +286,20 @@ async function submit() {
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.22em;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .modal-header h3 {
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: 28px;
   margin: 4px 0 0;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .close-btn {
   background: transparent;
   border: 0;
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 26px;
   line-height: 1;
   cursor: pointer;
@@ -319,23 +319,23 @@ async function submit() {
 
 .form-group label {
   font-size: 12px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .form-input,
 .form-select {
-  background: #07060b;
+  background: var(--bg-deep);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 6px;
   padding: 11px 12px;
-  color: #f4f1f8;
+  color: var(--text-primary);
   font-size: 14px;
   outline: none;
 }
 
 .form-input:focus,
 .form-select:focus {
-  border-color: #e11d48;
+  border-color: var(--accent-primary);
 }
 
 .account-picker-grid {
@@ -352,20 +352,20 @@ async function submit() {
   text-align: left;
   padding: 9px 12px;
   border-radius: 8px;
-  background: #07060b;
+  background: var(--bg-deep);
   border: 1px solid rgba(255, 255, 255, 0.11);
-  color: #f4f1f8;
+  color: var(--text-primary);
   cursor: pointer;
   transition: border-color 0.15s ease, background 0.15s ease;
 }
 
 .acc-picker-card:hover {
-  border-color: rgba(216, 195, 165, 0.36);
+  border-color: rgba(var(--accent-secondary-rgb), 0.36);
 }
 
 .acc-picker-card.selected {
-  border-color: rgba(216, 195, 165, 0.65);
-  background: rgba(216, 195, 165, 0.08);
+  border-color: rgba(var(--accent-secondary-rgb), 0.65);
+  background: rgba(var(--accent-secondary-rgb), 0.08);
 }
 
 .acc-picker-avatar-wrap {
@@ -393,7 +393,7 @@ async function submit() {
   border: 1px solid rgba(255, 255, 255, 0.16);
   font-size: 9px;
   font-weight: 700;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .acc-picker-meta {
@@ -414,7 +414,7 @@ async function submit() {
 .acc-picker-name {
   font-size: 13px;
   font-weight: 700;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .acc-picker-tag {
@@ -434,15 +434,15 @@ async function submit() {
 .acc-picker-primary {
   padding: 1px 6px;
   border-radius: 4px;
-  background: rgba(216, 195, 165, 0.14);
-  color: #d8c3a5;
+  background: rgba(var(--accent-secondary-rgb), 0.14);
+  color: var(--accent-secondary);
   font-size: 9.5px;
   font-weight: 700;
 }
 
 .acc-picker-rank {
   font-size: 11.5px;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   font-weight: 600;
 }
 
@@ -450,18 +450,18 @@ async function submit() {
   justify-content: center;
   padding: 9px 12px;
   border-style: dashed;
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 12.5px;
   font-weight: 600;
 }
 
 .new-acc-plus {
   font-size: 15px;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .account-entry-card {
-  background: rgba(7, 6, 11, 0.7);
+  background: rgba(var(--bg-deep-rgb), 0.7);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
   padding: 16px;
@@ -477,7 +477,7 @@ async function submit() {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.14em;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
   padding-bottom: 8px;
 }
@@ -495,20 +495,20 @@ async function submit() {
   align-items: center;
   gap: 10px;
   font-size: 13px;
-  color: #f4f1f8;
+  color: var(--text-primary);
   cursor: pointer;
 }
 
 .checkbox-label input[type='checkbox'] {
-  accent-color: #e11d48;
+  accent-color: var(--accent-primary);
   width: 16px;
   height: 16px;
 }
 
 .add-account-btn {
   width: 100%;
-  background: rgba(225, 29, 72, 0.08);
-  border: 1px dashed rgba(225, 29, 72, 0.45);
+  background: rgba(var(--accent-primary-rgb), 0.08);
+  border: 1px dashed rgba(var(--accent-primary-rgb), 0.45);
   color: #fb7185;
   padding: 11px;
   border-radius: 6px;
@@ -518,8 +518,8 @@ async function submit() {
 }
 
 .error-banner {
-  background: rgba(225, 29, 72, 0.16);
-  border: 1px solid #e11d48;
+  background: rgba(var(--accent-primary-rgb), 0.16);
+  border: 1px solid var(--accent-primary);
   color: #fda4af;
   padding: 10px 14px;
   border-radius: 6px;
@@ -536,7 +536,7 @@ async function submit() {
 .ghost-btn {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #9892a6;
+  color: var(--text-muted);
   padding: 11px 18px;
   border-radius: 4px;
   font-size: 12px;
@@ -546,7 +546,7 @@ async function submit() {
 }
 
 .crimson-btn {
-  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-deep) 100%);
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.18);
   padding: 11px 22px;

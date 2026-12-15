@@ -572,14 +572,14 @@ function handleDirectTake(player: PoolPlayer) {
   font-weight: 500;
   letter-spacing: 0.03em;
   margin: 0;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .counter {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .search-box {
@@ -596,7 +596,7 @@ function handleDirectTake(player: PoolPlayer) {
 }
 
 .search-box:focus-within {
-  border-color: rgba(216, 195, 165, 0.5);
+  border-color: rgba(var(--accent-secondary-rgb), 0.5);
   background: rgba(255, 255, 255, 0.055);
 }
 
@@ -610,7 +610,7 @@ function handleDirectTake(player: PoolPlayer) {
   min-width: 0;
   background: transparent;
   border: 0;
-  color: #f4f1f8;
+  color: var(--text-primary);
   padding: 6px 7px;
   font-size: 12.5px;
   outline: none;
@@ -649,7 +649,7 @@ function handleDirectTake(player: PoolPlayer) {
   gap: 4px;
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid rgba(255, 255, 255, 0.09);
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 10.5px;
   font-weight: 600;
   padding: 5px 4px;
@@ -659,13 +659,13 @@ function handleDirectTake(player: PoolPlayer) {
 }
 
 .tab-btn:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
   border-color: rgba(255, 255, 255, 0.22);
 }
 
 .tab-btn.active {
-  background: rgba(216, 195, 165, 0.16);
-  border-color: rgba(216, 195, 165, 0.55);
+  background: rgba(var(--accent-secondary-rgb), 0.16);
+  border-color: rgba(var(--accent-secondary-rgb), 0.55);
   color: #f5e6cf;
 }
 
@@ -704,7 +704,7 @@ function handleDirectTake(player: PoolPlayer) {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 10px;
   font-weight: 700;
   cursor: pointer;
@@ -712,14 +712,14 @@ function handleDirectTake(player: PoolPlayer) {
 }
 
 .role-filter-btn:hover {
-  color: #f4f1f8;
-  border-color: rgba(216, 195, 165, 0.35);
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
   background: rgba(255, 255, 255, 0.05);
 }
 
 .role-filter-btn.active {
-  background: rgba(216, 195, 165, 0.17);
-  border-color: rgba(216, 195, 165, 0.62);
+  background: rgba(var(--accent-secondary-rgb), 0.17);
+  border-color: rgba(var(--accent-secondary-rgb), 0.62);
   color: #f5e6cf;
 }
 
@@ -748,7 +748,7 @@ function handleDirectTake(player: PoolPlayer) {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 10px;
   font-weight: 700;
   cursor: pointer;
@@ -758,13 +758,13 @@ function handleDirectTake(player: PoolPlayer) {
 }
 
 .role-sort-btn:hover {
-  color: #f4f1f8;
-  border-color: rgba(216, 195, 165, 0.35);
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
 }
 
 .role-sort-btn.active {
-  background: rgba(216, 195, 165, 0.17);
-  border-color: rgba(216, 195, 165, 0.62);
+  background: rgba(var(--accent-secondary-rgb), 0.17);
+  border-color: rgba(var(--accent-secondary-rgb), 0.62);
   color: #f5e6cf;
 }
 
@@ -779,7 +779,7 @@ function handleDirectTake(player: PoolPlayer) {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.025);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 10px;
   font-weight: 600;
   white-space: nowrap;
@@ -790,13 +790,13 @@ function handleDirectTake(player: PoolPlayer) {
 }
 
 .prio-pill:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
   border-color: rgba(255, 255, 255, 0.2);
 }
 
 .prio-pill.active {
-  background: rgba(216, 195, 165, 0.15);
-  border-color: rgba(216, 195, 165, 0.5);
+  background: rgba(var(--accent-secondary-rgb), 0.15);
+  border-color: rgba(var(--accent-secondary-rgb), 0.5);
   color: #f5e6cf;
 }
 
@@ -815,7 +815,7 @@ function handleDirectTake(player: PoolPlayer) {
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.09);
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
@@ -823,7 +823,7 @@ function handleDirectTake(player: PoolPlayer) {
 }
 
 .afford-toggle:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
   border-color: rgba(52, 211, 153, 0.35);
 }
 
@@ -849,14 +849,14 @@ function handleDirectTake(player: PoolPlayer) {
 .reset-filters-link {
   background: transparent;
   border: 0;
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 11px;
   text-decoration: underline;
   cursor: pointer;
 }
 
 .reset-filters-link:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .pool-list {
@@ -868,7 +868,7 @@ function handleDirectTake(player: PoolPlayer) {
   gap: 2px;
   padding-right: 4px;
   scrollbar-width: thin;
-  scrollbar-color: rgba(216, 195, 165, 0.25) transparent;
+  scrollbar-color: rgba(var(--accent-secondary-rgb), 0.25) transparent;
 }
 
 .empty-pool-hint {
@@ -900,7 +900,7 @@ function handleDirectTake(player: PoolPlayer) {
 }
 
 .pool-item.is-me {
-  background: rgba(216, 195, 165, 0.06);
+  background: rgba(var(--accent-secondary-rgb), 0.06);
 }
 
 .pool-item.unaffordable {
@@ -917,7 +917,7 @@ function handleDirectTake(player: PoolPlayer) {
   align-items: center;
   gap: 6px;
   font-size: 12.5px;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .name-line strong {
@@ -938,8 +938,8 @@ function handleDirectTake(player: PoolPlayer) {
   font-weight: 700;
   padding: 1px 5px;
   border-radius: 999px;
-  background: rgba(216, 195, 165, 0.14);
-  color: #d8c3a5;
+  background: rgba(var(--accent-secondary-rgb), 0.14);
+  color: var(--accent-secondary);
   flex-shrink: 0;
 }
 
@@ -949,7 +949,7 @@ function handleDirectTake(player: PoolPlayer) {
   gap: 6px;
   margin-top: 2px;
   font-size: 11px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .rank-lbl {
@@ -973,8 +973,8 @@ function handleDirectTake(player: PoolPlayer) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(216, 195, 165, 0.12);
-  border: 1px solid rgba(216, 195, 165, 0.32);
+  background: rgba(var(--accent-secondary-rgb), 0.12);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.32);
 }
 
 .pool-role-badge.secondary {
@@ -987,8 +987,8 @@ function handleDirectTake(player: PoolPlayer) {
 .pool-role-badge.highlighted {
   opacity: 1;
   filter: none;
-  background: rgba(216, 195, 165, 0.24);
-  border-color: rgba(216, 195, 165, 0.75);
+  background: rgba(var(--accent-secondary-rgb), 0.24);
+  border-color: rgba(var(--accent-secondary-rgb), 0.75);
 }
 
 .pool-role-ico {
@@ -1016,13 +1016,13 @@ function handleDirectTake(player: PoolPlayer) {
   height: 16px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1px solid rgba(216, 195, 165, 0.32);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.32);
   background: #0d0c14;
   transition: transform 0.14s ease, border-color 0.14s ease;
 }
 
 .pool-item:hover .pool-champ-ico {
-  border-color: rgba(216, 195, 165, 0.6);
+  border-color: rgba(var(--accent-secondary-rgb), 0.6);
 }
 
 .pool-meta-sep {
@@ -1044,13 +1044,13 @@ function handleDirectTake(player: PoolPlayer) {
   height: 16px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1px solid rgba(216, 195, 165, 0.32);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.32);
   background: #0d0c14;
   transition: transform 0.14s ease, border-color 0.14s ease;
 }
 
 .pool-item:hover .pool-champ-ico {
-  border-color: rgba(216, 195, 165, 0.6);
+  border-color: rgba(var(--accent-secondary-rgb), 0.6);
 }
 
 .r-challenger { color: #38bdf8; }
@@ -1074,7 +1074,7 @@ function handleDirectTake(player: PoolPlayer) {
   padding: 2px 6px;
   border-radius: 5px;
   background: rgba(255, 255, 255, 0.06);
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .take-btn {
@@ -1084,7 +1084,7 @@ function handleDirectTake(player: PoolPlayer) {
   text-transform: uppercase;
   padding: 4px 8px;
   border-radius: 5px;
-  background: rgba(225, 29, 72, 0.24);
+  background: rgba(var(--accent-primary-rgb), 0.24);
   border: 1px solid rgba(251, 113, 133, 0.55);
   color: #ffe4e6;
   cursor: pointer;
@@ -1092,7 +1092,7 @@ function handleDirectTake(player: PoolPlayer) {
 }
 
 .take-btn:hover:not(:disabled) {
-  background: #e11d48;
+  background: var(--accent-primary);
   border-color: #fb7185;
   color: #fff;
 }
@@ -1113,13 +1113,13 @@ function handleDirectTake(player: PoolPlayer) {
   border-radius: 7px;
   font-size: 11px;
   font-weight: 700;
-  background: rgba(216, 195, 165, 0.09);
-  border: 1px solid rgba(216, 195, 165, 0.25);
-  color: #d8c3a5;
+  background: rgba(var(--accent-secondary-rgb), 0.09);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.25);
+  color: var(--accent-secondary);
 }
 
 .pool-user-status.tone-turn {
-  background: rgba(225, 29, 72, 0.22);
+  background: rgba(var(--accent-primary-rgb), 0.22);
   border-color: rgba(251, 113, 133, 0.55);
   color: #fff;
 }

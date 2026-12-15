@@ -160,9 +160,9 @@ onMounted(async () => {
   flex: 1;
   min-height: calc(100vh - var(--header-height));
   background:
-    radial-gradient(ellipse 75% 42% at 50% 0%, rgba(225, 29, 72, 0.08) 0%, transparent 65%),
-    var(--bg-canvas, #0b0a12);
-  color: #f4f1f8;
+    radial-gradient(ellipse 75% 42% at 50% 0%, rgba(var(--accent-primary-rgb), 0.08) 0%, transparent 65%),
+    var(--bg-canvas, var(--bg-canvas));
+  color: var(--text-primary);
 }
 
 .tournaments-container {
@@ -177,7 +177,7 @@ onMounted(async () => {
   font-weight: 700;
   letter-spacing: 0.24em;
   text-transform: uppercase;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .page-top-bar {
@@ -194,11 +194,11 @@ onMounted(async () => {
   font-size: clamp(32px, 3vw, 44px);
   font-weight: 400;
   margin: 6px 0 0;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .crimson-btn {
-  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-deep) 100%);
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.18);
   padding: 11px 22px;
@@ -208,7 +208,7 @@ onMounted(async () => {
   letter-spacing: 0.16em;
   text-transform: uppercase;
   cursor: pointer;
-  box-shadow: 0 6px 22px rgba(225, 29, 72, 0.35);
+  box-shadow: 0 6px 22px rgba(var(--accent-primary-rgb), 0.35);
 }
 
 .filter-bar {
@@ -245,12 +245,12 @@ onMounted(async () => {
 }
 
 .status-tab:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .status-tab.active {
-  color: #f4f1f8;
-  border-bottom-color: #e11d48;
+  color: var(--text-primary);
+  border-bottom-color: var(--accent-primary);
 }
 
 .tab-count {
@@ -258,7 +258,7 @@ onMounted(async () => {
   padding: 1px 7px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.07);
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .format-switch {
@@ -280,13 +280,13 @@ onMounted(async () => {
 }
 
 .format-btn:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
   border-color: rgba(255, 255, 255, 0.22);
 }
 
 .format-btn.active {
-  background: rgba(216, 195, 165, 0.14);
-  border-color: rgba(216, 195, 165, 0.48);
+  background: rgba(var(--accent-secondary-rgb), 0.14);
+  border-color: rgba(var(--accent-secondary-rgb), 0.48);
   color: #f5e6cf;
 }
 

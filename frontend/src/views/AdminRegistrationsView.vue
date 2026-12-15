@@ -1753,12 +1753,12 @@ onUnmounted(() => {
 
 <style scoped>
 .admin-page {
-  --bg-obsidian: #07060b;
-  --bg-surface: rgba(14, 12, 22, 0.9);
-  --crimson: #e11d48;
-  --pearl: #f4f1f8;
-  --muted: #9892a6;
-  --champagne: #d8c3a5;
+  --bg-obsidian: var(--bg-deep);
+  --bg-surface: rgba(var(--bg-surface-rgb), 0.9);
+  --crimson: var(--accent-primary);
+  --pearl: var(--text-primary);
+  --muted: var(--text-muted);
+  --champagne: var(--accent-secondary);
 
   flex: 1;
   min-height: calc(100vh - var(--header-height));
@@ -1808,13 +1808,13 @@ onUnmounted(() => {
 
 .nav-pill:hover {
   color: var(--champagne);
-  border-color: rgba(216, 195, 165, 0.35);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
 }
 
 .nav-pill.accent {
   color: #fda4af;
-  border-color: rgba(225, 29, 72, 0.35);
-  background: rgba(225, 29, 72, 0.08);
+  border-color: rgba(var(--accent-primary-rgb), 0.35);
+  background: rgba(var(--accent-primary-rgb), 0.08);
   font-weight: 600;
 }
 
@@ -2009,8 +2009,8 @@ onUnmounted(() => {
 
 .role-balance-pill.active,
 .role-balance-pill:hover {
-  border-color: rgba(216, 195, 165, 0.5);
-  background: rgba(216, 195, 165, 0.12);
+  border-color: rgba(var(--accent-secondary-rgb), 0.5);
+  background: rgba(var(--accent-secondary-rgb), 0.12);
 }
 
 .captains-strip {
@@ -2063,7 +2063,7 @@ onUnmounted(() => {
 /* Dev Sandbox */
 .dev-sandbox-bar.collapsed {
   padding: 7px 14px;
-  background: rgba(14, 12, 22, 0.7);
+  background: rgba(var(--bg-surface-rgb), 0.7);
   border-color: rgba(255, 255, 255, 0.09);
 }
 
@@ -2073,7 +2073,7 @@ onUnmounted(() => {
   gap: 8px;
   padding: 5px 11px;
   border-radius: 999px;
-  background: rgba(14, 12, 22, 0.85);
+  background: rgba(var(--bg-surface-rgb), 0.85);
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: var(--muted);
   font-size: 12px;
@@ -2117,8 +2117,8 @@ onUnmounted(() => {
 }
 
 .dev-sandbox-bar {
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.07), rgba(147, 51, 234, 0.07));
-  border: 1px solid rgba(225, 29, 72, 0.25);
+  background: linear-gradient(135deg, rgba(var(--accent-primary-rgb), 0.07), rgba(147, 51, 234, 0.07));
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.25);
   border-radius: 10px;
   padding: 9px 14px;
   margin-bottom: 14px;
@@ -2154,9 +2154,9 @@ onUnmounted(() => {
   letter-spacing: 0.14em;
   padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(225, 29, 72, 0.22);
+  background: rgba(var(--accent-primary-rgb), 0.22);
   color: #fda4af;
-  border: 1px solid rgba(225, 29, 72, 0.45);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.45);
 }
 
 .sandbox-quick,
@@ -2238,13 +2238,13 @@ onUnmounted(() => {
 }
 
 .tool-btn.accent {
-  background: rgba(225, 29, 72, 0.22);
-  border-color: rgba(225, 29, 72, 0.55);
+  background: rgba(var(--accent-primary-rgb), 0.22);
+  border-color: rgba(var(--accent-primary-rgb), 0.55);
   color: #fff;
 }
 
 .tool-btn.accent:hover:not(:disabled) {
-  background: rgba(225, 29, 72, 0.35);
+  background: rgba(var(--accent-primary-rgb), 0.35);
 }
 
 .tool-btn.danger {
@@ -2275,7 +2275,7 @@ onUnmounted(() => {
 }
 
 .filter-chip {
-  background: rgba(14, 12, 22, 0.8);
+  background: rgba(var(--bg-surface-rgb), 0.8);
   border: 1px solid rgba(255, 255, 255, 0.1);
   color: var(--muted);
   padding: 6px 12px;
@@ -2296,8 +2296,8 @@ onUnmounted(() => {
 }
 
 .filter-chip.active {
-  background: rgba(216, 195, 165, 0.15);
-  border-color: rgba(216, 195, 165, 0.45);
+  background: rgba(var(--accent-secondary-rgb), 0.15);
+  border-color: rgba(var(--accent-secondary-rgb), 0.45);
   color: var(--champagne);
 }
 
@@ -2314,8 +2314,8 @@ onUnmounted(() => {
   padding: 9px 14px;
   margin-bottom: 12px;
   border-radius: 8px;
-  background: rgba(216, 195, 165, 0.1);
-  border: 1px solid rgba(216, 195, 165, 0.35);
+  background: rgba(var(--accent-secondary-rgb), 0.1);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.35);
   font-size: 12px;
 }
 
@@ -2366,7 +2366,7 @@ onUnmounted(() => {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--muted);
-  background: rgba(7, 6, 11, 0.65);
+  background: rgba(var(--bg-deep-rgb), 0.65);
   user-select: none;
   white-space: nowrap;
 }
@@ -2396,11 +2396,11 @@ onUnmounted(() => {
 }
 
 .roster-row.row-selected {
-  background: rgba(225, 29, 72, 0.08);
+  background: rgba(var(--accent-primary-rgb), 0.08);
 }
 
 .roster-row.row-inspected {
-  background: rgba(216, 195, 165, 0.08);
+  background: rgba(var(--accent-secondary-rgb), 0.08);
 }
 
 .col-check {
@@ -2481,8 +2481,8 @@ onUnmounted(() => {
   padding: 1px 5px;
   border-radius: 4px;
   color: var(--champagne);
-  background: rgba(216, 195, 165, 0.1);
-  border: 1px solid rgba(216, 195, 165, 0.24);
+  background: rgba(var(--accent-secondary-rgb), 0.1);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.24);
 }
 
 .bot-tag {
@@ -2525,9 +2525,9 @@ onUnmounted(() => {
 }
 
 .audit-pill.danger {
-  background: rgba(225, 29, 72, 0.18);
+  background: rgba(var(--accent-primary-rgb), 0.18);
   color: #fda4af;
-  border: 1px solid rgba(225, 29, 72, 0.4);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.4);
 }
 
 .audit-pill.warn {
@@ -2561,8 +2561,8 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(216, 195, 165, 0.1);
-  border: 1px solid rgba(216, 195, 165, 0.25);
+  background: rgba(var(--accent-secondary-rgb), 0.1);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.25);
 }
 
 .role-slot.secondary {
@@ -2601,7 +2601,7 @@ onUnmounted(() => {
 
 .rank-pill-btn:hover {
   background: rgba(255, 255, 255, 0.07);
-  border-color: rgba(216, 195, 165, 0.35);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
 }
 
 .rank-tier-text {
@@ -2629,7 +2629,7 @@ onUnmounted(() => {
 }
 
 .rank-select {
-  background: rgba(7, 6, 11, 0.95);
+  background: rgba(var(--bg-deep-rgb), 0.95);
   border: 1px solid var(--champagne);
   color: var(--pearl);
   padding: 4px 8px;
@@ -2657,14 +2657,14 @@ onUnmounted(() => {
 }
 
 .cost-pill-btn:hover {
-  border-color: rgba(216, 195, 165, 0.4);
+  border-color: rgba(var(--accent-secondary-rgb), 0.4);
   background: rgba(255, 255, 255, 0.08);
 }
 
 .cost-pill-btn.custom {
   color: var(--champagne);
-  background: rgba(216, 195, 165, 0.12);
-  border-color: rgba(216, 195, 165, 0.35);
+  background: rgba(var(--accent-secondary-rgb), 0.12);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
 }
 
 .custom-dot {
@@ -2707,7 +2707,7 @@ onUnmounted(() => {
 .cost-input {
   width: 44px;
   height: 26px;
-  background: rgba(7, 6, 11, 0.95);
+  background: rgba(var(--bg-deep-rgb), 0.95);
   border: 1px solid var(--champagne);
   color: var(--pearl);
   padding: 0 4px;
@@ -2728,7 +2728,7 @@ onUnmounted(() => {
 
 .cost-reset-btn {
   background: transparent;
-  border: 1px solid rgba(216, 195, 165, 0.35);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.35);
   color: var(--champagne);
   width: 24px;
   height: 26px;
@@ -2796,7 +2796,7 @@ onUnmounted(() => {
 
 .hover-action-pill:hover {
   color: var(--champagne);
-  border-color: rgba(216, 195, 165, 0.4);
+  border-color: rgba(var(--accent-secondary-rgb), 0.4);
 }
 
 .hover-action-btn {
@@ -2825,7 +2825,7 @@ onUnmounted(() => {
 
 .roster-row:hover .inspect-btn {
   color: var(--champagne);
-  border-color: rgba(216, 195, 165, 0.35);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
 }
 
 /* Slide-Over Inspection Drawer */
@@ -2843,7 +2843,7 @@ onUnmounted(() => {
   width: min(440px, 100vw);
   height: 100%;
   background: #0d0b16;
-  border-left: 1px solid rgba(216, 195, 165, 0.22);
+  border-left: 1px solid rgba(var(--accent-secondary-rgb), 0.22);
   padding: 22px 22px 28px;
   overflow-y: auto;
   display: flex;
@@ -2960,7 +2960,7 @@ onUnmounted(() => {
 }
 
 .inline-name-input {
-  background: rgba(7, 6, 11, 0.95);
+  background: rgba(var(--bg-deep-rgb), 0.95);
   border: 1px solid var(--champagne);
   color: var(--pearl);
   font-size: 12px;
@@ -3004,8 +3004,8 @@ onUnmounted(() => {
 }
 
 .drawer-flag-item.danger {
-  background: rgba(225, 29, 72, 0.14);
-  border: 1px solid rgba(225, 29, 72, 0.35);
+  background: rgba(var(--accent-primary-rgb), 0.14);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.35);
   color: #fda4af;
 }
 
@@ -3113,7 +3113,7 @@ onUnmounted(() => {
 }
 
 .drawer-smurf-row:hover {
-  border-color: rgba(216, 195, 165, 0.4);
+  border-color: rgba(var(--accent-secondary-rgb), 0.4);
 }
 
 .smurf-riot {
@@ -3146,7 +3146,7 @@ onUnmounted(() => {
 
 .tracker-pill:hover {
   color: var(--champagne);
-  border-color: rgba(216, 195, 165, 0.45);
+  border-color: rgba(var(--accent-secondary-rgb), 0.45);
 }
 
 .drawer-footer {

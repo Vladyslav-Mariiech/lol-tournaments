@@ -246,8 +246,8 @@ function dismiss() {
 }
 
 .broadcast-pill {
-  --tier-accent: rgba(216, 195, 165, 0.56);
-  --tier-glow: rgba(225, 29, 72, 0.24);
+  --tier-accent: rgba(var(--accent-secondary-rgb), 0.56);
+  --tier-glow: rgba(var(--accent-primary-rgb), 0.24);
 
   position: relative;
   overflow: hidden;
@@ -340,7 +340,7 @@ function dismiss() {
 
 .pill-sep {
   opacity: 0.35;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .pill-team {
@@ -411,7 +411,7 @@ function dismiss() {
   height: 19px;
   border-radius: 50%;
   object-fit: cover;
-  border: 1px solid rgba(216, 195, 165, 0.45);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.45);
   background: #0d0c14;
 }
 
@@ -421,7 +421,7 @@ function dismiss() {
   font-weight: 800;
   padding: 4px 10px;
   border-radius: 6px;
-  background: rgba(225, 29, 72, 0.26);
+  background: rgba(var(--accent-primary-rgb), 0.26);
   border: 1px solid rgba(251, 113, 133, 0.48);
   color: #ffe4e6;
 }
@@ -433,7 +433,7 @@ function dismiss() {
   bottom: 0;
   height: 2px;
   z-index: 3;
-  background: linear-gradient(90deg, #e11d48, #d8c3a5);
+  background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary));
   transform-origin: left center;
   animation: pill-countdown 3s linear forwards;
 }

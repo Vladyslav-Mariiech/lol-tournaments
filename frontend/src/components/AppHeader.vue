@@ -4,6 +4,7 @@ import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
+import { useAppearance, type ThemeId } from '@/composables/useAppearance'
 import type { AppLocale } from '@/i18n'
 
 export interface HeaderTournamentNavContext {
@@ -44,9 +45,14 @@ const router = useRouter()
 const route = useRoute()
 const { t, locale } = useI18n({ useScope: 'global' })
 
+const { themes, activeTheme, isWinterMode, setTheme, toggleWinterMode } = useAppearance()
+
+const showThemeMenu = ref(false)
 const showLangMenu = ref(false)
 const showProfileMenu = ref(false)
 const showMobileTournamentMenu = ref(false)
+
+const currentThemeObj = computed(() => themes.find((t) => t.id === activeTheme.value) ?? themes[0]!)
 
 const currentLocaleOption = computed<LocaleOption>(() => {
   return (
@@ -84,9 +90,21 @@ async function toggleDevAdmin() {
 }
 
 function closeAllMenus() {
+  showThemeMenu.value = false
   showLangMenu.value = false
   showProfileMenu.value = false
   showMobileTournamentMenu.value = false
+}
+
+function toggleThemeMenu() {
+  const next = !showThemeMenu.value
+  closeAllMenus()
+  showThemeMenu.value = next
+}
+
+function selectTheme(id: ThemeId) {
+  setTheme(id)
+  showThemeMenu.value = false
 }
 
 function toggleLangMenu() {
@@ -187,6 +205,7 @@ onUnmounted(() => {
         <router-link to="/" class="brand-lockup">
           <span class="brand-emblem" aria-hidden="true"></span>
           <span class="brand-title">LOL TOURNAMENTS</span>
+          <span v-if="isWinterMode" class="season-pill">SNOWDOWN</span>
         </router-link>
 
         <span class="topbar-divider hide-xs" aria-hidden="true"></span>
@@ -226,6 +245,88 @@ onUnmounted(() => {
         class="header-draft-controls-slot"
       ></div>
 
+      <!-- Тумблер новогоднего режима (Snowdown) -->
+      <button
+        type="button"
+        class="snow-toggle-btn"
+        :class="{ active: isWinterMode }"
+        :title="locale === 'en' ? 'Snowdown winter overlay' : 'Новогодний режим (Snowdown)'"
+        @click="toggleWinterMode"
+      >
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path
+            d="M8 1.5V14.5M1.5 8H14.5M3.4 3.4L12.6 12.6M12.6 3.4L3.4 12.6"
+            stroke="currentColor"
+            stroke-width="1.4"
+            stroke-linecap="round"
+          />
+        </svg>
+      </button>
+
+      <!-- Переключатель палитры тем -->
+      <div class="dropdown-wrapper">
+        <button
+          type="button"
+          class="theme-trigger"
+          :class="{ open: showThemeMenu }"
+          :title="locale === 'en' ? 'Color theme' : 'Палитра интерфейса'"
+          @click.stop="toggleThemeMenu"
+        >
+          <span
+            class="theme-dot"
+            :style="{
+              background: currentThemeObj.primarySwatch,
+              boxShadow: '0 0 0 1.5px ' + currentThemeObj.secondarySwatch,
+            }"
+          ></span>
+          <span class="theme-trigger-name hide-xs">{{ currentThemeObj.name }}</span>
+          <span class="chevron" :class="{ open: showThemeMenu }">▾</span>
+        </button>
+
+        <div v-if="showThemeMenu" class="topbar-dropdown theme-dropdown">
+          <div class="dropdown-section-label">
+            {{ locale === 'en' ? 'INTERFACE THEME' : 'ПАЛИТРА ИНТЕРФЕЙСА' }}
+          </div>
+          <button
+            v-for="item in themes"
+            :key="item.id"
+            type="button"
+            class="theme-option"
+            :class="{ active: activeTheme === item.id }"
+            @click="selectTheme(item.id)"
+          >
+            <span
+              class="theme-swatch-pair"
+              :style="{ background: item.canvasSwatch }"
+            >
+              <span class="sw-dot" :style="{ background: item.primarySwatch }"></span>
+              <span class="sw-dot" :style="{ background: item.secondarySwatch }"></span>
+            </span>
+            <span class="theme-opt-text">
+              <strong>{{ item.name }}</strong>
+              <small>{{ locale === 'en' ? item.subtitleEn : item.subtitleRu }}</small>
+            </span>
+            <svg
+              v-if="activeTheme === item.id"
+              class="loc-check"
+              width="12"
+              height="12"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M3.2 8.4L6.4 11.6L12.8 4.8"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
+
       <!-- Масштабируемый дропдаун выбора языка -->
       <div class="dropdown-wrapper">
         <button
@@ -250,7 +351,23 @@ onUnmounted(() => {
           >
             <span class="loc-opt-code">{{ opt.short }}</span>
             <span class="loc-opt-label">{{ opt.label }}</span>
-            <span v-if="locale === opt.code" class="loc-check">✓</span>
+            <svg
+              v-if="locale === opt.code"
+              class="loc-check"
+              width="12"
+              height="12"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M3.2 8.4L6.4 11.6L12.8 4.8"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
           </button>
         </div>
       </div>
@@ -340,14 +457,14 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  background: linear-gradient(180deg, rgba(7, 6, 11, 0.88) 0%, rgba(7, 6, 11, 0.45) 100%);
+  background: linear-gradient(180deg, rgba(var(--bg-deep-rgb), 0.88) 0%, rgba(var(--bg-deep-rgb), 0.45) 100%);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   transition: background 0.2s ease, border-color 0.2s ease;
 }
 
 .app-topbar.solid {
-  background: rgba(9, 8, 15, 0.95);
+  background: rgba(var(--bg-deep-rgb), 0.95);
   border-bottom-color: rgba(255, 255, 255, 0.08);
 }
 
@@ -372,7 +489,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 10px;
   text-decoration: none;
-  color: #f4f1f8;
+  color: var(--text-primary);
   flex-shrink: 0;
 }
 
@@ -380,8 +497,8 @@ onUnmounted(() => {
   width: 10px;
   height: 10px;
   transform: rotate(45deg);
-  background: linear-gradient(135deg, #e11d48, #d8c3a5);
-  box-shadow: 0 0 12px rgba(225, 29, 72, 0.55);
+  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+  box-shadow: 0 0 12px rgba(var(--accent-primary-rgb), 0.55);
 }
 
 .brand-title {
@@ -389,7 +506,7 @@ onUnmounted(() => {
   font-size: 18px;
   font-weight: 600;
   letter-spacing: 0.16em;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .global-links {
@@ -409,13 +526,13 @@ onUnmounted(() => {
 }
 
 .top-link:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
   background: rgba(255, 255, 255, 0.05);
 }
 
 .top-link.is-active {
-  color: #d8c3a5;
-  background: rgba(216, 195, 165, 0.11);
+  color: var(--accent-secondary);
+  background: rgba(var(--accent-secondary-rgb), 0.11);
 }
 
 .search-trigger-btn {
@@ -433,14 +550,14 @@ onUnmounted(() => {
 }
 
 .search-trigger-btn:hover {
-  color: #f4f1f8;
-  border-color: rgba(216, 195, 165, 0.35);
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
 }
 
 .search-trigger-btn kbd {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 10px;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   padding: 1px 5px;
   border-radius: 4px;
   background: rgba(255, 255, 255, 0.06);
@@ -456,7 +573,7 @@ onUnmounted(() => {
   text-decoration: none;
   font-size: 12px;
   font-weight: 600;
-  color: #9892a6;
+  color: var(--text-muted);
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
   flex-shrink: 0;
@@ -464,33 +581,33 @@ onUnmounted(() => {
 }
 
 .back-tournaments-link:hover {
-  color: #f4f1f8;
-  border-color: rgba(216, 195, 165, 0.35);
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
 }
 
 .back-tournaments-link.is-context-return {
   color: #f3e7d3;
   font-weight: 700;
-  background: rgba(216, 195, 165, 0.13);
-  border-color: rgba(216, 195, 165, 0.42);
+  background: rgba(var(--accent-secondary-rgb), 0.13);
+  border-color: rgba(var(--accent-secondary-rgb), 0.42);
 }
 
 .back-tournaments-link.is-context-return:hover {
   color: #ffffff;
-  background: rgba(216, 195, 165, 0.22);
-  border-color: rgba(216, 195, 165, 0.78);
+  background: rgba(var(--accent-secondary-rgb), 0.22);
+  border-color: rgba(var(--accent-secondary-rgb), 0.78);
   transform: translateX(-1px);
 }
 
 .back-arrow {
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .tournament-brand-title {
   font-size: 13.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -505,7 +622,7 @@ onUnmounted(() => {
   gap: 4px;
   padding: 3px;
   border-radius: 9px;
-  background: rgba(16, 14, 24, 0.9);
+  background: rgba(var(--bg-surface-rgb), 0.9);
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
@@ -518,21 +635,21 @@ onUnmounted(() => {
   text-decoration: none;
   font-size: 12.5px;
   font-weight: 600;
-  color: #9892a6;
+  color: var(--text-muted);
   border: 1px solid transparent;
   white-space: nowrap;
   transition: all 0.16s ease;
 }
 
 .stage-tab:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
   background: rgba(255, 255, 255, 0.04);
 }
 
 .stage-tab.active {
-  color: #f4f1f8;
-  background: rgba(216, 195, 165, 0.14);
-  border-color: rgba(216, 195, 165, 0.36);
+  color: var(--text-primary);
+  background: rgba(var(--accent-secondary-rgb), 0.14);
+  border-color: rgba(var(--accent-secondary-rgb), 0.36);
 }
 
 .stage-sep {
@@ -548,7 +665,7 @@ onUnmounted(() => {
   font-size: 10.5px;
   font-weight: 700;
   background: rgba(255, 255, 255, 0.08);
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .stage-live-dot {
@@ -572,7 +689,7 @@ onUnmounted(() => {
   height: 34px;
   padding: 0 11px;
   border-radius: 8px;
-  background: rgba(16, 14, 24, 0.85);
+  background: rgba(var(--bg-surface-rgb), 0.85);
   border: 1px solid rgba(255, 255, 255, 0.1);
   color: #c5bfd1;
   font-size: 12px;
@@ -585,12 +702,12 @@ onUnmounted(() => {
 .locale-trigger:hover,
 .locale-trigger.open,
 .compact-pill-btn:hover {
-  color: #f4f1f8;
-  border-color: rgba(216, 195, 165, 0.4);
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.4);
 }
 
 .locale-code {
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .chevron {
@@ -607,9 +724,9 @@ onUnmounted(() => {
   height: 34px;
   padding: 0 14px;
   border-radius: 8px;
-  background: rgba(225, 29, 72, 0.16);
-  border: 1px solid rgba(225, 29, 72, 0.45);
-  color: #f4f1f8;
+  background: rgba(var(--accent-primary-rgb), 0.16);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.45);
+  color: var(--text-primary);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
@@ -617,8 +734,8 @@ onUnmounted(() => {
 }
 
 .login-btn:hover {
-  background: rgba(225, 29, 72, 0.28);
-  border-color: #e11d48;
+  background: rgba(var(--accent-primary-rgb), 0.28);
+  border-color: var(--accent-primary);
 }
 
 .profile-trigger {
@@ -628,16 +745,16 @@ onUnmounted(() => {
   height: 36px;
   padding: 0 11px 0 5px;
   border-radius: 999px;
-  background: rgba(16, 14, 24, 0.88);
+  background: rgba(var(--bg-surface-rgb), 0.88);
   border: 1px solid rgba(255, 255, 255, 0.11);
-  color: #f4f1f8;
+  color: var(--text-primary);
   cursor: pointer;
   transition: border-color 0.18s ease;
 }
 
 .profile-trigger:hover,
 .profile-trigger.open {
-  border-color: rgba(216, 195, 165, 0.45);
+  border-color: rgba(var(--accent-secondary-rgb), 0.45);
 }
 
 .user-avatar {
@@ -658,9 +775,9 @@ onUnmounted(() => {
   letter-spacing: 0.1em;
   padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(225, 29, 72, 0.2);
+  background: rgba(var(--accent-primary-rgb), 0.2);
   color: #fb7185;
-  border: 1px solid rgba(225, 29, 72, 0.42);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.42);
 }
 
 /* Выпадающие панели */
@@ -668,7 +785,7 @@ onUnmounted(() => {
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  background: rgba(13, 11, 21, 0.98);
+  background: rgba(var(--bg-surface-rgb), 0.98);
   border: 1px solid rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(18px);
   border-radius: 11px;
@@ -678,6 +795,138 @@ onUnmounted(() => {
   gap: 3px;
   box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
   z-index: 70;
+}
+
+.season-pill {
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(125, 211, 252, 0.36);
+  color: #bae6fd;
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+}
+
+.snow-toggle-btn,
+.theme-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgba(var(--bg-surface-rgb), 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #c5bfd1;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.snow-toggle-btn {
+  padding: 0 9px;
+  color: var(--text-muted);
+}
+
+.snow-toggle-btn:hover,
+.theme-trigger:hover,
+.theme-trigger.open {
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.42);
+}
+
+.snow-toggle-btn.active {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.14);
+  border-color: rgba(125, 211, 252, 0.45);
+}
+
+.theme-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.theme-trigger-name {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.theme-dropdown {
+  min-width: 248px;
+}
+
+.dropdown-section-label {
+  padding: 5px 10px 4px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+}
+
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.theme-option:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+}
+
+.theme-option.active {
+  background: rgba(var(--accent-secondary-rgb), 0.12);
+  color: var(--text-primary);
+}
+
+.theme-swatch-pair {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 30px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+
+.sw-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.theme-opt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.theme-opt-text strong {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.theme-opt-text small {
+  font-size: 10.5px;
+  color: var(--text-muted);
 }
 
 .locale-dropdown {
@@ -702,19 +951,19 @@ onUnmounted(() => {
 
 .locale-option:hover {
   background: rgba(255, 255, 255, 0.06);
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .locale-option.active {
-  background: rgba(216, 195, 165, 0.12);
-  color: #f4f1f8;
+  background: rgba(var(--accent-secondary-rgb), 0.12);
+  color: var(--text-primary);
 }
 
 .loc-opt-code {
   width: 24px;
   font-size: 11px;
   font-weight: 800;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .loc-opt-label {
@@ -740,7 +989,7 @@ onUnmounted(() => {
 .dropdown-action {
   background: transparent;
   border: 0;
-  color: #f4f1f8;
+  color: var(--text-primary);
   text-decoration: none;
   font-size: 12.5px;
   text-align: left;
@@ -775,7 +1024,7 @@ onUnmounted(() => {
 .kbd-hint {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 10px;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 4px;

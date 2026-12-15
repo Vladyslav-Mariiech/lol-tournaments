@@ -82,7 +82,7 @@ onMounted(() => {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: #07060b;
-  color: #f4f1f8;
+  background: var(--bg-deep);
+  color: var(--text-primary);
 }
 </style>

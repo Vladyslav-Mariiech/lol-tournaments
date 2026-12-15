@@ -115,8 +115,8 @@ const initial = computed(() => {
 
 <style scoped>
 .ranked-avatar {
-  --ring-color: rgba(216, 195, 165, 0.45);
-  --ring-glow: rgba(216, 195, 165, 0.2);
+  --ring-color: rgba(var(--accent-secondary-rgb), 0.45);
+  --ring-glow: rgba(var(--accent-secondary-rgb), 0.2);
 
   position: relative;
   display: inline-flex;
@@ -182,7 +182,7 @@ const initial = computed(() => {
 
 .avatar-fallback {
   background: radial-gradient(circle at 30% 30%, #26203d, #110e1c);
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   font-weight: 700;
 }
 

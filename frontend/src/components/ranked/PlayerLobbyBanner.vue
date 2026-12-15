@@ -151,7 +151,7 @@ const alts = computed(() => props.player.secondaryAccounts || [])
   border-radius: 10px;
   overflow: visible;
   min-height: 295px;
-  background: linear-gradient(180deg, rgba(18, 15, 29, 0.96) 0%, rgba(9, 8, 15, 0.98) 100%);
+  background: linear-gradient(180deg, rgba(18, 15, 29, 0.96) 0%, rgba(var(--bg-deep-rgb), 0.98) 100%);
   border: 1px solid rgba(255, 255, 255, 0.1);
   display: flex;
   flex-direction: column;
@@ -170,8 +170,8 @@ const alts = computed(() => props.player.secondaryAccounts || [])
 
 .lobby-banner.is-me {
   box-shadow:
-    0 0 0 1px #d8c3a5,
-    0 8px 24px rgba(216, 195, 165, 0.16);
+    0 0 0 1px var(--accent-secondary),
+    0 8px 24px rgba(var(--accent-secondary-rgb), 0.16);
 }
 
 .banner-bg-art {
@@ -192,9 +192,9 @@ const alts = computed(() => props.player.secondaryAccounts || [])
   border-radius: 9px;
   background: linear-gradient(
     180deg,
-    rgba(7, 6, 11, 0.55) 0%,
-    rgba(7, 6, 11, 0.25) 45%,
-    rgba(7, 6, 11, 0.86) 100%
+    rgba(var(--bg-deep-rgb), 0.55) 0%,
+    rgba(var(--bg-deep-rgb), 0.25) 45%,
+    rgba(var(--bg-deep-rgb), 0.86) 100%
   );
   pointer-events: none;
 }
@@ -241,7 +241,7 @@ const alts = computed(() => props.player.secondaryAccounts || [])
   font-weight: 800;
   padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(225, 29, 72, 0.24);
+  background: rgba(var(--accent-primary-rgb), 0.24);
   color: #fda4af;
 }
 
@@ -280,7 +280,7 @@ const alts = computed(() => props.player.secondaryAccounts || [])
 
 .rank-caption {
   font-size: 11px;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   font-weight: 600;
 }
 
@@ -290,9 +290,9 @@ const alts = computed(() => props.player.secondaryAccounts || [])
   font-weight: 800;
   padding: 1px 6px;
   border-radius: 4px;
-  background: rgba(216, 195, 165, 0.25);
-  color: #f4f1f8;
-  border: 1px solid rgba(216, 195, 165, 0.5);
+  background: rgba(var(--accent-secondary-rgb), 0.25);
+  color: var(--text-primary);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.5);
 }
 
 .alts-wrap {
@@ -320,7 +320,7 @@ const alts = computed(() => props.player.secondaryAccounts || [])
   transform: translateX(-50%);
   min-width: 195px;
   background: #0d0b16;
-  border: 1px solid rgba(216, 195, 165, 0.45);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.45);
   border-radius: 8px;
   padding: 8px 10px;
   z-index: 30;
@@ -337,7 +337,7 @@ const alts = computed(() => props.player.secondaryAccounts || [])
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   margin-bottom: 5px;
 }
 
@@ -350,12 +350,12 @@ const alts = computed(() => props.player.secondaryAccounts || [])
 }
 
 .alt-id {
-  color: #f4f1f8;
+  color: var(--text-primary);
   font-weight: 600;
 }
 
 .alt-rank {
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .ext-links {
@@ -367,7 +367,7 @@ const alts = computed(() => props.player.secondaryAccounts || [])
 .ext-links a {
   font-size: 9.5px;
   font-weight: 700;
-  color: #9892a6;
+  color: var(--text-muted);
   text-decoration: none;
   padding: 1px 5px;
   border-radius: 3px;
@@ -376,7 +376,7 @@ const alts = computed(() => props.player.secondaryAccounts || [])
 
 .ext-links a:hover {
   color: #fff;
-  background: rgba(225, 29, 72, 0.35);
+  background: rgba(var(--accent-primary-rgb), 0.35);
 }
 
 .banner-crest {

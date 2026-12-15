@@ -265,11 +265,11 @@ async function handleCreateBotDraft() {
   flex: 1;
   min-height: calc(100vh - var(--header-height));
   background:
-    radial-gradient(ellipse 70% 50% at 50% 18%, rgba(216, 195, 165, 0.08) 0%, transparent 70%),
+    radial-gradient(ellipse 70% 50% at 50% 18%, rgba(var(--accent-secondary-rgb), 0.08) 0%, transparent 70%),
     radial-gradient(ellipse 45% 40% at 15% 65%, rgba(56, 189, 248, 0.06) 0%, transparent 70%),
-    radial-gradient(ellipse 45% 40% at 85% 65%, rgba(225, 29, 72, 0.07) 0%, transparent 70%),
+    radial-gradient(ellipse 45% 40% at 85% 65%, rgba(var(--accent-primary-rgb), 0.07) 0%, transparent 70%),
     #09080f;
-  color: #f4f1f8;
+  color: var(--text-primary);
   display: flex;
   flex-direction: column;
 }
@@ -296,7 +296,7 @@ async function handleCreateBotDraft() {
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.16em;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   margin-bottom: 10px;
 }
 
@@ -306,12 +306,12 @@ async function handleCreateBotDraft() {
   font-size: 42px;
   font-weight: 600;
   line-height: 1.1;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .ds-hero h1 span {
   display: block;
-  color: #9892a6;
+  color: var(--text-muted);
   font-weight: 400;
 }
 
@@ -325,7 +325,7 @@ async function handleCreateBotDraft() {
   width: 100%;
   padding: 28px;
   border-radius: 18px;
-  background: rgba(16, 14, 24, 0.94);
+  background: rgba(var(--bg-surface-rgb), 0.94);
   border: 1px solid rgba(255, 255, 255, 0.09);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
 }
@@ -354,8 +354,8 @@ async function handleCreateBotDraft() {
   padding: 0 14px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.11);
-  background: rgba(9, 8, 15, 0.9);
-  color: #f4f1f8;
+  background: rgba(var(--bg-deep-rgb), 0.9);
+  color: var(--text-primary);
   font-size: 14px;
   font-weight: 600;
   transition: border-color 0.16s ease;
@@ -363,7 +363,7 @@ async function handleCreateBotDraft() {
 
 .ds-input:focus {
   outline: none;
-  border-color: #d8c3a5;
+  border-color: var(--accent-secondary);
 }
 
 .ds-seg-group {
@@ -371,7 +371,7 @@ async function handleCreateBotDraft() {
   gap: 6px;
   padding: 4px;
   border-radius: 10px;
-  background: rgba(9, 8, 15, 0.9);
+  background: rgba(var(--bg-deep-rgb), 0.9);
   border: 1px solid rgba(255, 255, 255, 0.09);
 }
 
@@ -382,7 +382,7 @@ async function handleCreateBotDraft() {
   border: 1px solid transparent;
   border-radius: 7px;
   background: transparent;
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -390,13 +390,13 @@ async function handleCreateBotDraft() {
 }
 
 .ds-seg-btn:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .ds-seg-btn.active {
-  background: rgba(216, 195, 165, 0.16);
-  border-color: rgba(216, 195, 165, 0.45);
-  color: #f4f1f8;
+  background: rgba(var(--accent-secondary-rgb), 0.16);
+  border-color: rgba(var(--accent-secondary-rgb), 0.45);
+  color: var(--text-primary);
 }
 
 .ds-field-hint {
@@ -410,7 +410,7 @@ async function handleCreateBotDraft() {
   padding: 0 14px;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.11);
-  background: rgba(9, 8, 15, 0.9);
+  background: rgba(var(--bg-deep-rgb), 0.9);
   color: #d7d2e2;
   font-size: 13.5px;
   font-weight: 600;
@@ -422,7 +422,7 @@ async function handleCreateBotDraft() {
 }
 
 .ds-options-trigger:hover {
-  border-color: rgba(216, 195, 165, 0.45);
+  border-color: rgba(var(--accent-secondary-rgb), 0.45);
 }
 
 .ds-disabled-badge {
@@ -430,8 +430,8 @@ async function handleCreateBotDraft() {
   border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
-  background: rgba(225, 29, 72, 0.2);
-  border: 1px solid rgba(225, 29, 72, 0.45);
+  background: rgba(var(--accent-primary-rgb), 0.2);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.45);
   color: #fda4af;
 }
 
@@ -469,13 +469,13 @@ async function handleCreateBotDraft() {
 }
 
 .ds-submit-btn {
-  border: 1px solid rgba(216, 195, 165, 0.55);
-  background: linear-gradient(135deg, rgba(216, 195, 165, 0.22), rgba(216, 195, 165, 0.1));
-  color: #f4f1f8;
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.55);
+  background: linear-gradient(135deg, rgba(var(--accent-secondary-rgb), 0.22), rgba(var(--accent-secondary-rgb), 0.1));
+  color: var(--text-primary);
 }
 
 .ds-submit-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #d8c3a5, #bfa47d);
+  background: linear-gradient(135deg, var(--accent-secondary), #bfa47d);
   color: #0e0c15;
 }
 
@@ -488,7 +488,7 @@ async function handleCreateBotDraft() {
 .ds-bot-btn:hover:not(:disabled) {
   background: rgba(56, 189, 248, 0.26);
   border-color: #7dd3fc;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .ds-submit-btn:disabled,

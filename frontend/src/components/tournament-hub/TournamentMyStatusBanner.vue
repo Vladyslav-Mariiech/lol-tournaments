@@ -7,6 +7,7 @@ const props = defineProps<{
   hub: TournamentHub
   isAuthenticated: boolean
   isMutating: boolean
+  wide?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -78,7 +79,7 @@ function handleWithdraw(reg: MyRegistration) {
 </script>
 
 <template>
-  <div class="status-card" :class="props.hub.status">
+  <div class="status-card" :class="[props.hub.status, { 'is-wide': props.wide }]">
     <!-- Гость -->
     <template v-if="!props.isAuthenticated">
       <div class="action-copy">
@@ -181,6 +182,7 @@ function handleWithdraw(reg: MyRegistration) {
           <span class="muted-hint">{{ t('tournamentHub.banner.registeredHint') }}</span>
         </div>
 
+        <div class="my-regs-grid">
         <!-- Карточка Check-in игрока -->
         <div
           class="checkin-box"
@@ -305,6 +307,7 @@ function handleWithdraw(reg: MyRegistration) {
             </div>
           </div>
         </div>
+        </div>
       </div>
 
       <div v-else-if="props.hub.status === 'registration'" class="join-prompt">
@@ -327,7 +330,7 @@ function handleWithdraw(reg: MyRegistration) {
 
 <style scoped>
 .status-card {
-  background: rgba(14, 12, 22, 0.92);
+  background: rgba(var(--bg-surface-rgb), 0.92);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
   padding: 20px;
@@ -338,26 +341,26 @@ function handleWithdraw(reg: MyRegistration) {
 }
 
 .status-card.checkin {
-  border-color: rgba(216, 195, 165, 0.28);
-  background: rgba(14, 12, 22, 0.94);
+  border-color: rgba(var(--accent-secondary-rgb), 0.28);
+  background: rgba(var(--bg-surface-rgb), 0.94);
 }
 
 .status-card.draft,
 .status-card.drafting {
-  background: linear-gradient(135deg, rgba(225, 29, 72, 0.16) 0%, rgba(147, 51, 234, 0.12) 100%);
-  border-color: rgba(225, 29, 72, 0.42);
+  background: linear-gradient(135deg, rgba(var(--accent-primary-rgb), 0.16) 0%, rgba(147, 51, 234, 0.12) 100%);
+  border-color: rgba(var(--accent-primary-rgb), 0.42);
 }
 
 .action-copy strong {
   font-size: 14.5px;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .action-copy p {
   margin: 5px 0 0;
   font-size: 13px;
   line-height: 1.45;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .live-indicator {
@@ -374,15 +377,15 @@ function handleWithdraw(reg: MyRegistration) {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #e11d48;
-  box-shadow: 0 0 10px #e11d48;
+  background: var(--accent-primary);
+  box-shadow: 0 0 10px var(--accent-primary);
 }
 
 .my-regs-block {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
 }
 
 .reg-confirmed-head {
@@ -394,7 +397,7 @@ function handleWithdraw(reg: MyRegistration) {
 }
 
 .muted-hint {
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .ui-svg {
@@ -429,8 +432,8 @@ function handleWithdraw(reg: MyRegistration) {
 }
 
 .checkin-box.phase-urgent {
-  background: rgba(216, 195, 165, 0.05);
-  border-color: rgba(216, 195, 165, 0.28);
+  background: rgba(var(--accent-secondary-rgb), 0.05);
+  border-color: rgba(var(--accent-secondary-rgb), 0.28);
 }
 
 .checkin-box.confirmed {
@@ -453,7 +456,7 @@ function handleWithdraw(reg: MyRegistration) {
 
 .checkin-title-row strong {
   font-size: 13px;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .checkin-box.confirmed .checkin-title-row strong {
@@ -488,9 +491,9 @@ function handleWithdraw(reg: MyRegistration) {
   gap: 7px;
   padding: 9px 14px;
   border-radius: 8px;
-  border: 1px solid rgba(216, 195, 165, 0.42);
-  background: rgba(216, 195, 165, 0.12);
-  color: #f4f1f8;
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.42);
+  background: rgba(var(--accent-secondary-rgb), 0.12);
+  color: var(--text-primary);
   font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.1em;
@@ -500,8 +503,8 @@ function handleWithdraw(reg: MyRegistration) {
 }
 
 .checkin-confirm-btn:hover:not(:disabled) {
-  background: rgba(216, 195, 165, 0.2);
-  border-color: rgba(216, 195, 165, 0.65);
+  background: rgba(var(--accent-secondary-rgb), 0.2);
+  border-color: rgba(var(--accent-secondary-rgb), 0.65);
 }
 
 .checkin-undo-btn {
@@ -510,13 +513,13 @@ function handleWithdraw(reg: MyRegistration) {
   border-radius: 6px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: transparent;
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 11px;
   cursor: pointer;
 }
 
 .checkin-undo-btn:hover:not(:disabled) {
-  color: #f4f1f8;
+  color: var(--text-primary);
   border-color: rgba(255, 255, 255, 0.26);
 }
 
@@ -525,9 +528,42 @@ function handleWithdraw(reg: MyRegistration) {
   cursor: not-allowed;
 }
 
+.my-regs-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+@media (min-width: 900px) {
+  .status-card.is-wide .my-regs-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .status-card.is-wide:not(:has(.my-regs-block)) {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .status-card.is-wide .join-prompt {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .status-card.is-wide .crimson-btn,
+  .status-card.is-wide .outline-btn {
+    flex-shrink: 0;
+  }
+}
+
 .my-regs-list {
   display: flex;
   flex-direction: column;
+  justify-content: center;
   gap: 10px;
 }
 
@@ -535,7 +571,7 @@ function handleWithdraw(reg: MyRegistration) {
   display: flex;
   flex-direction: column;
   gap: 11px;
-  background: rgba(7, 6, 11, 0.78);
+  background: rgba(var(--bg-deep-rgb), 0.78);
   border: 1px solid rgba(255, 255, 255, 0.09);
   padding: 12px 13px;
   border-radius: 10px;
@@ -572,7 +608,7 @@ function handleWithdraw(reg: MyRegistration) {
   border-radius: 4px;
   background: #14121d;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #f4f1f8;
+  color: var(--text-primary);
   font-size: 9.5px;
   font-weight: 700;
   line-height: 1.2;
@@ -596,7 +632,7 @@ function handleWithdraw(reg: MyRegistration) {
 .reg-riot-id {
   font-size: 13.5px;
   font-weight: 700;
-  color: #f4f1f8;
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -624,7 +660,7 @@ function handleWithdraw(reg: MyRegistration) {
 .reg-rank {
   font-size: 12px;
   font-weight: 600;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .reg-controls {
@@ -640,7 +676,7 @@ function handleWithdraw(reg: MyRegistration) {
   gap: 5px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #9892a6;
+  color: var(--text-muted);
   padding: 5px 11px;
   border-radius: 6px;
   font-size: 12px;
@@ -692,14 +728,14 @@ function handleWithdraw(reg: MyRegistration) {
 }
 
 .crimson-btn {
-  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-deep) 100%);
   color: #fff;
   border: 0;
-  box-shadow: 0 6px 20px rgba(225, 29, 72, 0.3);
+  box-shadow: 0 6px 20px rgba(var(--accent-primary-rgb), 0.3);
 }
 
 .outline-btn {
-  border: 1px solid rgba(216, 195, 165, 0.45);
-  color: #d8c3a5;
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.45);
+  color: var(--accent-secondary);
 }
 </style>

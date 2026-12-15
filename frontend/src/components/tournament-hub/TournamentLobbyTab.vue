@@ -668,7 +668,7 @@ function getRoleBadgeTitle(p: any, role: string): string {
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #8b849b;
-  background: rgba(7, 6, 11, 0.45);
+  background: rgba(var(--bg-deep-rgb), 0.45);
 }
 
 .sort-th-btn {
@@ -689,7 +689,7 @@ function getRoleBadgeTitle(p: any, role: string): string {
 
 .sort-th-btn:hover,
 .sort-th-btn.active {
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .sort-indicator {
@@ -716,7 +716,7 @@ function getRoleBadgeTitle(p: any, role: string): string {
 }
 
 .lobby-table tr.is-me {
-  background: rgba(216, 195, 165, 0.07);
+  background: rgba(var(--accent-secondary-rgb), 0.07);
 }
 
 .idx-col {
@@ -743,7 +743,7 @@ function getRoleBadgeTitle(p: any, role: string): string {
   height: 30px;
   border-radius: 7px;
   object-fit: cover;
-  border: 1px solid rgba(216, 195, 165, 0.28);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.28);
   background: #12101c;
 }
 
@@ -757,7 +757,7 @@ function getRoleBadgeTitle(p: any, role: string): string {
   padding: 2px 4px;
   border-radius: 4px;
   background: #0c0a14;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
@@ -772,13 +772,13 @@ function getRoleBadgeTitle(p: any, role: string): string {
   font-weight: 800;
   padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(216, 195, 165, 0.18);
-  color: #d8c3a5;
+  background: rgba(var(--accent-secondary-rgb), 0.18);
+  color: var(--accent-secondary);
 }
 
 /* Ячейка ранга с бесшовным затуханием справа и выровненным контрастом */
 .rank-cell {
-  --tier-color: #d8c3a5;
+  --tier-color: var(--accent-secondary);
   --crest-opacity: 0.28;
   --crest-hover-opacity: 0.44;
   --crest-brightness: 0.96;
@@ -874,15 +874,15 @@ function getRoleBadgeTitle(p: any, role: string): string {
 
 .rank-pill {
   font-weight: 600;
-  color: color-mix(in srgb, var(--tier-color) 62%, #f4f1f8);
-  text-shadow: 0 1px 10px rgba(7, 6, 11, 0.92);
+  color: color-mix(in srgb, var(--tier-color) 62%, var(--text-primary));
+  text-shadow: 0 1px 10px rgba(var(--bg-deep-rgb), 0.92);
   white-space: nowrap;
 }
 
 .rank-sub-meta {
   font-size: 11px;
-  color: #9892a6;
-  text-shadow: 0 1px 8px rgba(7, 6, 11, 0.95);
+  color: var(--text-muted);
+  text-shadow: 0 1px 8px rgba(var(--bg-deep-rgb), 0.95);
 }
 
 .rank-sub-meta strong {
@@ -914,8 +914,8 @@ function getRoleBadgeTitle(p: any, role: string): string {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: rgba(216, 195, 165, 0.11);
-  border: 1px solid rgba(216, 195, 165, 0.28);
+  background: rgba(var(--accent-secondary-rgb), 0.11);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.28);
 }
 
 .role-badge.secondary {
@@ -962,7 +962,7 @@ function getRoleBadgeTitle(p: any, role: string): string {
 
 .champ-avatar-wrap:hover {
   transform: scale(1.14);
-  border-color: #d8c3a5;
+  border-color: var(--accent-secondary);
 }
 
 .champ-avatar {
@@ -1008,7 +1008,7 @@ function getRoleBadgeTitle(p: any, role: string): string {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.06em;
-  color: #9892a6;
+  color: var(--text-muted);
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.09);
   transition:
@@ -1025,8 +1025,8 @@ function getRoleBadgeTitle(p: any, role: string): string {
 
 .ext-link.log:hover {
   color: #fda4af;
-  border-color: rgba(225, 29, 72, 0.45);
-  background: rgba(225, 29, 72, 0.14);
+  border-color: rgba(var(--accent-primary-rgb), 0.45);
+  background: rgba(var(--accent-primary-rgb), 0.14);
 }
 
 .ext-link.dpm:hover {
@@ -1038,7 +1038,7 @@ function getRoleBadgeTitle(p: any, role: string): string {
 .empty-lobby {
   padding: 48px 24px;
   text-align: center;
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 13.5px;
 }
 
@@ -1085,7 +1085,7 @@ function getRoleBadgeTitle(p: any, role: string): string {
   gap: 12px;
   padding: 13px 20px;
   border-top: 1px solid rgba(255, 255, 255, 0.07);
-  background: rgba(7, 6, 11, 0.45);
+  background: rgba(var(--bg-deep-rgb), 0.45);
 }
 
 .footer-left {
@@ -1097,7 +1097,7 @@ function getRoleBadgeTitle(p: any, role: string): string {
 
 .range-info {
   font-size: 12px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .mode-switch {
@@ -1122,12 +1122,12 @@ function getRoleBadgeTitle(p: any, role: string): string {
 }
 
 .mode-btn:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .mode-btn.active {
-  background: rgba(216, 195, 165, 0.15);
-  color: #d8c3a5;
+  background: rgba(var(--accent-secondary-rgb), 0.15);
+  color: var(--accent-secondary);
 }
 
 .pager-controls {
@@ -1149,9 +1149,9 @@ function getRoleBadgeTitle(p: any, role: string): string {
 }
 
 .pager-btn:hover:not(:disabled) {
-  border-color: rgba(216, 195, 165, 0.45);
+  border-color: rgba(var(--accent-secondary-rgb), 0.45);
   color: #ffffff;
-  background: rgba(216, 195, 165, 0.12);
+  background: rgba(var(--accent-secondary-rgb), 0.12);
 }
 
 .pager-btn:disabled {
@@ -1160,15 +1160,15 @@ function getRoleBadgeTitle(p: any, role: string): string {
 }
 
 .pager-btn.accent {
-  border-color: rgba(216, 195, 165, 0.42);
-  color: #d8c3a5;
-  background: rgba(216, 195, 165, 0.1);
+  border-color: rgba(var(--accent-secondary-rgb), 0.42);
+  color: var(--accent-secondary);
+  background: rgba(var(--accent-secondary-rgb), 0.1);
 }
 
 .page-indicator {
   font-size: 12px;
   font-weight: 700;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   padding: 0 6px;
   min-width: 44px;
   text-align: center;
