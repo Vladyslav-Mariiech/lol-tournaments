@@ -30,6 +30,12 @@ class DraftTeam
     #[ORM\Column(nullable: true)]
     private ?int $rollValue = null;
 
+
+    #[ORM\Column(length: 64, nullable: true)]
+    private ?string $tieGroup = null;
+
+    #[ORM\Column(options: ['default' => false])]
+    private bool $isReady = false;
     #[ORM\Column(options: ['default' => 0])]
     private int $captainCost = 0;
 
@@ -53,6 +59,12 @@ class DraftTeam
     public function getRollValue(): ?int { return $this->rollValue; }
     public function setRollValue(?int $rollValue): static { $this->rollValue = $rollValue; return $this; }
 
+
+    public function getTieGroup(): ?string { return $this->tieGroup; }
+    public function setTieGroup(?string $tieGroup): static { $this->tieGroup = $tieGroup; return $this; }
+
+    public function isReady(): bool { return $this->isReady; }
+    public function setIsReady(bool $isReady): static { $this->isReady = $isReady; return $this; }
     public function getCaptainCost(): int { return $this->captainCost; }
     public function setCaptainCost(int $captainCost): static { $this->captainCost = $captainCost; return $this; }
 
