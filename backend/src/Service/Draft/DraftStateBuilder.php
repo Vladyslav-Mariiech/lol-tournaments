@@ -46,48 +46,89 @@ final class DraftStateBuilder
             ['pickNumber' => 'ASC']
         );
 
+        $checkinActive = $tournament->getStatus() !== 'registration';
+        $confirmedCount = 0;
+        $standbyCount = 0;
+        $pendingCount = 0;
+
+        foreach ($registrations as $r) {
+            if ($r->getCheckinStatus() === 'confirmed') {
+                $confirmedCount++;
+                $checkinActive = true;
+            } elseif ($r->getCheckinStatus() === 'standby') {
+                $standbyCount++;
+                $checkinActive = true;
+            } else {
+                $pendingCount++;
+            }
+        }
+
+        $eligibleRegistrations = $checkinActive
+            ? array_values(array_filter($registrations, static fn (TournamentRegistration $r): bool => $r->getCheckinStatus() === 'confirmed'))
+            : $registrations;
+
+        $standbyRegistrations = $checkinActive
+            ? array_values(array_filter($registrations, static fn (TournamentRegistration $r): bool => $r->getCheckinStatus() !== 'confirmed'))
+            : [];
+
         $willingCaptainsCount = count(array_filter(
-            $registrations,
+            $eligibleRegistrations,
             static fn (TournamentRegistration $r): bool => $r->isCaptainWilling()
         ));
 
         $rankCosts = array_merge(RankTierResolver::DEFAULT_RANK_COSTS, $tournament->getRankCosts() ?? []);
+        $lobbyPhase = $tournament->getDraftLobbyPhase();
+        $rollDeadline = $tournament->getRollDeadline()?->format(\DateTimeInterface::ATOM);
+
+        $formatLobbyItem = function (TournamentRegistration $reg) use ($tournament): array {
+            $snapshot = $this->formatPlayer($reg);
+            $discordId = $reg->getUser()?->getDiscordId() ?? '';
+            return [
+                ...$snapshot,
+                'id' => $reg->getId(),
+                'discordId' => $discordId,
+                'cost' => $this->rankResolver->getRegistrationCost($tournament, $reg),
+                'canAfford' => true,
+                'isCaptainWilling' => $reg->isCaptainWilling(),
+                'checkinStatus' => $reg->getCheckinStatus(),
+                'isBot' => str_starts_with($discordId, 'dev_bot_'),
+            ];
+        };
+
+        $standbyPool = array_map($formatLobbyItem, $standbyRegistrations);
+        usort($standbyPool, static fn (array $a, array $b): int => $b['tierOrder'] <=> $a['tierOrder']);
 
         if ($teams === []) {
-            $lobbyPool = [];
-            foreach ($registrations as $reg) {
-                $snapshot = $this->formatPlayer($reg);
-                $discordId = $reg->getUser()?->getDiscordId() ?? '';
-                $lobbyPool[] = [
-                    ...$snapshot,
-                    'id' => $reg->getId(),
-                    'discordId' => $discordId,
-                    'cost' => $this->rankResolver->getRegistrationCost($tournament, $reg),
-                    'canAfford' => true,
-                    'isCaptainWilling' => $reg->isCaptainWilling(),
-                    'isBot' => str_starts_with($discordId, 'dev_bot_'),
-                ];
-            }
+            $lobbyPool = array_map($formatLobbyItem, $eligibleRegistrations);
             usort($lobbyPool, static fn (array $a, array $b): int => $b['tierOrder'] <=> $a['tierOrder']);
 
             return [
                 'initialized' => false,
+                'lobbyPhase' => 'assigning_captains',
+                'rollDeadline' => null,
                 'tournament' => [
                     'id' => $tournament->getId(),
                     'name' => $tournament->getName(),
                     'status' => $tournament->getStatus(),
+                    'draftLobbyPhase' => 'assigning_captains',
                     'draftMode' => $tournament->getDraftMode(),
                     'teamBudget' => $tournament->getTeamBudget() ?? 30,
                     'rankCosts' => $rankCosts,
                 ],
                 'poolStats' => [
                     'totalRegistrations' => count($registrations),
+                    'eligiblePlayers' => count($eligibleRegistrations),
+                    'confirmedCount' => $confirmedCount,
+                    'standbyCount' => $standbyCount,
+                    'pendingCount' => $pendingCount,
+                    'checkinActive' => $checkinActive,
                     'willingCaptains' => $willingCaptainsCount,
                 ],
                 'teams' => [],
                 'picks' => [],
                 'currentPick' => null,
                 'pool' => $lobbyPool,
+                'standbyPool' => $standbyPool,
             ];
         }
 
@@ -111,7 +152,7 @@ final class DraftStateBuilder
         }
 
         $pool = [];
-        foreach ($registrations as $reg) {
+        foreach ($eligibleRegistrations as $reg) {
             $regId = $reg->getId();
             if (isset($captainRegIds[$regId]) || isset($pickedRegIds[$regId])) {
                 continue;
@@ -122,6 +163,7 @@ final class DraftStateBuilder
                 ...$snapshot,
                 'id' => $regId,
                 'discordId' => $reg->getUser()?->getDiscordId() ?? '',
+                'checkinStatus' => $reg->getCheckinStatus(),
                 'cost' => $this->rankResolver->getRegistrationCost($tournament, $reg),
                 'canAfford' => true,
             ];
@@ -153,6 +195,8 @@ final class DraftStateBuilder
                 'name' => $t->getName(),
                 'seedOrder' => $t->getSeedOrder(),
                 'rollValue' => $t->getRollValue(),
+                'tieGroup' => $t->getTieGroup(),
+                'isReady' => $t->isReady(),
                 'captainCost' => $t->getCaptainCost(),
                 'picksCost' => $picksCost,
                 'totalSpent' => $totalSpent,
@@ -224,13 +268,41 @@ final class DraftStateBuilder
             ];
         }, $picks);
 
+        $hasUnresolvedTies = false;
+        $pendingRollCount = 0;
+        $readyCount = 0;
+        foreach ($teams as $t) {
+            if ($t->getTieGroup() !== null) {
+                $hasUnresolvedTies = true;
+                if ($t->getRollValue() === null) {
+                    $pendingRollCount++;
+                }
+            }
+            if ($t->isReady()) {
+                $readyCount++;
+            }
+        }
+
+        $effectivePhase = ($picks !== [] && $lobbyPhase !== 'live') ? 'live' : $lobbyPhase;
+
         return [
             'initialized' => true,
+            'lobbyPhase' => $effectivePhase,
+            'rollDeadline' => $rollDeadline,
+            'lobbySummary' => [
+                'phase' => $effectivePhase,
+                'hasUnresolvedTies' => $hasUnresolvedTies,
+                'pendingRollCount' => $pendingRollCount,
+                'readyCount' => $readyCount,
+                'totalTeams' => count($teams),
+                'allReady' => count($teams) > 0 && $readyCount === count($teams),
+            ],
             'tournament' => [
                 'id' => $tournament->getId(),
                 'name' => $tournament->getName(),
                 'format' => $tournament->getFormat() ?? '5v5',
                 'status' => $tournament->getStatus(),
+                'draftLobbyPhase' => $effectivePhase,
                 'maxTeams' => $tournament->getMaxTeams() ?? 4,
                 'bannerUrl' => $tournament->getBannerUrl(),
                 'draftMode' => $tournament->getDraftMode(),
@@ -248,6 +320,7 @@ final class DraftStateBuilder
                 'captainUserId' => $currentPickObj->getTeam()->getCaptain()->getUser()?->getId(),
             ] : null,
             'pool' => $pool,
+            'standbyPool' => $standbyPool,
         ];
     }
 
