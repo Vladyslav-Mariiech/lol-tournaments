@@ -360,7 +360,7 @@ function submitScore() {
   border-radius: 16px;
   padding: 22px;
   background: #12101b;
-  border: 1px solid rgba(216, 195, 165, 0.25);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.25);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
 }
 
@@ -376,19 +376,19 @@ function submitScore() {
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .bm-modal-head h3 {
   margin: 4px 0 0;
   font-size: 18px;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .bm-close-btn {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #9892a6;
+  color: var(--text-muted);
   width: 30px;
   height: 30px;
   border-radius: 8px;
@@ -415,7 +415,7 @@ function submitScore() {
 .bm-bo-label {
   font-size: 12px;
   font-weight: 600;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .bm-bo-pills {
@@ -435,9 +435,9 @@ function submitScore() {
 }
 
 .bm-bo-pill.active {
-  background: rgba(216, 195, 165, 0.18);
-  border-color: #d8c3a5;
-  color: #f4f1f8;
+  background: rgba(var(--accent-secondary-rgb), 0.18);
+  border-color: var(--accent-secondary);
+  color: var(--text-primary);
 }
 
 .bm-bo-pill:disabled {
@@ -457,8 +457,8 @@ function submitScore() {
 
 .bm-round-apply {
   background: transparent;
-  border: 1px solid rgba(216, 195, 165, 0.3);
-  color: #d8c3a5;
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.3);
+  color: var(--accent-secondary);
 }
 
 .bm-drafter-launch {
@@ -469,7 +469,7 @@ function submitScore() {
 
 .bm-drafter-launch:hover:not(:disabled) {
   background: rgba(56, 189, 248, 0.25);
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .bm-score-grid {
@@ -499,12 +499,12 @@ function submitScore() {
 .bm-seed-tag {
   font-size: 11px;
   font-weight: 800;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .bm-t-name {
   font-size: 14px;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .bm-t-cap {
@@ -519,7 +519,7 @@ function submitScore() {
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.16);
   background: #0a0910;
-  color: #f4f1f8;
+  color: var(--text-primary);
   font-size: 22px;
   font-weight: 800;
   text-align: center;
@@ -565,7 +565,7 @@ function submitScore() {
   font-weight: 800;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .bm-history-tabs {
@@ -580,14 +580,14 @@ function submitScore() {
   font-weight: 700;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #9892a6;
+  color: var(--text-muted);
   cursor: pointer;
 }
 
 .bm-h-tab.active {
-  background: rgba(216, 195, 165, 0.16);
-  border-color: #d8c3a5;
-  color: #f4f1f8;
+  background: rgba(var(--accent-secondary-rgb), 0.16);
+  border-color: var(--accent-secondary);
+  color: var(--text-primary);
 }
 
 .bm-history-sides {
@@ -699,7 +699,7 @@ function submitScore() {
 }
 
 .bm-btn.primary {
-  background: #e11d48;
+  background: var(--accent-primary);
   color: #fff;
 }
 

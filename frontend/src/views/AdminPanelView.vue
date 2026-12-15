@@ -1456,9 +1456,9 @@ onMounted(async () => {
 }
 
 .role-badge.owner {
-  background: rgba(222, 201, 170, 0.22);
+  background: rgba(var(--accent-secondary-rgb), 0.22);
   color: #f3e7d3;
-  border: 1px solid rgba(222, 201, 170, 0.55);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.55);
 }
 
 .role-badge.admin {
@@ -1474,18 +1474,18 @@ onMounted(async () => {
 }
 
 .role-select {
-  background: #0b0a12;
+  background: var(--bg-canvas);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 8px;
   padding: 6px 10px;
   font-size: 12.5px;
-  color: #f4f1f8;
+  color: var(--text-primary);
   cursor: pointer;
 }
 
 .role-select:focus {
   outline: none;
-  border-color: rgba(222, 201, 170, 0.5);
+  border-color: rgba(var(--accent-secondary-rgb), 0.5);
 }
 
 .role-select:disabled {

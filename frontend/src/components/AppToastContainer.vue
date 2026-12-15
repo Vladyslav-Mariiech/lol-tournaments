@@ -53,10 +53,10 @@ const notifications = useNotificationsStore()
   padding: 11px 14px;
   border-radius: 10px;
   background: rgba(14, 12, 24, 0.96);
-  border: 1px solid rgba(216, 195, 165, 0.32);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.32);
   box-shadow: 0 14px 36px rgba(0, 0, 0, 0.72);
   backdrop-filter: blur(14px);
-  color: #f4f1f8;
+  color: var(--text-primary);
   font-size: 13px;
   line-height: 1.4;
   cursor: pointer;
@@ -67,7 +67,7 @@ const notifications = useNotificationsStore()
 }
 
 .app-toast-item.error {
-  border-color: rgba(225, 29, 72, 0.55);
+  border-color: rgba(var(--accent-primary-rgb), 0.55);
 }
 
 .toast-indicator {
@@ -75,7 +75,7 @@ const notifications = useNotificationsStore()
   height: 7px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: #d8c3a5;
+  background: var(--accent-secondary);
 }
 
 .app-toast-item.success .toast-indicator {
@@ -84,8 +84,8 @@ const notifications = useNotificationsStore()
 }
 
 .app-toast-item.error .toast-indicator {
-  background: #e11d48;
-  box-shadow: 0 0 8px rgba(225, 29, 72, 0.75);
+  background: var(--accent-primary);
+  box-shadow: 0 0 8px rgba(var(--accent-primary-rgb), 0.75);
 }
 
 .toast-text {
@@ -103,7 +103,7 @@ const notifications = useNotificationsStore()
 }
 
 .toast-close:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .toast-slide-enter-active,

@@ -227,18 +227,18 @@ function openHub() {
 
 .surface-card:hover {
   background: var(--bg-surface-2, #171525);
-  border-color: rgba(222, 201, 170, 0.34);
+  border-color: rgba(var(--accent-secondary-rgb), 0.34);
   transform: translateY(-2px);
   box-shadow: 0 14px 32px rgba(0, 0, 0, 0.42);
 }
 
 .surface-card.is-live {
-  border-color: rgba(225, 29, 72, 0.34);
+  border-color: rgba(var(--accent-primary-rgb), 0.34);
 }
 
 .surface-card.is-live:hover {
   border-color: rgba(251, 113, 133, 0.55);
-  box-shadow: 0 14px 34px rgba(225, 29, 72, 0.14);
+  box-shadow: 0 14px 34px rgba(var(--accent-primary-rgb), 0.14);
 }
 
 /* Top Media Zone */
@@ -273,15 +273,15 @@ function openHub() {
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(90% 130% at 85% 0%, rgba(216, 195, 165, 0.11) 0%, transparent 65%),
+    radial-gradient(90% 130% at 85% 0%, rgba(var(--accent-secondary-rgb), 0.11) 0%, transparent 65%),
     radial-gradient(80% 120% at 10% 0%, rgba(255, 255, 255, 0.04) 0%, transparent 60%),
     linear-gradient(180deg, #1b182b 0%, var(--card-bg) 100%);
 }
 
 .surface-card.is-live .card-media-fallback {
   background:
-    radial-gradient(95% 135% at 15% 0%, rgba(225, 29, 72, 0.24) 0%, transparent 65%),
-    radial-gradient(85% 120% at 85% 10%, rgba(216, 195, 165, 0.08) 0%, transparent 60%),
+    radial-gradient(95% 135% at 15% 0%, rgba(var(--accent-primary-rgb), 0.24) 0%, transparent 65%),
+    radial-gradient(85% 120% at 85% 10%, rgba(var(--accent-secondary-rgb), 0.08) 0%, transparent 60%),
     linear-gradient(180deg, #211526 0%, var(--card-bg) 100%);
 }
 
@@ -349,7 +349,7 @@ function openHub() {
 .status-pill.completed,
 .status-pill.closed,
 .status-pill.cancelled {
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .status-dot {
@@ -384,7 +384,7 @@ function openHub() {
 }
 
 .admin-link:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
   border-color: rgba(255, 255, 255, 0.24);
 }
 
@@ -408,7 +408,7 @@ function openHub() {
   line-height: 1.24;
   letter-spacing: -0.02em;
   margin: 0;
-  color: #f4f1f8;
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -453,7 +453,7 @@ function openHub() {
 }
 
 .editorial-link.primary {
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .editorial-link.primary:hover {
@@ -473,10 +473,10 @@ function openHub() {
 }
 
 .editorial-link.muted {
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .editorial-link.muted:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 </style>

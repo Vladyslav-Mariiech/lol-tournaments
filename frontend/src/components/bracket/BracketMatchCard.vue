@@ -225,7 +225,7 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
 }
 
 .bm-card.st-ready {
-  border-color: rgba(216, 195, 165, 0.34);
+  border-color: rgba(var(--accent-secondary-rgb), 0.34);
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
 }
 
@@ -243,7 +243,7 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
 
 .bm-card.clickable:hover {
   transform: translateY(-2px);
-  border-color: #d8c3a5;
+  border-color: var(--accent-secondary);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.5);
 }
 
@@ -273,8 +273,8 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
   border-radius: 5px;
   font-size: 10.5px;
   font-weight: 700;
-  color: #d8c3a5;
-  background: rgba(216, 195, 165, 0.12);
+  color: var(--accent-secondary);
+  background: rgba(var(--accent-secondary-rgb), 0.12);
 }
 
 .bm-draft-mode {
@@ -309,7 +309,7 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
 .bm-draft-btn:hover {
   background: rgba(56, 189, 248, 0.26);
   border-color: #7dd3fc;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .bm-status {
@@ -325,7 +325,7 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
 }
 
 .bm-status.st-completed {
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .bm-row {
@@ -337,7 +337,7 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
 }
 
 .bm-row.highlighted {
-  background: rgba(216, 195, 165, 0.14);
+  background: rgba(var(--accent-secondary-rgb), 0.14);
 }
 
 .bm-row.winner {
@@ -377,7 +377,7 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
 .bm-team-name {
   font-size: 13px;
   font-weight: 700;
-  color: #f4f1f8;
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -456,8 +456,8 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
   font-size: 10.5px;
   font-weight: 600;
   text-align: center;
-  color: #d8c3a5;
-  background: rgba(216, 195, 165, 0.07);
+  color: var(--accent-secondary);
+  background: rgba(var(--accent-secondary-rgb), 0.07);
   border-top: 1px solid rgba(255, 255, 255, 0.05);
 }
 </style>

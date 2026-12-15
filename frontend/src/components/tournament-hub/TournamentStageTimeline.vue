@@ -130,8 +130,8 @@ const timelineSteps = computed(() => [
 }
 
 .step-item.active .step-num {
-  background: #e11d48;
-  border-color: #e11d48;
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
   color: #fff;
 }
 
@@ -156,18 +156,18 @@ const timelineSteps = computed(() => [
 
 .step-head-inline strong {
   font-size: 13px;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .step-date {
   font-size: 12px;
   font-weight: 600;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .step-desc {
   font-size: 11.5px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .stage-stepper.horizontal .step-line {

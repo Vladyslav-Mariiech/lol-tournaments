@@ -297,8 +297,8 @@ watch(tournamentId, (newId) => {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--bg-canvas, #0b0a12);
-  color: #f4f1f8;
+  background: var(--bg-canvas, var(--bg-canvas));
+  color: var(--text-primary);
 }
 
 .workspace-body {
@@ -339,14 +339,14 @@ watch(tournamentId, (newId) => {
 
 .hero-stage-btn.is-primary {
   color: #f3e7d3;
-  background: rgba(216, 195, 165, 0.16);
-  border: 1px solid rgba(216, 195, 165, 0.52);
+  background: rgba(var(--accent-secondary-rgb), 0.16);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.52);
 }
 
 .hero-stage-btn.is-primary:hover {
   color: #ffffff;
-  background: rgba(216, 195, 165, 0.26);
-  border-color: rgba(216, 195, 165, 0.85);
+  background: rgba(var(--accent-secondary-rgb), 0.26);
+  border-color: rgba(var(--accent-secondary-rgb), 0.85);
   transform: translateY(-1px);
 }
 
@@ -359,14 +359,14 @@ watch(tournamentId, (newId) => {
 .hero-stage-btn.is-secondary:hover {
   color: #ffffff;
   background: rgba(255, 255, 255, 0.11);
-  border-color: rgba(216, 195, 165, 0.45);
+  border-color: rgba(var(--accent-secondary-rgb), 0.45);
 }
 
 .hero-stage-btn.is-live {
   color: #ffffff;
-  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-deep) 100%);
   border: 1px solid rgba(253, 164, 175, 0.5);
-  box-shadow: 0 4px 16px rgba(225, 29, 72, 0.32);
+  box-shadow: 0 4px 16px rgba(var(--accent-primary-rgb), 0.32);
 }
 
 .hero-stage-btn.is-live:hover {
@@ -377,7 +377,7 @@ watch(tournamentId, (newId) => {
 .hero-stage-btn.is-locked {
   justify-content: flex-start;
   color: #6b6578;
-  background: rgba(7, 6, 11, 0.55);
+  background: rgba(var(--bg-deep-rgb), 0.55);
   border: 1px solid rgba(255, 255, 255, 0.06);
   cursor: not-allowed;
 }

@@ -179,7 +179,7 @@ function selectSlot(slot: DrafterTeamSlot | 'spectate') {
   padding: 24px;
   border-radius: 16px;
   background: #13111d;
-  border: 1px solid rgba(216, 195, 165, 0.28);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.28);
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.8);
 }
 
@@ -193,13 +193,13 @@ function selectSlot(slot: DrafterTeamSlot | 'spectate') {
 .dj-head h3 {
   margin: 0;
   font-size: 20px;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .dj-head p {
   margin: 4px 0 0;
   font-size: 13px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .dj-close {
@@ -223,14 +223,14 @@ function selectSlot(slot: DrafterTeamSlot | 'spectate') {
   border-radius: 9px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   background: rgba(8, 7, 13, 0.85);
-  color: #f4f1f8;
+  color: var(--text-primary);
   font-size: 13px;
   box-sizing: border-box;
 }
 
 .dj-name-input:focus {
   outline: none;
-  border-color: #d8c3a5;
+  border-color: var(--accent-secondary);
 }
 
 .dj-section {
@@ -262,20 +262,20 @@ function selectSlot(slot: DrafterTeamSlot | 'spectate') {
   border-radius: 11px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.03);
-  color: #f4f1f8;
+  color: var(--text-primary);
   text-align: left;
   cursor: pointer;
   transition: all 0.16s ease;
 }
 
 .dj-seat-card:hover:not(:disabled) {
-  border-color: rgba(216, 195, 165, 0.5);
-  background: rgba(216, 195, 165, 0.07);
+  border-color: rgba(var(--accent-secondary-rgb), 0.5);
+  background: rgba(var(--accent-secondary-rgb), 0.07);
 }
 
 .dj-seat-card.mine {
-  border-color: #d8c3a5;
-  background: rgba(216, 195, 165, 0.11);
+  border-color: var(--accent-secondary);
+  background: rgba(var(--accent-secondary-rgb), 0.11);
 }
 
 .dj-seat-card:disabled {
@@ -295,7 +295,7 @@ function selectSlot(slot: DrafterTeamSlot | 'spectate') {
 
 .dj-seat-main span {
   font-size: 12px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .dj-side-pill {
@@ -326,7 +326,7 @@ function selectSlot(slot: DrafterTeamSlot | 'spectate') {
 }
 
 .dj-radio-dot.active {
-  border-color: #d8c3a5;
-  background: #d8c3a5;
+  border-color: var(--accent-secondary);
+  background: var(--accent-secondary);
 }
 </style>

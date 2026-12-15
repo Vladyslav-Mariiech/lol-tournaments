@@ -472,7 +472,7 @@ function openPlayerScout(member: RosterRowMember) {
 }
 
 .mode-switch-btn.active {
-  background: rgba(216, 195, 165, 0.16);
+  background: rgba(var(--accent-secondary-rgb), 0.16);
   color: #f3e8d2;
 }
 
@@ -512,7 +512,7 @@ function openPlayerScout(member: RosterRowMember) {
 }
 
 .team-box:hover {
-  border-color: rgba(222, 201, 170, 0.32);
+  border-color: rgba(var(--accent-secondary-rgb), 0.32);
 }
 
 .team-box.my-team-box {
@@ -539,7 +539,7 @@ function openPlayerScout(member: RosterRowMember) {
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 0.14em;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .team-box.seed-first .seed-tag {
@@ -550,7 +550,7 @@ function openPlayerScout(member: RosterRowMember) {
   margin: 3px 0 0;
   font-size: 16px;
   font-weight: 700;
-  color: #f4f1f8;
+  color: var(--text-primary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -568,9 +568,9 @@ function openPlayerScout(member: RosterRowMember) {
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  color: #d8c3a5;
-  background: rgba(216, 195, 165, 0.12);
-  border: 1px solid rgba(216, 195, 165, 0.2);
+  color: var(--accent-secondary);
+  background: rgba(var(--accent-secondary-rgb), 0.12);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.2);
   padding: 2px 7px;
   border-radius: 4px;
 }
@@ -607,7 +607,7 @@ function openPlayerScout(member: RosterRowMember) {
 .budget-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, rgba(216, 195, 165, 0.5), #d8c3a5);
+  background: linear-gradient(90deg, rgba(var(--accent-secondary-rgb), 0.5), var(--accent-secondary));
   transition: width 0.25s ease;
 }
 
@@ -624,7 +624,7 @@ function openPlayerScout(member: RosterRowMember) {
 }
 
 .avg-rank-badge {
-  --rank-color: #9892a6;
+  --rank-color: var(--text-muted);
 
   font-size: 10.5px;
   font-weight: 700;
@@ -639,7 +639,7 @@ function openPlayerScout(member: RosterRowMember) {
   gap: 3px;
   font-size: 10.5px;
   font-weight: 600;
-  color: #9892a6;
+  color: var(--text-muted);
   text-decoration: none;
   padding: 2px 6px;
   border-radius: 4px;
@@ -650,8 +650,8 @@ function openPlayerScout(member: RosterRowMember) {
 
 .multi-opgg-link:hover {
   color: #f3e8d2;
-  border-color: rgba(216, 195, 165, 0.35);
-  background: rgba(216, 195, 165, 0.08);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
+  background: rgba(var(--accent-secondary-rgb), 0.08);
 }
 
 .ext-arrow-svg {
@@ -669,7 +669,7 @@ function openPlayerScout(member: RosterRowMember) {
 }
 
 .member-row {
-  --rank-color: #9892a6;
+  --rank-color: var(--text-muted);
 
   display: flex;
   align-items: center;
@@ -687,12 +687,12 @@ function openPlayerScout(member: RosterRowMember) {
 
 .member-row:hover {
   background: rgba(255, 255, 255, 0.085);
-  border-color: rgba(216, 195, 165, 0.28);
+  border-color: rgba(var(--accent-secondary-rgb), 0.28);
 }
 
 .member-row:focus-visible {
   outline: none;
-  border-color: #d8c3a5;
+  border-color: var(--accent-secondary);
 }
 
 .member-row.captain {
@@ -707,7 +707,7 @@ function openPlayerScout(member: RosterRowMember) {
 }
 
 .member-row.is-me {
-  border-color: rgba(216, 195, 165, 0.6);
+  border-color: rgba(var(--accent-secondary-rgb), 0.6);
 }
 
 .member-left {

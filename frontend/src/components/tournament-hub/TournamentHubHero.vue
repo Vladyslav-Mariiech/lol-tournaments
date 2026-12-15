@@ -129,7 +129,7 @@ const fillPercent = computed(() => {
   width: 100%;
   overflow: hidden;
   background:
-    radial-gradient(ellipse 65% 80% at 15% 0%, rgba(225, 29, 72, 0.1) 0%, transparent 65%),
+    radial-gradient(ellipse 65% 80% at 15% 0%, rgba(var(--accent-primary-rgb), 0.1) 0%, transparent 65%),
     #100e1a;
   border-bottom: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
   padding: 28px 0 28px;
@@ -226,16 +226,16 @@ const fillPercent = computed(() => {
 
 .status-pill.draft,
 .status-pill.drafting {
-  background: rgba(225, 29, 72, 0.18);
+  background: rgba(var(--accent-primary-rgb), 0.18);
   color: #fda4af;
-  border-color: rgba(225, 29, 72, 0.45);
+  border-color: rgba(var(--accent-primary-rgb), 0.45);
 }
 
 .status-pill.closed,
 .status-pill.completed,
 .status-pill.cancelled {
   background: rgba(255, 255, 255, 0.06);
-  color: #9892a6;
+  color: var(--text-muted);
   border-color: rgba(255, 255, 255, 0.12);
 }
 
@@ -253,9 +253,9 @@ const fillPercent = computed(() => {
 }
 
 .pill-mode {
-  background: rgba(216, 195, 165, 0.1);
-  color: #d8c3a5;
-  border: 1px solid rgba(216, 195, 165, 0.26);
+  background: rgba(var(--accent-secondary-rgb), 0.1);
+  color: var(--accent-secondary);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.26);
 }
 
 .pill-section {
@@ -283,8 +283,8 @@ const fillPercent = computed(() => {
   letter-spacing: -0.02em;
   line-height: 1.1;
   margin: 0;
-  color: #f4f1f8;
-  text-shadow: 0 2px 18px rgba(7, 6, 11, 0.85);
+  color: var(--text-primary);
+  text-shadow: 0 2px 18px rgba(var(--bg-deep-rgb), 0.85);
 }
 
 .hero-counters {
@@ -312,20 +312,20 @@ const fillPercent = computed(() => {
   font-weight: 700;
   letter-spacing: 0.15em;
   text-transform: uppercase;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .hero-counters :deep(.counter-value),
 .counter-value {
   font-size: 18px;
   font-weight: 700;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .hero-counters :deep(.counter-sub),
 .counter-sub {
   font-size: 11px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .progress-track {
@@ -339,7 +339,7 @@ const fillPercent = computed(() => {
 .progress-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, #e11d48, #d8c3a5);
+  background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary));
   transition: width 0.3s ease;
 }
 </style>

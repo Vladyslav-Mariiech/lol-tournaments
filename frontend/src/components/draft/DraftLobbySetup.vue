@@ -1155,7 +1155,7 @@ function moveSeed(index: number, delta: -1 | 1) {
   gap: 12px;
   padding: 16px 20px;
   border-radius: 14px;
-  background: rgba(14, 12, 22, 0.9);
+  background: rgba(var(--bg-surface-rgb), 0.9);
   border: 1px solid rgba(255, 255, 255, 0.09);
 }
 
@@ -1189,7 +1189,7 @@ function moveSeed(index: number, delta: -1 | 1) {
   background: var(--crimson);
   border-color: var(--crimson);
   color: #fff;
-  box-shadow: 0 0 14px rgba(225, 29, 72, 0.45);
+  box-shadow: 0 0 14px rgba(var(--accent-primary-rgb), 0.45);
 }
 
 .lobby-step.done .step-badge {
@@ -1272,7 +1272,7 @@ function moveSeed(index: number, delta: -1 | 1) {
 .setup-panel,
 .phase-card {
   width: 100%;
-  background: rgba(14, 12, 22, 0.88);
+  background: rgba(var(--bg-surface-rgb), 0.88);
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 14px;
   padding: 26px;
@@ -1302,7 +1302,7 @@ function moveSeed(index: number, delta: -1 | 1) {
 }
 
 .seg-btn {
-  background: rgba(7, 6, 11, 0.8);
+  background: rgba(var(--bg-deep-rgb), 0.8);
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: var(--pearl);
   padding: 9px 14px;
@@ -1312,14 +1312,14 @@ function moveSeed(index: number, delta: -1 | 1) {
 }
 
 .seg-btn.active {
-  background: rgba(225, 29, 72, 0.2);
+  background: rgba(var(--accent-primary-rgb), 0.2);
   border-color: var(--crimson);
   color: #fff;
 }
 
 .num-input {
   width: 84px;
-  background: rgba(7, 6, 11, 0.9);
+  background: rgba(var(--bg-deep-rgb), 0.9);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: var(--pearl);
   padding: 8px 10px;
@@ -1327,7 +1327,7 @@ function moveSeed(index: number, delta: -1 | 1) {
 }
 
 .costs-editor {
-  background: rgba(7, 6, 11, 0.65);
+  background: rgba(var(--bg-deep-rgb), 0.65);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 10px;
   padding: 16px;
@@ -1371,7 +1371,7 @@ function moveSeed(index: number, delta: -1 | 1) {
 
 .cost-cell input {
   width: 52px;
-  background: #07060b;
+  background: var(--bg-deep);
   border: 1px solid rgba(255, 255, 255, 0.15);
   color: var(--pearl);
   padding: 4px 6px;
@@ -1424,8 +1424,8 @@ function moveSeed(index: number, delta: -1 | 1) {
   font-size: 11.5px;
   font-weight: 600;
   color: var(--champagne);
-  background: rgba(216, 195, 165, 0.09);
-  border: 1px solid rgba(216, 195, 165, 0.22);
+  background: rgba(var(--accent-secondary-rgb), 0.09);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.22);
   padding: 3px 9px;
   border-radius: 999px;
 }
@@ -1539,7 +1539,7 @@ function moveSeed(index: number, delta: -1 | 1) {
 }
 
 .readiness-banner.blocked {
-  background: rgba(225, 29, 72, 0.1);
+  background: rgba(var(--accent-primary-rgb), 0.1);
   border: 1px solid rgba(251, 113, 133, 0.38);
   color: #fecdd3;
 }
@@ -1555,7 +1555,7 @@ function moveSeed(index: number, delta: -1 | 1) {
 .manage-pool-cta {
   padding: 6px 12px;
   border-radius: 8px;
-  background: rgba(225, 29, 72, 0.22);
+  background: rgba(var(--accent-primary-rgb), 0.22);
   border: 1px solid rgba(251, 113, 133, 0.45);
   color: #fff;
   font-size: 12px;
@@ -1574,7 +1574,7 @@ function moveSeed(index: number, delta: -1 | 1) {
 }
 
 .launch-btn {
-  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-deep) 100%);
   border: 0;
   color: #fff;
   padding: 13px 22px;
@@ -1632,7 +1632,7 @@ function moveSeed(index: number, delta: -1 | 1) {
   font-size: 10px;
   font-weight: 800;
   letter-spacing: 0.14em;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .live-pill.sse {
@@ -1649,7 +1649,7 @@ function moveSeed(index: number, delta: -1 | 1) {
 
 /* Правая карточка пула */
 .lobby-pool-card {
-  background: rgba(16, 14, 24, 0.92);
+  background: rgba(var(--bg-surface-rgb), 0.92);
   border: 1px solid rgba(255, 255, 255, 0.09);
   border-radius: 16px;
   padding: 18px;
@@ -1678,7 +1678,7 @@ function moveSeed(index: number, delta: -1 | 1) {
   border-radius: 999px;
   font-size: 12px;
   font-weight: 700;
-  background: rgba(216, 195, 165, 0.14);
+  background: rgba(var(--accent-secondary-rgb), 0.14);
   color: var(--champagne);
 }
 
@@ -1700,8 +1700,8 @@ function moveSeed(index: number, delta: -1 | 1) {
 }
 
 .lp-tab.active {
-  background: rgba(225, 29, 72, 0.18);
-  border-color: rgba(225, 29, 72, 0.48);
+  background: rgba(var(--accent-primary-rgb), 0.18);
+  border-color: rgba(var(--accent-primary-rgb), 0.48);
   color: var(--pearl);
 }
 
@@ -1745,7 +1745,7 @@ function moveSeed(index: number, delta: -1 | 1) {
 }
 
 .lobby-player-row.clickable:hover {
-  border-color: rgba(216, 195, 165, 0.35);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
 }
 
 .lobby-player-row.captain {
@@ -1813,7 +1813,7 @@ function moveSeed(index: number, delta: -1 | 1) {
   font-size: 11.5px;
   font-weight: 700;
   color: var(--champagne);
-  background: rgba(216, 195, 165, 0.1);
+  background: rgba(var(--accent-secondary-rgb), 0.1);
   padding: 3px 8px;
   border-radius: 6px;
   flex-shrink: 0;
@@ -2047,7 +2047,7 @@ function moveSeed(index: number, delta: -1 | 1) {
 
 .roll-row.is-mine,
 .ready-row.is-mine {
-  box-shadow: inset 0 0 0 1px rgba(216, 195, 165, 0.45);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-secondary-rgb), 0.45);
 }
 
 .ready-row.ready {
@@ -2093,7 +2093,7 @@ function moveSeed(index: number, delta: -1 | 1) {
   font-weight: 800;
   padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(216, 195, 165, 0.18);
+  background: rgba(var(--accent-secondary-rgb), 0.18);
   color: var(--champagne);
 }
 
@@ -2123,9 +2123,9 @@ function moveSeed(index: number, delta: -1 | 1) {
 .roll-dice-btn {
   padding: 9px 16px;
   border-radius: 8px;
-  border: 1px solid rgba(216, 195, 165, 0.45);
-  background: rgba(216, 195, 165, 0.14);
-  color: #f4f1f8;
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.45);
+  background: rgba(var(--accent-secondary-rgb), 0.14);
+  color: var(--text-primary);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.08em;
@@ -2202,9 +2202,9 @@ function moveSeed(index: number, delta: -1 | 1) {
 .ready-toggle-btn {
   padding: 9px 16px;
   border-radius: 8px;
-  border: 1px solid rgba(216, 195, 165, 0.35);
-  background: rgba(216, 195, 165, 0.1);
-  color: #d8c3a5;
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.35);
+  background: rgba(var(--accent-secondary-rgb), 0.1);
+  color: var(--accent-secondary);
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;
