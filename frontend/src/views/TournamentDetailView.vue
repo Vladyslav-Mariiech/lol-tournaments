@@ -234,6 +234,104 @@ async function toggleMyCaptain(reg: MyRegistration) {
   }
 }
 
+async function confirmMyCheckin() {
+  try {
+    isMutating.value = true
+    const res = await fetch(`/api/tournaments/${tournamentId}/checkin/confirm`, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (res.ok) {
+      await loadAll(true)
+    } else {
+      const errData = await res.json().catch(() => null)
+      alert(resolveApiError(errData, t, te, t('errors.ACTION_FAILED')))
+    }
+  } finally {
+    isMutating.value = false
+  }
+}
+
+async function openTournamentCheckin() {
+  try {
+    isMutating.value = true
+    const res = await fetch(`/api/tournaments/${tournamentId}/checkin/open`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ durationMinutes: 30 }),
+    })
+    if (res.ok) {
+      await loadAll(true)
+    } else {
+      const errData = await res.json().catch(() => null)
+      alert(resolveApiError(errData, t, te, t('errors.ACTION_FAILED')))
+    }
+  } finally {
+    isMutating.value = false
+  }
+}
+
+async function cancelMyCheckin() {
+  try {
+    isMutating.value = true
+    const res = await fetch(`/api/tournaments/${tournamentId}/checkin/confirm`, {
+      method: 'DELETE',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (res.ok) {
+      await loadAll(true)
+    } else {
+      const errData = await res.json().catch(() => null)
+      alert(resolveApiError(errData, t, te, t('errors.ACTION_FAILED')))
+    }
+  } finally {
+    isMutating.value = false
+  }
+}
+
+async function resetTournamentCheckin() {
+  if (!window.confirm(t('tournamentHub.checkin.adminResetConfirm'))) return
+  try {
+    isMutating.value = true
+    const res = await fetch(`/api/tournaments/${tournamentId}/checkin/reset`, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (res.ok) {
+      await loadAll(true)
+    } else {
+      const errData = await res.json().catch(() => null)
+      alert(resolveApiError(errData, t, te, t('errors.ACTION_FAILED')))
+    }
+  } finally {
+    isMutating.value = false
+  }
+}
+
+async function closeTournamentCheckin() {
+  if (!window.confirm(t('tournamentHub.checkin.adminCloseConfirm'))) return
+  try {
+    isMutating.value = true
+    const res = await fetch(`/api/tournaments/${tournamentId}/checkin/close`, {
+      method: 'POST',
+      headers: { Accept: 'application/json' },
+      credentials: 'include',
+    })
+    if (res.ok) {
+      await loadAll(true)
+    } else {
+      const errData = await res.json().catch(() => null)
+      alert(resolveApiError(errData, t, te, t('errors.ACTION_FAILED')))
+    }
+  } finally {
+    isMutating.value = false
+  }
+}
+
 async function withdrawRegistration(reg: MyRegistration) {
   try {
     isMutating.value = true
@@ -351,7 +449,10 @@ onMounted(async () => {
                 :class="{ active: onlyCaptains }"
                 @click="onlyCaptains = !onlyCaptains"
               >
-                ★ {{ t('tournamentHub.lobby.onlyCaptains') }}
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="flex-shrink:0;vertical-align:-1px">
+                  <path d="M8 2.1L9.75 5.65L13.67 6.22L10.83 8.98L11.5 12.88L8 11.04L4.5 12.88L5.17 8.98L2.33 6.22L6.25 5.65L8 2.1Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+                </svg>
+                {{ t('tournamentHub.lobby.onlyCaptains') }}
               </button>
             </div>
           </div>
@@ -383,16 +484,89 @@ onMounted(async () => {
             @open-register="handleOpenRegister"
             @toggle-captain="toggleMyCaptain"
             @withdraw="withdrawRegistration"
+            @confirm-checkin="confirmMyCheckin"
+            @cancel-checkin="cancelMyCheckin"
           />
 
           <div v-if="canManageTournament" class="sidebar-card admin-mod-card">
             <div class="admin-mod-head">
-              <span class="sidebar-card-title" style="margin-bottom: 0">
-                {{ t('tournamentNav.registrations') }}
-              </span>
+              <div class="staff-title-group">
+                <span class="sidebar-card-title" style="margin-bottom: 0">
+                  {{ t('tournamentNav.registrations') }}
+                </span>
+                <span class="staff-only-badge">
+                  <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M8 1.8L13.2 3.9V7.7C13.2 11.1 11 13.7 8 14.6C5 13.7 2.8 11.1 2.8 7.7V3.9L8 1.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                  </svg>
+                  {{ t('tournamentHub.staffBadge') }}
+                </span>
+              </div>
               <span class="admin-mod-badge">{{ participants.length }}</span>
             </div>
             <p class="admin-mod-desc">{{ t('tournamentHub.adminModerationDesc') }}</p>
+
+            <div
+              v-if="['registration', 'checkin', 'closed'].includes(hub.status)"
+              class="checkin-admin-panel"
+            >
+              <div class="checkin-stats-pills">
+                <span class="ci-stat ok">
+                  <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M3.2 8.4L6.4 11.6L12.8 4.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  {{ hub.checkinStats?.confirmed ?? 0 }} {{ t('tournamentHub.checkin.statConfirmed') }}
+                </span>
+                <span class="ci-stat wait">
+                  <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.6" />
+                    <path d="M8 5.2V8.2L10 9.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                  </svg>
+                  {{ hub.checkinStats?.pending ?? 0 }} {{ t('tournamentHub.checkin.statPending') }}
+                </span>
+                <span v-if="(hub.checkinStats?.standby ?? 0) > 0" class="ci-stat standby">
+                  {{ hub.checkinStats?.standby ?? 0 }} {{ t('tournamentHub.checkin.statStandby') }}
+                </span>
+              </div>
+
+              <div class="checkin-admin-actions">
+                <button
+                  v-if="hub.status !== 'checkin'"
+                  type="button"
+                  class="ci-admin-btn open"
+                  :disabled="isMutating"
+                  @click="openTournamentCheckin"
+                >
+                  {{ t('tournamentHub.checkin.adminOpenBtn') }}
+                </button>
+                <template v-else>
+                  <button
+                    type="button"
+                    class="ci-admin-btn close"
+                    :disabled="isMutating"
+                    @click="closeTournamentCheckin"
+                  >
+                    {{ t('tournamentHub.checkin.adminCloseBtn') }}
+                  </button>
+                  <button
+                    type="button"
+                    class="ci-admin-btn reset"
+                    :disabled="isMutating"
+                    @click="resetTournamentCheckin"
+                  >
+                    {{ t('tournamentHub.checkin.adminResetBtn') }}
+                  </button>
+                </template>
+                <button
+                  v-if="hub.status === 'closed' && ((hub.checkinStats?.confirmed ?? 0) > 0 || (hub.checkinStats?.standby ?? 0) > 0)"
+                  type="button"
+                  class="ci-admin-btn reset"
+                  :disabled="isMutating"
+                  @click="resetTournamentCheckin"
+                >
+                  {{ t('tournamentHub.checkin.adminResetBtn') }}
+                </button>
+              </div>
+            </div>
             <router-link
               :to="`/admin/tournaments/${tournamentId}/registrations`"
               class="admin-mod-btn"
@@ -906,4 +1080,130 @@ onMounted(async () => {
   transform: translateY(-1px);
 }
 
+
+.checkin-admin-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  margin-bottom: 10px;
+}
+
+.checkin-stats-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.staff-card-head,
+.staff-title-group {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.staff-title-group {
+  justify-content: flex-start;
+}
+
+.staff-only-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: rgba(216, 195, 165, 0.1);
+  border: 1px solid rgba(216, 195, 165, 0.28);
+  color: #d8c3a5;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.admin-mod-card,
+.staff-card {
+  border-left: 2px solid rgba(216, 195, 165, 0.42);
+}
+
+.ci-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+
+.ci-stat.ok {
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+
+.ci-stat.wait {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fcd34d;
+}
+
+.ci-stat.standby {
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+}
+
+.checkin-admin-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.ci-admin-btn {
+  width: 100%;
+  padding: 7px 11px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: #f4f1f8;
+}
+
+.ci-admin-btn.open {
+  background: rgba(216, 195, 165, 0.1);
+  border-color: rgba(216, 195, 165, 0.34);
+  color: #d8c3a5;
+}
+
+.ci-admin-btn.open:hover:not(:disabled) {
+  background: rgba(216, 195, 165, 0.18);
+  border-color: rgba(216, 195, 165, 0.55);
+}
+
+.ci-admin-btn.reset {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #9892a6;
+}
+
+.ci-admin-btn.reset:hover:not(:disabled) {
+  color: #f4f1f8;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.ci-admin-btn.close {
+  background: rgba(225, 29, 72, 0.1);
+  border-color: rgba(225, 29, 72, 0.34);
+  color: #fda4af;
+}
+
+.ci-admin-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
 </style>

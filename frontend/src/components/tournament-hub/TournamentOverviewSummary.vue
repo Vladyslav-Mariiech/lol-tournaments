@@ -221,7 +221,10 @@ const hasOverviewContent = computed(
 
           <div class="podium-roster">
             <span v-if="item.team.captain" class="roster-pill captain">
-              👑 {{ item.team.captain.username }}
+              <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="flex-shrink:0;vertical-align:-1px">
+                <path d="M2.4 11.8L1.8 4.8L5.3 7.6L8 3.4L10.7 7.6L14.2 4.8L13.6 11.8H2.4Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" />
+              </svg>
+              {{ item.team.captain.username }}
             </span>
             <span
               v-for="member in item.team.roster"

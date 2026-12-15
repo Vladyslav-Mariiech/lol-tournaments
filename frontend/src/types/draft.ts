@@ -1,5 +1,12 @@
-import type { PlayerRiotStats } from './tournament'
+import type { CheckinStatus, PlayerRiotStats } from './tournament'
 import type { CanonicalRole } from '@/utils/lolRoles'
+
+export type DraftLobbyPhase =
+  | 'assigning_captains'
+  | 'checking_ranks'
+  | 'rolling_ties'
+  | 'ready_check'
+  | 'live'
 
 export interface SecondaryAccount {
   riotId: string
@@ -45,6 +52,8 @@ export interface DraftTeam {
   name: string
   seedOrder: number
   rollValue: number | null
+  tieGroup?: string | null
+  isReady?: boolean
   captainCost: number
   picksCost: number
   totalSpent: number
@@ -74,17 +83,31 @@ export interface PoolPlayer extends DraftPlayerSnapshot {
   cost: number
   canAfford: boolean
   isCaptainWilling?: boolean
+  checkinStatus?: CheckinStatus
   isBot?: boolean
+}
+
+export interface DraftLobbySummary {
+  phase: DraftLobbyPhase
+  hasUnresolvedTies: boolean
+  pendingRollCount: number
+  readyCount: number
+  totalTeams: number
+  allReady: boolean
 }
 
 export interface DraftState {
   initialized: boolean
+  lobbyPhase?: DraftLobbyPhase
+  rollDeadline?: string | null
+  lobbySummary?: DraftLobbySummary
   canManage?: boolean
   tournament: {
     id: number
     name: string
     format?: string
     status: string
+    draftLobbyPhase?: DraftLobbyPhase
     maxTeams?: number
     bannerUrl?: string | null
     draftMode: 'budget' | 'free'
@@ -93,6 +116,11 @@ export interface DraftState {
   }
   poolStats?: {
     totalRegistrations: number
+    eligiblePlayers?: number
+    confirmedCount?: number
+    standbyCount?: number
+    pendingCount?: number
+    checkinActive?: boolean
     willingCaptains: number
   }
   teams: DraftTeam[]
@@ -106,4 +134,5 @@ export interface DraftState {
     captainUserId: number | null
   } | null
   pool: PoolPlayer[]
+  standbyPool?: PoolPlayer[]
 }

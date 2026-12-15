@@ -103,7 +103,9 @@ class TournamentController extends AbstractController
                     'tierSlug' => $rankResolver->getTierSlug($lolRank),
                     'secondaryAccounts' => $reg->getSecondaryAccounts(),
                     'isCaptainWilling' => $reg->isCaptainWilling(),
-                'cost' => $rankResolver->getRegistrationCost($tournament,$reg),
+                    'checkinStatus' => $reg->getCheckinStatus(),
+                    'checkedInAt' => $reg->getCheckedInAt()?->format(\DateTimeInterface::ATOM),
+                    'cost' => $rankResolver->getRegistrationCost($tournament, $reg),
                 'customCost' => $reg->getCustomCost(),
                     'links' => [
                         'opgg' => $reg->getOpggUrl(),
@@ -147,13 +149,26 @@ class TournamentController extends AbstractController
             }
         }
 
+        $confirmedCount = $registrationRepository->count(['tournament' => $tournament, 'checkinStatus' => 'confirmed']);
+        $standbyCount = $registrationRepository->count(['tournament' => $tournament, 'checkinStatus' => 'standby']);
+        $pendingCount = max(0, $totalRegistered - $confirmedCount - $standbyCount);
+
         return $this->json([
             'id' => $tournament->getId(),
             'name' => $tournament->getName(),
             'format' => $tournament->getFormat(),
             'status' => $tournament->getStatus(),
+            'draftLobbyPhase' => $tournament->getDraftLobbyPhase(),
             'maxTeams' => $tournament->getMaxTeams(),
             'registeredTeams' => $totalRegistered,
+            'checkinStats' => [
+                'total' => $totalRegistered,
+                'confirmed' => $confirmedCount,
+                'pending' => $pendingCount,
+                'standby' => $standbyCount,
+            ],
+            'checkinOpensAt' => $tournament->getCheckinOpensAt()?->format(\DateTimeInterface::ATOM),
+            'checkinDeadline' => $tournament->getCheckinDeadline()?->format(\DateTimeInterface::ATOM),
             'ratingAdjustmentDate' => $tournament->getRatingAdjustmentDate()?->format('Y-m-d H:i'),
             'draftDate' => $tournament->getDraftDate()?->format('Y-m-d H:i'),
             'startDate' => $tournament->getStartDate()?->format('Y-m-d H:i'),
@@ -474,6 +489,236 @@ class TournamentController extends AbstractController
         return $this->json(['deleted' => true]);
     }
 
+    #[Route('/{id}/checkin/open', name: 'api_tournaments_checkin_open', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function openCheckin(
+        int $id,
+        Request $request,
+        TournamentRepository $tournamentRepository,
+        TournamentRegistrationRepository $registrationRepository,
+        EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        $tournament = $tournamentRepository->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'Tournament not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!$user || !$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
+        }
+
+        if (in_array($tournament->getStatus(), ['draft', 'active', 'completed'], true)) {
+            return $this->json(['error' => 'Cannot open check-in after draft has started'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $durationMinutes = max(0, min(1440, (int) ($payload['durationMinutes'] ?? 30)));
+        $now = new \DateTime('now', new \DateTimeZone('UTC'));
+
+        $tournament->setStatus('checkin');
+        $tournament->setCheckinOpensAt($now);
+        $tournament->setCheckinDeadline(
+            $durationMinutes > 0 ? (clone $now)->modify(sprintf('+%d minutes', $durationMinutes)) : null
+        );
+
+        $regs = $registrationRepository->findBy(['tournament' => $tournament]);
+        foreach ($regs as $reg) {
+            if ($reg->getCheckinStatus() === 'standby') {
+                $reg->setCheckinStatus('pending');
+            }
+        }
+
+        $em->flush();
+        $eventPublisher->publishTournamentChanged($id, 'checkin_opened');
+
+        return $this->json([
+            'status' => $tournament->getStatus(),
+            'checkinOpensAt' => $tournament->getCheckinOpensAt()?->format(\DateTimeInterface::ATOM),
+            'checkinDeadline' => $tournament->getCheckinDeadline()?->format(\DateTimeInterface::ATOM),
+        ]);
+    }
+
+    #[Route('/{id}/checkin/confirm', name: 'api_tournaments_checkin_confirm', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function confirmMyCheckin(
+        int $id,
+        TournamentRepository $tournamentRepository,
+        TournamentRegistrationRepository $registrationRepository,
+        EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        if (!$user) {
+            return $this->json(['error' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $tournament = $tournamentRepository->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'Tournament not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!in_array($tournament->getStatus(), ['registration', 'checkin'], true)) {
+            return $this->json(['error' => 'Check-in window is already closed'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $regs = $registrationRepository->findBy(['tournament' => $tournament, 'user' => $user]);
+        if ($regs === []) {
+            return $this->json(['error' => 'You are not registered for this tournament'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $confirmedIds = [];
+
+        foreach ($regs as $reg) {
+            if ($reg->getCheckinStatus() === 'standby') {
+                return $this->json([
+                    'code' => 'CHECKIN_MISSED_STANDBY',
+                    'error' => 'Check-in deadline passed; you were moved to standby. Contact an organizer.',
+                ], Response::HTTP_BAD_REQUEST);
+            }
+            $reg->setCheckinStatus('confirmed');
+            if ($reg->getCheckedInAt() === null) {
+                $reg->setCheckedInAt($now);
+            }
+            $confirmedIds[] = $reg->getId();
+        }
+
+        $em->flush();
+        $eventPublisher->publishTournamentChanged($id, 'checkin_confirmed');
+
+        return $this->json([
+            'confirmedIds' => $confirmedIds,
+            'checkinStatus' => 'confirmed',
+            'checkedInAt' => $now->format(\DateTimeInterface::ATOM),
+        ]);
+    }
+
+    #[Route('/{id}/checkin/close', name: 'api_tournaments_checkin_close', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function closeCheckin(
+        int $id,
+        TournamentRepository $tournamentRepository,
+        TournamentRegistrationRepository $registrationRepository,
+        EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        $tournament = $tournamentRepository->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'Tournament not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!$user || !$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
+        }
+
+        $regs = $registrationRepository->findBy(['tournament' => $tournament]);
+        $movedToStandby = 0;
+        $confirmedCount = 0;
+
+        foreach ($regs as $reg) {
+            if ($reg->getCheckinStatus() === 'confirmed') {
+                $confirmedCount++;
+            } elseif ($reg->getCheckinStatus() === 'pending') {
+                $reg->setCheckinStatus('standby');
+                $reg->setCheckedInAt(null);
+                $movedToStandby++;
+            }
+        }
+
+        $tournament->setStatus('closed');
+        $tournament->setDraftLobbyPhase('assigning_captains');
+        $em->flush();
+        $eventPublisher->publishTournamentChanged($id, 'checkin_closed');
+
+        return $this->json([
+            'status' => $tournament->getStatus(),
+            'confirmedCount' => $confirmedCount,
+            'movedToStandby' => $movedToStandby,
+        ]);
+    }
+
+    #[Route('/{id}/checkin/confirm', name: 'api_tournaments_checkin_cancel', methods: ['DELETE'], requirements: ['id' => '\d+' ])]
+    public function cancelMyCheckin(
+        int $id,
+        TournamentRepository $tournamentRepository,
+        TournamentRegistrationRepository $registrationRepository,
+        EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        if (!$user) {
+            return $this->json(['error' => 'Unauthorized'], Response::HTTP_UNAUTHORIZED);
+        }
+
+        $tournament = $tournamentRepository->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'Tournament not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!in_array($tournament->getStatus(), ['registration', 'checkin'], true)) {
+            return $this->json(['error' => 'Check-in window is already closed'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $regs = $registrationRepository->findBy(['tournament' => $tournament, 'user' => $user]);
+        if ($regs === []) {
+            return $this->json(['error' => 'You are not registered for this tournament'], Response::HTTP_BAD_REQUEST);
+        }
+
+        foreach ($regs as $reg) {
+            if ($reg->getCheckinStatus() === 'confirmed') {
+                $reg->setCheckinStatus('pending');
+                $reg->setCheckedInAt(null);
+            }
+        }
+
+        $em->flush();
+        $eventPublisher->publishTournamentChanged($id, 'checkin_cancelled');
+
+        return $this->json([
+            'checkinStatus' => 'pending',
+        ]);
+    }
+
+    #[Route('/{id}/checkin/reset', name: 'api_tournaments_checkin_reset', methods: ['POST'], requirements: ['id' => '\d+' ])]
+    public function resetCheckin(
+        int $id,
+        TournamentRepository $tournamentRepository,
+        TournamentRegistrationRepository $registrationRepository,
+        EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        $tournament = $tournamentRepository->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'Tournament not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!$user || !$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
+        }
+
+        if (in_array($tournament->getStatus(), ['draft', 'active', 'completed'], true)) {
+            return $this->json(['error' => 'Cannot reset check-in after draft has started'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $tournament->setStatus('registration');
+        $tournament->setCheckinOpensAt(null);
+        $tournament->setCheckinDeadline(null);
+
+        $regs = $registrationRepository->findBy(['tournament' => $tournament]);
+        foreach ($regs as $reg) {
+            $reg->setCheckinStatus('pending');
+            $reg->setCheckedInAt(null);
+        }
+
+        $em->flush();
+        $eventPublisher->publishTournamentChanged($id, 'checkin_reset');
+
+        return $this->json([
+            'status' => $tournament->getStatus(),
+        ]);
+    }
+
     #[Route('/{id}/registrations', name: 'app_admin_tournament_registrations', methods: ['GET'])]
     public function getRegistrations(
         int $id,
@@ -515,6 +760,8 @@ class TournamentController extends AbstractController
                 'tierSlug' => $rankResolver->getTierSlug($lolRank),
                 'secondaryAccounts' => $reg->getSecondaryAccounts(),
                 'isCaptainWilling' => $reg->isCaptainWilling(),
+                'checkinStatus' => $reg->getCheckinStatus(),
+                'checkedInAt' => $reg->getCheckedInAt()?->format(\DateTimeInterface::ATOM),
                 'cost' => $rankResolver->getRegistrationCost($tournament, $reg),
                 'customCost' => $reg->getCustomCost(),
                 'links' => [
@@ -527,12 +774,25 @@ class TournamentController extends AbstractController
             ];
         }, $registrations);
 
+        $confirmedCount = count(array_filter($registrations, static fn (TournamentRegistration $r): bool => $r->getCheckinStatus() === 'confirmed'));
+        $standbyCount = count(array_filter($registrations, static fn (TournamentRegistration $r): bool => $r->getCheckinStatus() === 'standby'));
+        $pendingCount = max(0, count($registrations) - $confirmedCount - $standbyCount);
+
         return $this->json([
             'tournament' => [
                 'id' => $tournament->getId(),
                 'name' => $tournament->getName(),
                 'format' => $tournament->getFormat() ?? '5v5',
                 'status' => $tournament->getStatus() ?? 'registration',
+                'draftLobbyPhase' => $tournament->getDraftLobbyPhase(),
+                'checkinOpensAt' => $tournament->getCheckinOpensAt()?->format(\DateTimeInterface::ATOM),
+                'checkinDeadline' => $tournament->getCheckinDeadline()?->format(\DateTimeInterface::ATOM),
+                'checkinStats' => [
+                    'total' => count($registrations),
+                    'confirmed' => $confirmedCount,
+                    'pending' => $pendingCount,
+                    'standby' => $standbyCount,
+                ],
                 'bannerUrl' => $tournament->getBannerUrl(),
                 'maxTeams' => $tournament->getMaxTeams(),
                 'draftMode' => $tournament->getDraftMode(),

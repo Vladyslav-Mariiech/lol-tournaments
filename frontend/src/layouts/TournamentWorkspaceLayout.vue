@@ -234,7 +234,12 @@ watch(tournamentId, (newId) => {
             disabled
             :title="t('tournamentHub.heroActions.draftLockedHint')"
           >
-            <span class="lock-icon" aria-hidden="true">🔒</span>
+            <span class="lock-icon" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+                <rect x="3.2" y="7.2" width="9.6" height="6.6" rx="1.6" stroke="currentColor" stroke-width="1.5" />
+                <path d="M5.2 7.2V5.2C5.2 3.65 6.45 2.4 8 2.4C9.55 2.4 10.8 3.65 10.8 5.2V7.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </span>
             <span>{{ t('tournamentHub.heroActions.openDraft') }}</span>
           </button>
 
@@ -256,7 +261,12 @@ watch(tournamentId, (newId) => {
             disabled
             :title="t('tournamentHub.heroActions.bracketLockedHint')"
           >
-            <span class="lock-icon" aria-hidden="true">🔒</span>
+            <span class="lock-icon" aria-hidden="true">
+              <svg width="13" height="13" viewBox="0 0 16 16" fill="none">
+                <rect x="3.2" y="7.2" width="9.6" height="6.6" rx="1.6" stroke="currentColor" stroke-width="1.5" />
+                <path d="M5.2 7.2V5.2C5.2 3.65 6.45 2.4 8 2.4C9.55 2.4 10.8 3.65 10.8 5.2V7.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              </svg>
+            </span>
             <span>{{ t('tournamentHub.heroActions.openBracket') }}</span>
           </button>
         </div>

@@ -51,6 +51,25 @@ function addEntry() {
   })
 }
 
+function getProfileIconUrl(iconId?: number | null): string {
+  const id = iconId && iconId > 0 ? iconId : 29
+  return `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/${id}.jpg`
+}
+
+function splitRiotId(riotId?: string): { gameName: string; tagLine: string | null } {
+  const raw = (riotId || '').trim()
+  const hashIdx = raw.indexOf('#')
+  if (hashIdx === -1) return { gameName: raw, tagLine: null }
+  return {
+    gameName: raw.slice(0, hashIdx),
+    tagLine: raw.slice(hashIdx),
+  }
+}
+
+function formatRegionTag(region?: string): string {
+  return (region || '').trim().toUpperCase().replace(/[0-9]+$/, '')
+}
+
 function removeEntry(index: number) {
   if (entries.value.length > 1) {
     entries.value.splice(index, 1)
@@ -137,14 +156,48 @@ async function submit() {
 
           <div v-if="props.userAccounts.length > 0" class="form-group">
             <label>{{ t('modal.selectAccount') }}</label>
-            <select v-model="entry.selectedAccountId" class="form-select">
-              <option v-for="acc in props.userAccounts" :key="acc.id" :value="acc.id">
-                {{ acc.riotId }} ({{ acc.region.toUpperCase() }}) —
-                {{ acc.lolRank || 'Unranked' }}
-                {{ acc.isPrimary ? t('modal.primaryTag') : '' }}
-              </option>
-              <option value="new">{{ t('modal.linkNewAccount') }}</option>
-            </select>
+            <div class="account-picker-grid">
+              <button
+                v-for="acc in props.userAccounts"
+                :key="acc.id"
+                type="button"
+                class="acc-picker-card"
+                :class="{ selected: entry.selectedAccountId === acc.id }"
+                @click="entry.selectedAccountId = acc.id"
+              >
+                <div class="acc-picker-avatar-wrap">
+                  <img
+                    :src="getProfileIconUrl(acc.profileIconId)"
+                    :alt="acc.riotId"
+                    class="acc-picker-avatar"
+                  />
+                  <span v-if="acc.summonerLevel" class="acc-picker-lvl">
+                    {{ acc.summonerLevel }}
+                  </span>
+                </div>
+
+                <div class="acc-picker-meta">
+                  <div class="acc-picker-top">
+                    <strong class="acc-picker-name">
+                      {{ splitRiotId(acc.riotId).gameName }}<span v-if="splitRiotId(acc.riotId).tagLine" class="acc-picker-tag">{{ splitRiotId(acc.riotId).tagLine }}</span>
+                    </strong>
+                    <span class="acc-picker-region">{{ formatRegionTag(acc.region) }}</span>
+                    <span v-if="acc.isPrimary" class="acc-picker-primary">{{ t('modal.primaryTag') }}</span>
+                  </div>
+                  <span class="acc-picker-rank">{{ acc.lolRank || 'Unranked' }}</span>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                class="acc-picker-card new-acc"
+                :class="{ selected: entry.selectedAccountId === 'new' }"
+                @click="entry.selectedAccountId = 'new'"
+              >
+                <span class="new-acc-plus">+</span>
+                <span>{{ t('modal.linkNewAccount') }}</span>
+              </button>
+            </div>
           </div>
 
           <template v-if="entry.selectedAccountId === 'new'">
@@ -283,6 +336,128 @@ async function submit() {
 .form-input:focus,
 .form-select:focus {
   border-color: #e11d48;
+}
+
+.account-picker-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.acc-picker-card {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  text-align: left;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #07060b;
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: #f4f1f8;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.acc-picker-card:hover {
+  border-color: rgba(216, 195, 165, 0.36);
+}
+
+.acc-picker-card.selected {
+  border-color: rgba(216, 195, 165, 0.65);
+  background: rgba(216, 195, 165, 0.08);
+}
+
+.acc-picker-avatar-wrap {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+}
+
+.acc-picker-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.acc-picker-lvl {
+  position: absolute;
+  bottom: -3px;
+  right: -4px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: #14121d;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  font-size: 9px;
+  font-weight: 700;
+  color: #f4f1f8;
+}
+
+.acc-picker-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.acc-picker-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.acc-picker-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #f4f1f8;
+}
+
+.acc-picker-tag {
+  font-weight: 500;
+  color: #8c859c;
+}
+
+.acc-picker-region {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #b8b2c7;
+}
+
+.acc-picker-primary {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(216, 195, 165, 0.14);
+  color: #d8c3a5;
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.acc-picker-rank {
+  font-size: 11.5px;
+  color: #d8c3a5;
+  font-weight: 600;
+}
+
+.acc-picker-card.new-acc {
+  justify-content: center;
+  padding: 9px 12px;
+  border-style: dashed;
+  color: #9892a6;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.new-acc-plus {
+  font-size: 15px;
+  color: #d8c3a5;
 }
 
 .account-entry-card {

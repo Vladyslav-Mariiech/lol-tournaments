@@ -37,6 +37,18 @@ class Tournament
     #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
     private ?\DateTimeInterface $startDate = null;
 
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
+    private ?\DateTimeInterface $checkinOpensAt = null;
+
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
+    private ?\DateTimeInterface $checkinDeadline = null;
+
+    #[ORM\Column(length: 30, options: ['default' => 'assigning_captains'])]
+    private string $draftLobbyPhase = 'assigning_captains';
+
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
+    private ?\DateTimeInterface $rollDeadline = null;
+
     #[ORM\Column(length: 512, nullable: true)]
     private ?string $bannerUrl = null;
 
@@ -148,6 +160,50 @@ class Tournament
     public function setStartDate(?\DateTimeInterface $startDate): static
     {
         $this->startDate = $startDate;
+        return $this;
+    }
+
+    public function getCheckinOpensAt(): ?\DateTimeInterface
+    {
+        return $this->checkinOpensAt;
+    }
+
+    public function setCheckinOpensAt(?\DateTimeInterface $checkinOpensAt): static
+    {
+        $this->checkinOpensAt = $checkinOpensAt;
+        return $this;
+    }
+
+    public function getCheckinDeadline(): ?\DateTimeInterface
+    {
+        return $this->checkinDeadline;
+    }
+
+    public function setCheckinDeadline(?\DateTimeInterface $checkinDeadline): static
+    {
+        $this->checkinDeadline = $checkinDeadline;
+        return $this;
+    }
+
+    public function getDraftLobbyPhase(): string
+    {
+        return $this->draftLobbyPhase;
+    }
+
+    public function setDraftLobbyPhase(string $draftLobbyPhase): static
+    {
+        $this->draftLobbyPhase = $draftLobbyPhase;
+        return $this;
+    }
+
+    public function getRollDeadline(): ?\DateTimeInterface
+    {
+        return $this->rollDeadline;
+    }
+
+    public function setRollDeadline(?\DateTimeInterface $rollDeadline): static
+    {
+        $this->rollDeadline = $rollDeadline;
         return $this;
     }
 

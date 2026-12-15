@@ -39,7 +39,7 @@ class TournamentRegistrationService
             );
         }
 
-        if ($tournament->getStatus() !== 'registration') {
+        if (!in_array($tournament->getStatus(), ['registration', 'checkin'], true)) {
             throw new ApiException(
                 'REGISTRATION_CLOSED',
                 'Registration for this tournament is closed',
@@ -139,6 +139,10 @@ class TournamentRegistrationService
         $registration->setLeagueofgraphsUrl($links['leagueOfGraphs']);
         $registration->setDpmUrl($links['dpm']);
         $registration->setIsCaptainWilling($captainWilling);
+        if ($tournament->getStatus() === 'checkin') {
+            $registration->setCheckinStatus('confirmed');
+            $registration->setCheckedInAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        }
 
         $this->em->persist($registration);
         $this->em->flush();

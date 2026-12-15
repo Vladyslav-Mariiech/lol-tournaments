@@ -57,6 +57,18 @@ class RegistrationAdminController extends AbstractController
             $registration->setIsCaptainWilling((bool) $payload['isCaptainWilling']);
         }
 
+        if (array_key_exists('checkinStatus', $payload)) {
+            $nextStatus = (string) $payload['checkinStatus'];
+            if (in_array($nextStatus, ['pending', 'confirmed', 'standby'], true)) {
+                $registration->setCheckinStatus($nextStatus);
+                if ($nextStatus === 'confirmed') {
+                    $registration->setCheckedInAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+                } else {
+                    $registration->setCheckedInAt(null);
+                }
+            }
+        }
+
         if (array_key_exists('customCost', $payload)) {
             $rawCost = $payload['customCost'];
             if ($rawCost === null || $rawCost === '') {
@@ -85,6 +97,8 @@ class RegistrationAdminController extends AbstractController
             'id' => $registration->getId(),
             'lolRank' => $registration->getLolRank(),
             'isCaptainWilling' => $registration->isCaptainWilling(),
+            'checkinStatus' => $registration->getCheckinStatus(),
+            'checkedInAt' => $registration->getCheckedInAt()?->format(\DateTimeInterface::ATOM),
             'customCost' => $registration->getCustomCost(),
             'cost' => $tournament ? $rankResolver->getRegistrationCost($tournament, $registration) : ($registration->getCustomCost() ?? 0),
             'username' => $registration->getUser()?->getUsername(),
@@ -98,10 +112,6 @@ class RegistrationAdminController extends AbstractController
         EntityManagerInterface $em,
         TournamentEventPublisher $eventPublisher,
     ): JsonResponse {
-        if (!$this->isAdminUser($user)) {
-            return $this->json(['error' => 'Forbidden'], 403);
-        }
-
         $regRepo = $em->getRepository(TournamentRegistration::class);
         $registration = $regRepo->find($id);
         if (!$registration) {
@@ -182,6 +192,16 @@ class RegistrationAdminController extends AbstractController
                 $affected++;
             } elseif ($action === 'reset_cost') {
                 $reg->setCustomCost(null);
+                $affected++;
+            } elseif ($action === 'confirm_checkin') {
+                $reg->setCheckinStatus('confirmed');
+                if ($reg->getCheckedInAt() === null) {
+                    $reg->setCheckedInAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+                }
+                $affected++;
+            } elseif ($action === 'move_standby') {
+                $reg->setCheckinStatus('standby');
+                $reg->setCheckedInAt(null);
                 $affected++;
             }
         }

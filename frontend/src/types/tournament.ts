@@ -1,3 +1,12 @@
+export type CheckinStatus = 'pending' | 'confirmed' | 'standby'
+
+export interface CheckinStats {
+  total: number
+  confirmed: number
+  pending: number
+  standby: number
+}
+
 export interface Tournament {
   id: number
   name: string
@@ -27,6 +36,8 @@ export interface LolAccount {
   riotId: string
   region: string
   lolRank: string | null
+  profileIconId?: number | null
+  summonerLevel?: number | null
   isPrimary: boolean
   isUnlinked: boolean
 }
@@ -52,7 +63,10 @@ export interface MyRegistration {
   tierSlug?: string
   secondaryAccounts?: { riotId: string; region?: string; lolRank?: string | null }[]
   isCaptainWilling: boolean
+  checkinStatus?: CheckinStatus
+  checkedInAt?: string | null
   links: SocialStatLinks
+  stats?: PlayerRiotStats | null
   registeredAt: string
 }
 
@@ -66,6 +80,10 @@ export interface MyTeamSummary {
 
 export interface TournamentHub extends Tournament {
   registeredTeams: number
+  draftLobbyPhase?: string
+  checkinStats?: CheckinStats
+  checkinOpensAt?: string | null
+  checkinDeadline?: string | null
   draftMode: 'budget' | 'free'
   teamBudget: number | null
   isRegistered: boolean
@@ -119,6 +137,8 @@ export interface LobbyParticipant {
   }
   lolRank: string | null
   isCaptainWilling: boolean
+  checkinStatus?: CheckinStatus
+  checkedInAt?: string | null
   links: SocialStatLinks
   riotId?: string | null
   region?: string | null
@@ -157,6 +177,8 @@ export interface DraftTeamSummary {
   name: string
   seedOrder: number
   rollValue: number | null
+  tieGroup?: string | null
+  isReady?: boolean
   captainCost: number
   picksCost?: number
   totalSpent: number
