@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { MyRegistration, TournamentHub } from '@/types/tournament'
 
@@ -13,9 +14,42 @@ const emit = defineEmits<{
   openRegister: []
   toggleCaptain: [reg: MyRegistration]
   withdraw: [reg: MyRegistration]
+  confirmCheckin: []
+  cancelCheckin: []
 }>()
 
-const { t } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n({ useScope: 'global' })
+
+const isCheckinOpen = computed(() =>
+  ['registration', 'checkin'].includes(props.hub.status),
+)
+
+const isCheckinPhase = computed(() => props.hub.status === 'checkin')
+
+const isPreDraftLobbyOpen = computed(() =>
+  ['checking_ranks', 'rolling_ties', 'ready_check'].includes(props.hub.draftLobbyPhase ?? ''),
+)
+
+const myCheckinState = computed<'confirmed' | 'standby' | 'pending'>(() => {
+  const regs = props.hub.myRegistrations ?? []
+  if (regs.length === 0) return 'pending'
+  if (regs.some((r) => r.checkinStatus === 'standby')) return 'standby'
+  if (regs.every((r) => r.checkinStatus === 'confirmed')) return 'confirmed'
+  return 'pending'
+})
+
+const formattedDeadline = computed(() => {
+  if (!props.hub.checkinDeadline) return null
+  const parsed = new Date(props.hub.checkinDeadline)
+  if (Number.isNaN(parsed.getTime())) return null
+  const intlLocale = locale.value === 'en' ? 'en-US' : 'ru-RU'
+  return new Intl.DateTimeFormat(intlLocale, {
+    day: 'numeric',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(parsed)
+})
 
 function handleWithdraw(reg: MyRegistration) {
   if (!window.confirm(t('tournamentHub.banner.withdrawConfirm'))) return
@@ -34,6 +68,21 @@ function handleWithdraw(reg: MyRegistration) {
       <button type="button" class="crimson-btn" @click="emit('login')">
         {{ t('tournamentHub.banner.loginDiscord') }}
       </button>
+    </template>
+
+    <!-- Преддрафтовое лобби -->
+    <template v-else-if="isPreDraftLobbyOpen">
+      <div class="action-copy">
+        <div class="live-indicator">
+          <span class="live-dot"></span>
+          <span>{{ t('tournamentHub.banner.preDraftBadge') }}</span>
+        </div>
+        <p>{{ t('tournamentHub.banner.preDraftDesc') }}</p>
+      </div>
+
+      <router-link :to="`/tournaments/${props.hub.id}/draft`" class="crimson-btn">
+        {{ t('tournamentHub.banner.enterPreDraftLobby') }}
+      </router-link>
     </template>
 
     <!-- Активный драфт -->
@@ -99,12 +148,79 @@ function handleWithdraw(reg: MyRegistration) {
       </router-link>
     </template>
 
-    <!-- Стадия регистрации -->
+    <!-- Стадия регистрации / Check-in / закрытой регистрации -->
     <template v-else>
       <div v-if="props.hub.isRegistered" class="my-regs-block">
         <div class="reg-confirmed-head">
-          <span class="check-pill">✓ {{ t('tournamentHub.banner.registeredBadge') }}</span>
+          <span class="check-pill">
+            <svg class="ui-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3.2 8.4L6.4 11.6L12.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            {{ t('tournamentHub.banner.registeredBadge') }}
+          </span>
           <span class="muted-hint">{{ t('tournamentHub.banner.registeredHint') }}</span>
+        </div>
+
+        <!-- Карточка Check-in игрока -->
+        <div
+          class="checkin-box"
+          :class="[
+            myCheckinState,
+            { 'phase-urgent': isCheckinPhase && myCheckinState === 'pending' },
+          ]"
+        >
+          <div class="checkin-copy">
+            <div class="checkin-title-row">
+              <strong>
+                {{
+                  myCheckinState === 'confirmed'
+                    ? t('tournamentHub.checkin.confirmedTitle')
+                    : myCheckinState === 'standby'
+                      ? t('tournamentHub.checkin.standbyTitle')
+                      : isCheckinPhase
+                        ? t('tournamentHub.checkin.openTitle')
+                        : t('tournamentHub.checkin.earlyTitle')
+                }}
+              </strong>
+              <span v-if="formattedDeadline && myCheckinState === 'pending'" class="deadline-chip">
+                {{ t('tournamentHub.checkin.deadlineTag', { time: formattedDeadline }) }}
+              </span>
+            </div>
+            <p>
+              {{
+                myCheckinState === 'confirmed'
+                  ? t('tournamentHub.checkin.confirmedDesc')
+                  : myCheckinState === 'standby'
+                    ? t('tournamentHub.checkin.standbyDesc')
+                    : isCheckinPhase
+                      ? t('tournamentHub.checkin.openDesc')
+                      : t('tournamentHub.checkin.earlyDesc')
+              }}
+            </p>
+          </div>
+
+          <button
+            v-if="myCheckinState === 'pending' && isCheckinOpen"
+            type="button"
+            class="checkin-confirm-btn"
+            :disabled="props.isMutating"
+            @click="emit('confirmCheckin')"
+          >
+            <svg class="ui-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M3.2 8.4L6.4 11.6L12.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            {{ t('tournamentHub.checkin.confirmBtn') }}
+          </button>
+
+          <button
+            v-else-if="myCheckinState === 'confirmed' && isCheckinOpen"
+            type="button"
+            class="checkin-undo-btn"
+            :disabled="props.isMutating"
+            @click="emit('cancelCheckin')"
+          >
+            {{ t('tournamentHub.checkin.cancelMyBtn') }}
+          </button>
         </div>
 
         <div class="my-regs-list">
@@ -142,7 +258,7 @@ function handleWithdraw(reg: MyRegistration) {
         </div>
       </div>
 
-      <div v-else class="join-prompt">
+      <div v-else-if="props.hub.status === 'registration'" class="join-prompt">
         <div class="action-copy">
           <strong>{{ t('tournamentHub.banner.openRegTitle') }}</strong>
           <p>{{ t('tournamentHub.banner.openRegDesc') }}</p>
@@ -150,6 +266,11 @@ function handleWithdraw(reg: MyRegistration) {
         <button type="button" class="crimson-btn" @click="emit('openRegister')">
           {{ t('tournamentHub.banner.registerNow') }}
         </button>
+      </div>
+
+      <div v-else class="action-copy">
+        <strong>{{ t('tournamentHub.checkin.regClosedTitle') }}</strong>
+        <p>{{ t('tournamentHub.checkin.regClosedDesc') }}</p>
       </div>
     </template>
   </div>
@@ -165,6 +286,11 @@ function handleWithdraw(reg: MyRegistration) {
   flex-direction: column;
   align-items: stretch;
   gap: 16px;
+}
+
+.status-card.checkin {
+  border-color: rgba(216, 195, 165, 0.28);
+  background: rgba(14, 12, 22, 0.94);
 }
 
 .status-card.draft,
@@ -222,7 +348,16 @@ function handleWithdraw(reg: MyRegistration) {
   color: #9892a6;
 }
 
+.ui-svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
 .check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.1em;
@@ -232,6 +367,113 @@ function handleWithdraw(reg: MyRegistration) {
   background: rgba(52, 211, 153, 0.14);
   color: #34d399;
   border: 1px solid rgba(52, 211, 153, 0.35);
+}
+
+.checkin-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.checkin-box.phase-urgent {
+  background: rgba(216, 195, 165, 0.05);
+  border-color: rgba(216, 195, 165, 0.28);
+}
+
+.checkin-box.confirmed {
+  background: rgba(16, 185, 129, 0.09);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+
+.checkin-box.standby {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(248, 113, 113, 0.38);
+}
+
+.checkin-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.checkin-title-row strong {
+  font-size: 13px;
+  color: #f4f1f8;
+}
+
+.checkin-box.confirmed .checkin-title-row strong {
+  color: #6ee7b7;
+}
+
+.checkin-box.standby .checkin-title-row strong {
+  color: #fca5a5;
+}
+
+.deadline-chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(245, 158, 11, 0.18);
+  color: #fcd34d;
+}
+
+.checkin-copy p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #a59eb5;
+}
+
+.checkin-confirm-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  border: 1px solid rgba(216, 195, 165, 0.42);
+  background: rgba(216, 195, 165, 0.12);
+  color: #f4f1f8;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.checkin-confirm-btn:hover:not(:disabled) {
+  background: rgba(216, 195, 165, 0.2);
+  border-color: rgba(216, 195, 165, 0.65);
+}
+
+.checkin-undo-btn {
+  align-self: flex-start;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: #9892a6;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.checkin-undo-btn:hover:not(:disabled) {
+  color: #f4f1f8;
+  border-color: rgba(255, 255, 255, 0.26);
+}
+
+.checkin-confirm-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 .my-regs-list {

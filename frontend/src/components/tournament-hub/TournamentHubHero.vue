@@ -33,6 +33,7 @@ const localizedStatus = computed(() => {
   const status = props.hub.status || 'registration'
   const map: Record<string, string> = {
     registration: t('tournaments.statuses.registration'),
+    checkin: t('tournaments.statuses.checkin'),
     closed: t('tournaments.statuses.closed'),
     draft: t('tournaments.statuses.draft'),
     drafting: t('tournaments.statuses.drafting'),
@@ -215,6 +216,12 @@ const fillPercent = computed(() => {
   background: rgba(52, 211, 153, 0.13);
   color: #6ee7b7;
   border: 1px solid rgba(52, 211, 153, 0.32);
+}
+
+.status-pill.checkin {
+  background: rgba(245, 158, 11, 0.16);
+  color: #fcd34d;
+  border-color: rgba(245, 158, 11, 0.45);
 }
 
 .status-pill.draft,

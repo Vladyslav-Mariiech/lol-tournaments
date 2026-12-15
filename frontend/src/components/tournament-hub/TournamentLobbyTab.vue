@@ -403,6 +403,21 @@ function getRoleBadgeTitle(p: any, role: string): string {
                       <span v-if="props.currentUserId === p.user.id" class="me-badge">
                         {{ t('tournamentHub.lobby.meBadge') }}
                       </span>
+                      <span
+                        v-if="p.checkinStatus === 'confirmed'"
+                        class="ci-row-badge confirmed"
+                      >
+                        <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <path d="M3.2 8.4L6.4 11.6L12.8 4.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                        {{ t('tournamentHub.checkin.badgeConfirmed') }}
+                      </span>
+                      <span
+                        v-else-if="p.checkinStatus === 'standby'"
+                        class="ci-row-badge standby"
+                      >
+                        {{ t('tournamentHub.checkin.badgeStandby') }}
+                      </span>
                     </div>
                     <div v-if="getDiscordTag(p)" class="discord-sub-row">
                       <svg class="discord-mini-icon" viewBox="0 0 24 24" aria-hidden="true">
@@ -1157,5 +1172,27 @@ function getRoleBadgeTitle(p: any, role: string): string {
   padding: 0 6px;
   min-width: 44px;
   text-align: center;
+}
+
+.ci-row-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+}
+
+.ci-row-badge.confirmed {
+  background: rgba(16, 185, 129, 0.15);
+  color: #6ee7b7;
+  border: 1px solid rgba(52, 211, 153, 0.3);
+}
+
+.ci-row-badge.standby {
+  background: rgba(239, 68, 68, 0.14);
+  color: #fca5a5;
+  border: 1px solid rgba(248, 113, 113, 0.3);
 }
 </style>

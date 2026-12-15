@@ -67,7 +67,12 @@ const timelineSteps = computed(() => [
   <div class="stage-stepper" :class="props.orientation">
     <template v-for="(step, idx) in timelineSteps" :key="step.num">
       <div class="step-item" :class="{ active: step.active, done: step.done }">
-        <span class="step-num">{{ step.done ? '✓' : step.num }}</span>
+        <span class="step-num">
+          <svg v-if="step.done" width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <path d="M3.2 8.4L6.4 11.6L12.8 4.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+          </svg>
+          <template v-else>{{ step.num }}</template>
+        </span>
         <div class="step-text">
           <div class="step-head-inline">
             <strong>{{ step.title }}</strong>
