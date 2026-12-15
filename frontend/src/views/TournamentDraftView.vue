@@ -26,9 +26,17 @@ const state = computed<DraftState | null>({
   },
 })
 
-const isLoading = computed(() => state.value === null)
+const isFetching = ref(false)
+const isLoading = computed(() => isFetching.value && state.value === null)
 const isBusy = ref(false)
 const errorMsg = ref('')
+
+const isPreDraftLobby = computed(() => {
+  if (!state.value) return false
+  if (!state.value.initialized) return true
+  const phase = state.value.lobbyPhase ?? state.value.tournament?.draftLobbyPhase ?? 'live'
+  return phase !== 'live'
+})
 
 const {
   isMuted: localMuted,
@@ -47,6 +55,7 @@ function toggleMute() {
 async function fetchDraftState(silent = false) {
   try {
     if (!silent) {
+      isFetching.value = true
       errorMsg.value = ''
     }
     const res = await fetch(`/api/tournaments/${tournamentId}/draft`, {
@@ -59,6 +68,10 @@ async function fetchDraftState(silent = false) {
   } catch (e: unknown) {
     if (!silent) {
       errorMsg.value = e instanceof Error ? e.message : t('draft.errors.networkError')
+    }
+  } finally {
+    if (!silent) {
+      isFetching.value = false
     }
   }
 }
@@ -81,19 +94,19 @@ watch(
   },
 )
 
-async function startDraft(payload: StartDraftPayload) {
+async function postDraftAction(path: string, body?: Record<string, unknown>, fallbackError?: string) {
   try {
     isBusy.value = true
     errorMsg.value = ''
-    const res = await fetch(`/api/tournaments/${tournamentId}/draft/init`, {
+    const res = await fetch(`/api/tournaments/${tournamentId}/draft${path}`, {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(body ?? {}),
     })
     const data = await res.json()
     if (!res.ok) {
-      errorMsg.value = data.error || t('draft.errors.initFailed')
+      errorMsg.value = data.error || fallbackError || t('draft.errors.initFailed')
       return
     }
     state.value = data
@@ -102,26 +115,33 @@ async function startDraft(payload: StartDraftPayload) {
   }
 }
 
+async function startDraft(payload: StartDraftPayload) {
+  await postDraftAction('/init', payload as unknown as Record<string, unknown>, t('draft.errors.initFailed'))
+}
+
+async function advanceRankCheck() {
+  await postDraftAction('/advance-rank-check', {}, t('draft.errors.initFailed'))
+}
+
+async function rollTieBreaker(payload: { teamId?: number; rollAll?: boolean; rerollGroup?: string }) {
+  await postDraftAction('/roll', payload, t('draft.errors.initFailed'))
+}
+
+async function toggleCaptainReady(payload: { teamId?: number; isReady: boolean }) {
+  await postDraftAction('/ready', payload, t('draft.errors.initFailed'))
+}
+
+async function reorderSeeds(teamIds: number[]) {
+  await postDraftAction('/reorder-seeds', { teamIds }, t('draft.errors.initFailed'))
+}
+
+async function launchLiveDraft(force = false) {
+  await postDraftAction('/launch', { force }, t('draft.errors.initFailed'))
+}
+
 async function pickPlayer(player: PoolPlayer) {
   if (!player.canAfford || isBusy.value) return
-  try {
-    isBusy.value = true
-    errorMsg.value = ''
-    const res = await fetch(`/api/tournaments/${tournamentId}/draft/pick`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ registrationId: player.id }),
-    })
-    const data = await res.json()
-    if (!res.ok) {
-      errorMsg.value = data.error || t('draft.errors.pickFailed')
-      return
-    }
-    state.value = data
-  } finally {
-    isBusy.value = false
-  }
+  await postDraftAction('/pick', { registrationId: player.id }, t('draft.errors.pickFailed'))
 }
 
 async function assignMemberRole(payload: {
@@ -130,47 +150,18 @@ async function assignMemberRole(payload: {
   role: CanonicalRole
 }) {
   if (isBusy.value) return
-  try {
-    isBusy.value = true
-    errorMsg.value = ''
-    const res = await fetch(
-      `/api/tournaments/${tournamentId}/draft/teams/${payload.teamId}/assign-role`,
-      {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          registrationId: payload.registrationId,
-          role: payload.role,
-        }),
-      },
-    )
-    const data = await res.json()
-    if (!res.ok) {
-      errorMsg.value = data.error || t('draft.errors.pickFailed')
-      return
-    }
-    state.value = data
-  } finally {
-    isBusy.value = false
-  }
+  await postDraftAction(
+    `/teams/${payload.teamId}/assign-role`,
+    {
+      registrationId: payload.registrationId,
+      role: payload.role,
+    },
+    t('draft.errors.pickFailed'),
+  )
 }
 
 async function triggerAutoPick(completeAll: boolean) {
-  try {
-    isBusy.value = true
-    errorMsg.value = ''
-    const res = await fetch(`/api/tournaments/${tournamentId}/draft/auto-pick`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ completeAll }),
-    })
-    const data = await res.json()
-    if (res.ok) state.value = data
-  } finally {
-    isBusy.value = false
-  }
+  await postDraftAction('/auto-pick', { completeAll }, t('draft.errors.pickFailed'))
 }
 
 async function resetDraft() {
@@ -201,7 +192,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="draft-page" :class="{ 'is-setup': state && !state.initialized }">
+  <div class="draft-page" :class="{ 'is-setup': isPreDraftLobby }">
     <main class="arena-shell">
       <div v-if="errorMsg" class="error-banner">{{ errorMsg }}</div>
       <div
@@ -228,13 +219,20 @@ onMounted(async () => {
       </div>
 
       <DraftLobbySetup
-        v-else-if="state && !state.initialized"
+        v-else-if="state && isPreDraftLobby"
         :tournament-id="tournamentId"
         :state="state"
+        :current-user-id="authStore.user?.id"
         :is-admin="Boolean(state.canManage)"
         :is-busy="isBusy"
         :is-realtime-connected="isRealtimeConnected"
         @start="startDraft"
+        @advance-rank-check="advanceRankCheck"
+        @roll="rollTieBreaker"
+        @toggle-ready="toggleCaptainReady"
+        @reorder-seeds="reorderSeeds"
+        @launch="launchLiveDraft"
+        @reset="resetDraft"
       />
 
       <DraftLiveArena
@@ -318,12 +316,6 @@ onMounted(async () => {
   margin-bottom: 10px;
   font-size: 13px;
   flex-shrink: 0;
-}
-
-.loading-box {
-  padding: 40px;
-  text-align: center;
-  color: var(--muted);
 }
 
 @media (max-width: 1024px) {
