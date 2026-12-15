@@ -490,9 +490,17 @@ onMounted(async () => {
 
           <div v-if="canManageTournament" class="sidebar-card admin-mod-card">
             <div class="admin-mod-head">
-              <span class="sidebar-card-title" style="margin-bottom: 0">
-                {{ t('tournamentNav.registrations') }}
-              </span>
+              <div class="staff-title-group">
+                <span class="sidebar-card-title" style="margin-bottom: 0">
+                  {{ t('tournamentNav.registrations') }}
+                </span>
+                <span class="staff-only-badge">
+                  <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                    <path d="M8 1.8L13.2 3.9V7.7C13.2 11.1 11 13.7 8 14.6C5 13.7 2.8 11.1 2.8 7.7V3.9L8 1.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                  </svg>
+                  {{ t('tournamentHub.staffBadge') }}
+                </span>
+              </div>
               <span class="admin-mod-badge">{{ participants.length }}</span>
             </div>
             <p class="admin-mod-desc">{{ t('tournamentHub.adminModerationDesc') }}</p>

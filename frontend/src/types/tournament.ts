@@ -36,6 +36,8 @@ export interface LolAccount {
   riotId: string
   region: string
   lolRank: string | null
+  profileIconId?: number | null
+  summonerLevel?: number | null
   isPrimary: boolean
   isUnlinked: boolean
 }
@@ -64,6 +66,7 @@ export interface MyRegistration {
   checkinStatus?: CheckinStatus
   checkedInAt?: string | null
   links: SocialStatLinks
+  stats?: PlayerRiotStats | null
   registeredAt: string
 }
 

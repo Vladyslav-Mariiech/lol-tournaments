@@ -51,6 +51,26 @@ const formattedDeadline = computed(() => {
   }).format(parsed)
 })
 
+function getProfileIconUrl(iconId?: number | null): string {
+  const id = iconId && iconId > 0 ? iconId : 29
+  return `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/${id}.jpg`
+}
+
+function splitRiotId(riotId?: string): { gameName: string; tagLine: string | null } {
+  const raw = (riotId || '').trim()
+  const hashIdx = raw.indexOf('#')
+  if (hashIdx === -1) return { gameName: raw, tagLine: null }
+  return {
+    gameName: raw.slice(0, hashIdx),
+    tagLine: raw.slice(hashIdx),
+  }
+}
+
+function formatRegionTag(region?: string): string {
+  const r = (region || '').trim().toUpperCase()
+  return r.replace(/[0-9]+$/, '')
+}
+
 function handleWithdraw(reg: MyRegistration) {
   if (!window.confirm(t('tournamentHub.banner.withdrawConfirm'))) return
   emit('withdraw', reg)
@@ -225,9 +245,27 @@ function handleWithdraw(reg: MyRegistration) {
 
         <div class="my-regs-list">
           <div v-for="reg in props.hub.myRegistrations" :key="reg.id" class="my-reg-chip">
-            <div class="reg-identity">
-              <strong v-if="reg.riotId" class="reg-riot-id">{{ reg.riotId }}</strong>
-              <span class="reg-rank">{{ reg.lolRank }}</span>
+            <div class="reg-profile-row">
+              <div class="summoner-avatar-wrap">
+                <img
+                  :src="getProfileIconUrl(reg.stats?.profileIconId)"
+                  :alt="reg.riotId || 'Summoner'"
+                  class="summoner-avatar"
+                />
+                <span v-if="reg.stats?.summonerLevel" class="summoner-lvl">
+                  {{ reg.stats.summonerLevel }}
+                </span>
+              </div>
+
+              <div class="reg-identity">
+                <div class="reg-name-line">
+                  <strong v-if="reg.riotId" class="reg-riot-id">
+                    {{ splitRiotId(reg.riotId).gameName }}<span v-if="splitRiotId(reg.riotId).tagLine" class="reg-tag">{{ splitRiotId(reg.riotId).tagLine }}</span>
+                  </strong>
+                  <span v-if="reg.region" class="reg-region-pill">{{ formatRegionTag(reg.region) }}</span>
+                </div>
+                <span class="reg-rank">{{ reg.lolRank }}</span>
+              </div>
             </div>
 
             <div class="reg-controls">
@@ -238,11 +276,22 @@ function handleWithdraw(reg: MyRegistration) {
                 :disabled="props.isMutating"
                 @click="emit('toggleCaptain', reg)"
               >
-                {{
-                  reg.isCaptainWilling
-                    ? t('tournamentHub.banner.captainWillingOn')
-                    : t('tournamentHub.banner.captainWillingOff')
-                }}
+                <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 2.1L9.75 5.65L13.67 6.22L10.83 8.98L11.5 12.88L8 11.04L4.5 12.88L5.17 8.98L2.33 6.22L6.25 5.65L8 2.1Z"
+                    :fill="reg.isCaptainWilling ? 'currentColor' : 'none'"
+                    stroke="currentColor"
+                    stroke-width="1.4"
+                    stroke-linejoin="round"
+                  />
+                </svg>
+                <span>
+                  {{
+                    reg.isCaptainWilling
+                      ? t('tournamentHub.banner.captainWillingOn')
+                      : t('tournamentHub.banner.captainWillingOff')
+                  }}
+                </span>
               </button>
 
               <button
@@ -484,30 +533,97 @@ function handleWithdraw(reg: MyRegistration) {
 
 .my-reg-chip {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  background: rgba(7, 6, 11, 0.72);
+  flex-direction: column;
+  gap: 11px;
+  background: rgba(7, 6, 11, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.09);
-  padding: 10px 14px;
+  padding: 12px 13px;
+  border-radius: 10px;
+}
+
+.reg-profile-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+
+.summoner-avatar-wrap {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+}
+
+.summoner-avatar {
+  width: 42px;
+  height: 42px;
   border-radius: 9px;
+  object-fit: cover;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  display: block;
+}
+
+.summoner-lvl {
+  position: absolute;
+  bottom: -4px;
+  right: -4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #14121d;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f4f1f8;
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1.2;
 }
 
 .reg-identity {
   display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.reg-name-line {
+  display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+  min-width: 0;
 }
 
 .reg-riot-id {
-  font-size: 13px;
+  font-size: 13.5px;
+  font-weight: 700;
   color: #f4f1f8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.reg-tag {
+  font-weight: 500;
+  color: #8c859c;
+  margin-left: 1px;
+}
+
+.reg-region-pill {
+  flex-shrink: 0;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #b8b2c7;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .reg-rank {
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   color: #d8c3a5;
 }
 
@@ -519,6 +635,9 @@ function handleWithdraw(reg: MyRegistration) {
 }
 
 .cap-switch-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid rgba(255, 255, 255, 0.12);
   color: #9892a6;
