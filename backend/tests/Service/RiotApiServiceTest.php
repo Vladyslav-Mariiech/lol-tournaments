@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace App\Tests\Service;
 
 use App\Service\RiotApiService;
+use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
+#[TestDox('Интеграция с Riot API и внешними трекерами (RiotApiService)')]
 final class RiotApiServiceTest extends TestCase
 {
+    #[TestDox('Генерация ссылок на OP.GG, LeagueOfGraphs и DPM с кодированием символов и регионов')]
     public function testBuildExternalLinksMapsRegionSlugsAndEncodesSpecialCharacters(): void
     {
         $service = new RiotApiService(
@@ -35,6 +38,7 @@ final class RiotApiServiceTest extends TestCase
         );
     }
 
+    #[TestDox('Некорректный формат Riot ID отклоняется без HTTP-запросов к Riot API')]
     public function testGetPlayerDataRejectsMalformedRiotIdWithoutHttpRequests(): void
     {
         $httpClient = $this->createMock(HttpClientInterface::class);
@@ -46,6 +50,7 @@ final class RiotApiServiceTest extends TestCase
         self::assertNull($service->getPlayerData('Too#Many#Tags', 'euw1'));
     }
 
+    #[TestDox('Возвращает null, если аккаунт не найден в Riot API (HTTP 404)')]
     public function testGetPlayerDataReturnsNullWhenRiotAccountEndpointReturns404(): void
     {
         $response = $this->createStub(ResponseInterface::class);

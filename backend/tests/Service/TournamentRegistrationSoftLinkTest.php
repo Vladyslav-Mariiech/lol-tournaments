@@ -17,10 +17,12 @@ use App\Service\Tournament\RegistrationSyncService;
 use App\Service\TournamentRegistrationService;
 use App\Service\UserAccountService;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
+#[TestDox('Мягкая привязка Riot ID и лёгкие твинки (TournamentRegistrationService / UserAccountService)')]
 final class TournamentRegistrationSoftLinkTest extends TestCase
 {
     private function setEntityId(object $entity, int $id): void
@@ -29,6 +31,7 @@ final class TournamentRegistrationSoftLinkTest extends TestCase
         $ref->setValue($entity, $id);
     }
 
+    #[TestDox('Мягкая привязка разрешает один Riot ID разным игрокам, но блокирует дубль у одного пользователя')]
     public function testSoftLinkingAllowsSameRiotIdAcrossDifferentUsersButBlocksDuplicateOnSameUser(): void
     {
         $riotApi = $this->createStub(RiotApiService::class);
@@ -97,6 +100,7 @@ final class TournamentRegistrationSoftLinkTest extends TestCase
         $service->linkAccount($userB, 'SharedMain#EUW', 'euw1', false);
     }
 
+    #[TestDox('Лёгкие твинки не сохраняются в профиль и корректно обрабатывают отсутствие данных Riot API')]
     public function testLightweightAltAccountsSkipProfilePersistenceAndHandleMissingRiotData(): void
     {
         $tournament = new Tournament();
@@ -203,6 +207,7 @@ final class TournamentRegistrationSoftLinkTest extends TestCase
         self::assertSame('Unranked', $alts[1]['lolRank']);
     }
 
+    #[TestDox('Повторная регистрация основного Riot ID в одном турнире блокируется')]
     public function testDuplicatePrimaryRiotIdInSameTournamentIsBlocked(): void
     {
         $tournament = new Tournament();
@@ -257,6 +262,7 @@ final class TournamentRegistrationSoftLinkTest extends TestCase
         }
     }
 
+    #[TestDox('Принудительная отвязка админом снимает аккаунт у нарушителя и повышает запасной')]
     public function testForceUnlinkByAdminUnlinksTargetAndPromotesBackupAccount(): void
     {
         $offender = new User();

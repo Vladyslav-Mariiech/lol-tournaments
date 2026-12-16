@@ -16,6 +16,7 @@ use App\Service\TournamentRegistrationService;
 use App\Service\UserAccountService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
+use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
 use Symfony\Component\HttpFoundation\Request;
@@ -23,6 +24,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Mercure\HubInterface;
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 
+#[TestDox('HTTP-контракты регистрации и модерации конфликтов (Controllers)')]
 final class RegistrationEndpointsTest extends TestCase
 {
     private function setEntityId(object $entity, int $id): void
@@ -47,6 +49,7 @@ final class RegistrationEndpointsTest extends TestCase
         return $container;
     }
 
+    #[TestDox('POST /register требует авторизации (401 AUTH_REQUIRED)')]
     public function testRegisterRequiresAuthentication(): void
     {
         $controller = new TournamentController();
@@ -63,6 +66,7 @@ final class RegistrationEndpointsTest extends TestCase
         self::assertSame('AUTH_REQUIRED', $data['code']);
     }
 
+    #[TestDox('POST /register регистрирует аккаунты (201 Created) и публикует событие в Mercure')]
     public function testRegisterReturnsCreatedAndPublishesMercureEvent(): void
     {
         $controller = new TournamentController();
@@ -98,6 +102,7 @@ final class RegistrationEndpointsTest extends TestCase
         self::assertSame(1, $data['totalRegistered']);
     }
 
+    #[TestDox('POST /register возвращает структурированную ошибку ApiException (code, error, params)')]
     public function testRegisterPropagatesApiExceptionPayload(): void
     {
         $controller = new TournamentController();
@@ -129,6 +134,7 @@ final class RegistrationEndpointsTest extends TestCase
         self::assertSame('Taken#EUW', $data['params']['riotId']);
     }
 
+    #[TestDox('Админская отвязка конфликта удаляет заявку нарушителя и отправляет событие в Mercure')]
     public function testAdminUnlinkConflictAccountRemovesOffenderEntryAndPublishesEvent(): void
     {
         $controller = new RegistrationAdminController();
@@ -204,6 +210,7 @@ final class RegistrationEndpointsTest extends TestCase
         self::assertTrue($data['unlinked']);
     }
 
+    #[TestDox('Админская отвязка конфликта отклоняет пользователя без прав управления турниром (403)')]
     public function testAdminUnlinkConflictAccountRejectsUnauthorizedUser(): void
     {
         $controller = new RegistrationAdminController();

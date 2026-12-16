@@ -63,7 +63,12 @@
         ],
         "post-update-cmd": [
             "@auto-scripts"
-        ]
+        ],
+        "test": "@php bin/phpunit --testdox",
+        "test:raw": "@php bin/phpunit",
+        "test:cov": "@php bin/phpunit --coverage-text --coverage-html tests/_reports/coverage",
+        "test:html": "@php bin/phpunit --testdox-html tests/_reports/spec.html",
+        "test:doc": "@php bin/generate-test-docs.php"
     },
     "conflict": {
         "symfony/symfony": "*"

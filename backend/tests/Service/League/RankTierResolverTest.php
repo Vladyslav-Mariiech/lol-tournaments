@@ -7,10 +7,13 @@ namespace App\Tests\Service\League;
 use App\Entity\Tournament;
 use App\Entity\TournamentRegistration;
 use App\Service\League\RankTierResolver;
+use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 
+#[TestDox('Определение рангов и расчёт стоимости игроков (RankTierResolver)')]
 final class RankTierResolverTest extends TestCase
 {
+    #[TestDox('Нормализация строковых рангов, слагов и числового порядка тиров')]
     public function testExtractTierSlugAndOrderNormalizeVariousRankFormats(): void
     {
         $resolver = new RankTierResolver();
@@ -30,6 +33,7 @@ final class RankTierResolverTest extends TestCase
         self::assertSame(10, $resolver->getTierOrder('Challenger (950 LP)'));
     }
 
+    #[TestDox('Расчёт стоимости в budget и free драфте с кастомной сеткой цен и customCost')]
     public function testBudgetAndFreeDraftCostCalculationWithOverrides(): void
     {
         $resolver = new RankTierResolver();

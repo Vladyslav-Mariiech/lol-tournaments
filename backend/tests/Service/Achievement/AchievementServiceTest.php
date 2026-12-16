@@ -16,8 +16,10 @@ use App\Service\Achievement\AchievementService;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use Doctrine\ORM\UnitOfWork;
+use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 
+#[TestDox('Система достижений и титулов игроков (AchievementService)')]
 final class AchievementServiceTest extends TestCase
 {
     private function setEntityId(object $entity, int $id): void
@@ -64,6 +66,7 @@ final class AchievementServiceTest extends TestCase
         return new AchievementService($em);
     }
 
+    #[TestDox('Достижение «Первый пик» выдаётся только за 1-й пик драфта и игнорирует ботов')]
     public function testOnDraftPickMadeUnlocksFirstOverallPickOnlyForPickOneAndSkipsBots(): void
     {
         $tournament = new Tournament();
@@ -113,6 +116,7 @@ final class AchievementServiceTest extends TestCase
         self::assertSame(10, $persisted[0]->getTournamentId());
     }
 
+    #[TestDox('После финала победители получают Champion, Finalist и Undefeated Run, а финалисты — Finalist')]
     public function testOnBracketCompletedAwardsChampionFinalistAndUndefeatedRun(): void
     {
         $tournament = new Tournament();
@@ -209,6 +213,7 @@ final class AchievementServiceTest extends TestCase
         );
     }
 
+    #[TestDox('Undefeated Run не выдаётся чемпиону, если он проигрывал матч в верхней сетке')]
     public function testOnBracketCompletedSkipsUndefeatedRunWhenChampionLostEarlierMatch(): void
     {
         $tournament = new Tournament();
@@ -269,6 +274,7 @@ final class AchievementServiceTest extends TestCase
         self::assertNotContains(AchievementService::CODE_UNDEFEATED_RUN, $codes);
     }
 
+    #[TestDox('Прогресс ветерана повышает ранг (bronze -> master) и сортирует значки по приоритету')]
     public function testSyncVeteranMilestoneEscalatesTiersAndSummaryOrdersBadges(): void
     {
         $user = $this->makeUser(41, 'VeteranPlayer');

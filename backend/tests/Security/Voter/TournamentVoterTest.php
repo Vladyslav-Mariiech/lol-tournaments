@@ -7,11 +7,13 @@ namespace App\Tests\Security\Voter;
 use App\Entity\Tournament;
 use App\Entity\User;
 use App\Security\Voter\TournamentVoter;
+use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\AccessDecisionManagerInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\VoterInterface;
 
+#[TestDox('Права доступа к турниру (TournamentVoter)')]
 final class TournamentVoterTest extends TestCase
 {
     private function setEntityId(object $entity, int $id): void
@@ -49,6 +51,7 @@ final class TournamentVoterTest extends TestCase
         return new TournamentVoter($adm);
     }
 
+    #[TestDox('Воздерживается на чужих атрибутах или сущностях и запрещает доступ анонимам')]
     public function testAbstainsOnUnsupportedAttributeOrSubjectAndDeniesAnonymous(): void
     {
         $voter = $this->makeVoter(['ROLE_OWNER']);
@@ -69,6 +72,7 @@ final class TournamentVoterTest extends TestCase
         );
     }
 
+    #[TestDox('Владелец и глобальный админ могут управлять и удалять любой турнир')]
     public function testOwnerAndAdminCanManageAndDeleteAnyTournament(): void
     {
         $creator = $this->makeUser(1, 'Creator');
@@ -89,6 +93,7 @@ final class TournamentVoterTest extends TestCase
         self::assertSame(VoterInterface::ACCESS_GRANTED, $adminVoter->vote($adminToken, $tournament, [TournamentVoter::DELETE]));
     }
 
+    #[TestDox('Создатель имеет полные права, соорганизатор — только управление, игрок — отказ')]
     public function testCreatorCoOrganizerAndRegularPlayerPermissions(): void
     {
         $creator = $this->makeUser(10, 'Organizer');

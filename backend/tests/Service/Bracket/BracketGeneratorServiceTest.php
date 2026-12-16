@@ -21,8 +21,10 @@ use Doctrine\ORM\Query;
 use Doctrine\ORM\Query\FilterCollection;
 use Doctrine\ORM\UnitOfWork;
 use Doctrine\Persistence\Mapping\RuntimeReflectionService;
+use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 
+#[TestDox('Генерация турнирной сетки и проведение матчей (BracketGeneratorService)')]
 final class BracketGeneratorServiceTest extends TestCase
 {
     private function setEntityId(object $entity, int $id): void
@@ -41,6 +43,7 @@ final class BracketGeneratorServiceTest extends TestCase
         return $team;
     }
 
+    #[TestDox('Стандартный посев распределяет сильных участников по разным половинам сетки')]
     public function testBuildStandardSeedOrderProducesBalancedBracket(): void
     {
         self::assertSame([1, 2], BracketGeneratorService::buildStandardSeedOrder(2));
@@ -48,6 +51,7 @@ final class BracketGeneratorServiceTest extends TestCase
         self::assertSame([1, 8, 4, 5, 2, 7, 3, 6], BracketGeneratorService::buildStandardSeedOrder(8));
     }
 
+    #[TestDox('Single Elimination на 3 команды автоматически проводит 1-й посев через BYE в финал')]
     public function testGenerateSingleEliminationWithThreeTeamsPropagatesByeToFinal(): void
     {
         $tournament = new Tournament();
@@ -158,6 +162,7 @@ final class BracketGeneratorServiceTest extends TestCase
         self::assertSame(3, $final->getBestOf());
     }
 
+    #[TestDox('Ввод счёта серии Bo3 продвигает победителя и отклоняет невалидный счёт')]
     public function testReportMatchScoreAdvancesWinnerAndRejectsInvalidScores(): void
     {
         $tournament = new Tournament();

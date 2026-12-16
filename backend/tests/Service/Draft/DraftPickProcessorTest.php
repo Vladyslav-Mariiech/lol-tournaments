@@ -14,10 +14,12 @@ use App\Service\Draft\DraftStateBuilder;
 use App\Service\League\RankTierResolver;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
+use PHPUnit\Framework\Attributes\TestDox;
 use PHPUnit\Framework\TestCase;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
+#[TestDox('Логика драфта и перестановка ролей в команде (DraftPickProcessor / DraftRoleResolver)')]
 final class DraftPickProcessorTest extends TestCase
 {
     private function setEntityId(object $entity, int $id): void
@@ -26,6 +28,7 @@ final class DraftPickProcessorTest extends TestCase
         $ref->setValue($entity, $id);
     }
 
+    #[TestDox('Нормализация сокращений ролей (jg, mid, adc, sup)')]
     public function testRoleResolverNormalizesCommonAliases(): void
     {
         $resolver = new DraftRoleResolver();
@@ -39,6 +42,7 @@ final class DraftPickProcessorTest extends TestCase
         self::assertNull($resolver->normalizeRole(null));
     }
 
+    #[TestDox('Перестановка ролей при переводе игрока на линию, занятую капитаном')]
     public function testAssignMemberRoleSwapsRolesWhenTargetSlotIsOccupiedByCaptain(): void
     {
         $tournament = new Tournament();
@@ -99,6 +103,7 @@ final class DraftPickProcessorTest extends TestCase
         self::assertSame('jungle', $team->getCaptainRole());
     }
 
+    #[TestDox('Несуществующая роль отклоняется с InvalidArgumentException')]
     public function testAssignMemberRoleRejectsInvalidRoleName(): void
     {
         $tournament = new Tournament();
