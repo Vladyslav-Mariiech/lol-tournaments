@@ -222,16 +222,6 @@ onUnmounted(() => {
           <router-link to="/drafter" class="top-link" active-class="is-active">
             {{ t('header.championDrafter') }}
           </router-link>
-
-          <button
-            type="button"
-            class="search-trigger-btn"
-            :title="t('header.commandPalette')"
-            @click="openPalette"
-          >
-            <span>{{ t('header.searchHint') }}</span>
-            <kbd>Ctrl K</kbd>
-          </button>
         </nav>
       </template>
     </div>
