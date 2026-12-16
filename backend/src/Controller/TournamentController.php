@@ -175,6 +175,8 @@ class TournamentController extends AbstractController
             'bannerUrl' => $tournament->getBannerUrl(),
             'draftMode' => $tournament->getDraftMode(),
             'teamBudget' => $tournament->getTeamBudget(),
+            'rankCosts' => $tournament->getRankCosts(),
+            'rules' => $tournament->getRules(),
             'isRegistered' => count($myRegistrations) > 0,
             'myRegistrations' => $myRegistrations,
             'myTeam' => $myTeam,

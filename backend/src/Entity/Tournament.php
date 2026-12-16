@@ -64,6 +64,9 @@ class Tournament
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $rankCosts = null;
 
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $rules = null;
+
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
     private ?User $createdBy = null;
@@ -259,6 +262,17 @@ class Tournament
     public function setRankCosts(?array $rankCosts): static
     {
         $this->rankCosts = $rankCosts;
+        return $this;
+    }
+
+    public function getRules(): ?array
+    {
+        return $this->rules;
+    }
+
+    public function setRules(?array $rules): static
+    {
+        $this->rules = $rules;
         return $this;
     }
 
