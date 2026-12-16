@@ -20,6 +20,7 @@ export interface Tournament {
   draftDate?: string | null
   startDate: string | null
   bannerUrl?: string | null
+  rules?: { ru?: string | null; en?: string | null } | null
   canManage?: boolean
 }
 

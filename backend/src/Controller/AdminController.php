@@ -607,6 +607,20 @@ class AdminController extends AbstractController
                 $tournament->setBannerUrl(mb_substr(trim((string) $rawBanner), 0, 512));
             }
         }
+
+        if (array_key_exists('rules', $payload)) {
+            $rawRules = $payload['rules'];
+            if ($rawRules === null) {
+                $tournament->setRules(null);
+            } elseif (is_array($rawRules)) {
+                $ru = isset($rawRules['ru']) && is_string($rawRules['ru']) ? trim($rawRules['ru']) : '';
+                $en = isset($rawRules['en']) && is_string($rawRules['en']) ? trim($rawRules['en']) : '';
+                $tournament->setRules(($ru !== '' || $en !== '') ? [
+                    'ru' => $ru !== '' ? $ru : null,
+                    'en' => $en !== '' ? $en : null,
+                ] : null);
+            }
+        }
     }
 
     private function parseDateField(mixed $rawValue, string $field): ?\DateTime
@@ -646,6 +660,7 @@ class AdminController extends AbstractController
             'draftMode' => $t->getDraftMode(),
             'teamBudget' => $t->getTeamBudget(),
             'bannerUrl' => $t->getBannerUrl(),
+            'rules' => $t->getRules(),
             'createdAt' => $t->getCreatedAt()?->format(\DateTimeInterface::ATOM),
         ];
     }

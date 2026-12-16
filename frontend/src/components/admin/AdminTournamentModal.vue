@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { resolveApiError } from '@/utils/apiError'
 import TournamentDateTimePicker from '@/components/tournaments/TournamentDateTimePicker.vue'
+import { DEFAULT_ACE_RULES_EN, DEFAULT_ACE_RULES_RU } from '@/constants/defaultTournamentRules'
 
 export interface AdminTournamentItem {
   id: number
@@ -19,6 +20,7 @@ export interface AdminTournamentItem {
   draftMode: string
   teamBudget: number | null
   bannerUrl: string | null
+  rules?: { ru?: string | null; en?: string | null } | null
   createdAt: string | null
 }
 
@@ -42,6 +44,7 @@ const isCustomCount = ref(false)
 const bannerMode = ref<'file' | 'url'>('file')
 const selectedFile = ref<File | null>(null)
 const objectPreviewUrl = ref<string | null>(null)
+const rulesEditorLang = ref<'ru' | 'en'>('ru')
 
 const form = ref({
   name: '',
@@ -54,6 +57,8 @@ const form = ref({
   draftMode: 'budget',
   teamBudget: 30,
   bannerUrl: '',
+  rulesRu: '',
+  rulesEn: '',
 })
 
 const isEditMode = computed(() => props.tournament !== null)
@@ -105,6 +110,8 @@ watch(
         draftMode: item.draftMode || 'budget',
         teamBudget: item.teamBudget ?? 30,
         bannerUrl: existingBanner,
+        rulesRu: item.rules?.ru ?? '',
+        rulesEn: item.rules?.en ?? '',
       }
     } else {
       isCustomCount.value = false
@@ -120,6 +127,8 @@ watch(
         draftMode: 'budget',
         teamBudget: 30,
         bannerUrl: '',
+        rulesRu: '',
+        rulesEn: '',
       }
     }
   },
@@ -156,6 +165,12 @@ function handleFileChange(event: Event) {
   if (file) {
     objectPreviewUrl.value = URL.createObjectURL(file)
   }
+}
+
+function fillAceRulesPreset() {
+  const budget = form.value.teamBudget || 43
+  form.value.rulesRu = DEFAULT_ACE_RULES_RU.replace('по умолчанию 43 очка', `${budget} очка(ов)`)
+  form.value.rulesEn = DEFAULT_ACE_RULES_EN.replace('default 43 points', `${budget} points`)
 }
 
 function clearBanner() {
@@ -245,6 +260,13 @@ async function saveTournament() {
       teamBudget:
         form.value.draftMode === 'budget' ? Math.max(1, Number(form.value.teamBudget) || 30) : null,
       bannerUrl: resolvedBannerUrl,
+        rules:
+          form.value.rulesRu.trim() || form.value.rulesEn.trim()
+            ? {
+                ru: form.value.rulesRu.trim() || null,
+                en: form.value.rulesEn.trim() || null,
+              }
+            : null,
     }
 
     const res = await fetch(url, {
@@ -466,6 +488,52 @@ onBeforeUnmount(revokeObjectPreview)
                 {{ t('modal.bannerClear') }}
               </button>
             </div>
+          </div>
+
+          <div class="field">
+            <div class="banner-head">
+              <span>{{ t('modal.rulesSection') }}</span>
+              <div class="mode-pills">
+                <button
+                  type="button"
+                  class="mode-pill"
+                  @click="fillAceRulesPreset"
+                >
+                  {{ t('modal.fillAcePresetBtn') }}
+                </button>
+                <button
+                  type="button"
+                  class="mode-pill"
+                  :class="{ active: rulesEditorLang === 'ru' }"
+                  @click="rulesEditorLang = 'ru'"
+                >
+                  RU
+                </button>
+                <button
+                  type="button"
+                  class="mode-pill"
+                  :class="{ active: rulesEditorLang === 'en' }"
+                  @click="rulesEditorLang = 'en'"
+                >
+                  EN
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              v-if="rulesEditorLang === 'ru'"
+              v-model="form.rulesRu"
+              rows="5"
+              class="rules-textarea"
+              :placeholder="t('modal.rulesPlaceholderRu')"
+            ></textarea>
+            <textarea
+              v-else
+              v-model="form.rulesEn"
+              rows="5"
+              class="rules-textarea"
+              :placeholder="t('modal.rulesPlaceholderEn')"
+            ></textarea>
           </div>
 
           <div class="modal-actions">
@@ -813,5 +881,24 @@ onBeforeUnmount(revokeObjectPreview)
   .count-custom-input {
     width: 100% !important;
   }
+}
+
+.rules-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 110px;
+  background: var(--bg-deep);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  padding: 10px 12px;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  font-family: inherit;
+  outline: none;
+}
+
+.rules-textarea:focus {
+  border-color: var(--accent-primary);
 }
 </style>

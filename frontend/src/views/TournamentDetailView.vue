@@ -12,6 +12,8 @@ import TournamentMyStatusBanner from '@/components/tournament-hub/TournamentMySt
 import TournamentStageTimeline from '@/components/tournament-hub/TournamentStageTimeline.vue'
 import TournamentLobbyTab from '@/components/tournament-hub/TournamentLobbyTab.vue'
 import TournamentTeamsTab from '@/components/tournament-hub/TournamentTeamsTab.vue'
+import TournamentRulesCard from '@/components/tournament-hub/TournamentRulesCard.vue'
+import TournamentRulesModal from '@/components/tournament-hub/TournamentRulesModal.vue'
 import type {
   BriefTournamentStaff,
   DraftTeamSummary,
@@ -47,6 +49,14 @@ const isLoading = computed(() => !hub.value)
 const isMutating = ref(false)
 const errorMsg = ref('')
 const registerTarget = ref<Tournament | null>(null)
+const showRulesModal = ref(false)
+const rulesInitialChapter = ref(0)
+const rightHubTab = ref<'staff' | 'rules'>('staff')
+
+function openRulesModal(chapterIndex = 0) {
+  rulesInitialChapter.value = chapterIndex
+  showRulesModal.value = true
+}
 
 const canManageTournament = computed(() => Boolean(hub.value?.canManage))
 const coOrgQuery = ref('')
@@ -420,12 +430,12 @@ onMounted(async () => {
         </div>
 
         <!-- 2. Статус игрока и панель организатора в один ряд над списком -->
-        <div class="hub-action-row" :class="{ 'has-staff': canManageTournament }">
+        <div class="hub-action-row has-staff">
           <TournamentMyStatusBanner
             :hub="hub"
             :is-authenticated="authStore.isAuthenticated"
             :is-mutating="isMutating"
-            :wide="!canManageTournament"
+            :wide="false"
             @login="authStore.login"
             @open-register="handleOpenRegister"
             @toggle-captain="toggleMyCaptain"
@@ -434,68 +444,112 @@ onMounted(async () => {
             @cancel-checkin="cancelMyCheckin"
           />
 
-          <div v-if="canManageTournament" class="sidebar-card admin-mod-card">
+          <!-- Правый блок: регламент для игроков, переключатель Заявки / Регламент для стаффа -->
+          <TournamentRulesCard
+            v-if="!canManageTournament"
+            :hub="hub"
+            @open-rules="openRulesModal"
+          />
+
+          <div v-else class="sidebar-card admin-mod-card">
             <div class="admin-mod-head">
               <div class="staff-title-group">
                 <span class="sidebar-card-title" style="margin-bottom: 0">
-                  {{ t('tournamentNav.registrations') }}
+                  {{ rightHubTab === 'staff' ? t('tournamentNav.registrations') : t('tournamentHub.rules.cardTitle') }}
                 </span>
-                <span class="staff-only-badge">
+                <span v-if="rightHubTab === 'staff'" class="staff-only-badge">
                   <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
                     <path d="M8 1.8L13.2 3.9V7.7C13.2 11.1 11 13.7 8 14.6C5 13.7 2.8 11.1 2.8 7.7V3.9L8 1.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
                   </svg>
                   {{ t('tournamentHub.staffBadge') }}
                 </span>
               </div>
-              <span class="admin-mod-badge">{{ participants.length }}</span>
-            </div>
-            <p class="admin-mod-desc">{{ t('tournamentHub.adminModerationDesc') }}</p>
 
-            <div class="admin-mod-columns">
-              <div class="admin-mod-col">
-                <div
-                  v-if="['registration', 'checkin', 'closed'].includes(hub.status)"
-                  class="checkin-admin-panel"
+              <div class="right-slot-switcher">
+                <button
+                  type="button"
+                  class="slot-switch-btn"
+                  :class="{ active: rightHubTab === 'staff' }"
+                  @click="rightHubTab = 'staff'"
                 >
-                  <div class="checkin-stats-pills">
-                    <span class="ci-stat ok">
-                      <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                        <path d="M3.2 8.4L6.4 11.6L12.8 4.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
-                      </svg>
-                      {{ hub.checkinStats?.confirmed ?? 0 }} {{ t('tournamentHub.checkin.statConfirmed') }}
-                    </span>
-                    <span class="ci-stat wait">
-                      <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-                        <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.6" />
-                        <path d="M8 5.2V8.2L10 9.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-                      </svg>
-                      {{ hub.checkinStats?.pending ?? 0 }} {{ t('tournamentHub.checkin.statPending') }}
-                    </span>
-                    <span v-if="(hub.checkinStats?.standby ?? 0) > 0" class="ci-stat standby">
-                      {{ hub.checkinStats?.standby ?? 0 }} {{ t('tournamentHub.checkin.statStandby') }}
-                    </span>
-                  </div>
+                  {{ t('tournamentHub.rules.staffTab') }} ({{ participants.length }})
+                </button>
+                <button
+                  type="button"
+                  class="slot-switch-btn"
+                  :class="{ active: rightHubTab === 'rules' }"
+                  @click="rightHubTab = 'rules'"
+                >
+                  {{ t('tournamentHub.rules.rulesTab') }}
+                </button>
+              </div>
+            </div>
 
-                  <div class="checkin-admin-actions">
-                    <button
-                      v-if="hub.status !== 'checkin'"
-                      type="button"
-                      class="ci-admin-btn open"
-                      :disabled="isMutating"
-                      @click="openTournamentCheckin"
-                    >
-                      {{ t('tournamentHub.checkin.adminOpenBtn') }}
-                    </button>
-                    <template v-else>
+            <TournamentRulesCard
+              v-if="rightHubTab === 'rules'"
+              :hub="hub"
+              embedded
+              @open-rules="openRulesModal"
+            />
+
+            <template v-else>
+              <p class="admin-mod-desc">{{ t('tournamentHub.adminModerationDesc') }}</p>
+
+              <div class="admin-mod-columns">
+                <div class="admin-mod-col">
+                  <div
+                    v-if="['registration', 'checkin', 'closed'].includes(hub.status)"
+                    class="checkin-admin-panel"
+                  >
+                    <div class="checkin-stats-pills">
+                      <span class="ci-stat ok">
+                        <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <path d="M3.2 8.4L6.4 11.6L12.8 4.8" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                        {{ hub.checkinStats?.confirmed ?? 0 }} {{ t('tournamentHub.checkin.statConfirmed') }}
+                      </span>
+                      <span class="ci-stat wait">
+                        <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                          <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.6" />
+                          <path d="M8 5.2V8.2L10 9.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                        </svg>
+                        {{ hub.checkinStats?.pending ?? 0 }} {{ t('tournamentHub.checkin.statPending') }}
+                      </span>
+                      <span v-if="(hub.checkinStats?.standby ?? 0) > 0" class="ci-stat standby">
+                        {{ hub.checkinStats?.standby ?? 0 }} {{ t('tournamentHub.checkin.statStandby') }}
+                      </span>
+                    </div>
+
+                    <div class="checkin-admin-actions">
                       <button
+                        v-if="hub.status !== 'checkin'"
                         type="button"
-                        class="ci-admin-btn close"
+                        class="ci-admin-btn open"
                         :disabled="isMutating"
-                        @click="closeTournamentCheckin"
+                        @click="openTournamentCheckin"
                       >
-                        {{ t('tournamentHub.checkin.adminCloseBtn') }}
+                        {{ t('tournamentHub.checkin.adminOpenBtn') }}
                       </button>
+                      <template v-else>
+                        <button
+                          type="button"
+                          class="ci-admin-btn close"
+                          :disabled="isMutating"
+                          @click="closeTournamentCheckin"
+                        >
+                          {{ t('tournamentHub.checkin.adminCloseBtn') }}
+                        </button>
+                        <button
+                          type="button"
+                          class="ci-admin-btn reset"
+                          :disabled="isMutating"
+                          @click="resetTournamentCheckin"
+                        >
+                          {{ t('tournamentHub.checkin.adminResetBtn') }}
+                        </button>
+                      </template>
                       <button
+                        v-if="hub.status === 'closed' && ((hub.checkinStats?.confirmed ?? 0) > 0 || (hub.checkinStats?.standby ?? 0) > 0)"
                         type="button"
                         class="ci-admin-btn reset"
                         :disabled="isMutating"
@@ -503,81 +557,72 @@ onMounted(async () => {
                       >
                         {{ t('tournamentHub.checkin.adminResetBtn') }}
                       </button>
-                    </template>
-                    <button
-                      v-if="hub.status === 'closed' && ((hub.checkinStats?.confirmed ?? 0) > 0 || (hub.checkinStats?.standby ?? 0) > 0)"
-                      type="button"
-                      class="ci-admin-btn reset"
-                      :disabled="isMutating"
-                      @click="resetTournamentCheckin"
-                    >
-                      {{ t('tournamentHub.checkin.adminResetBtn') }}
-                    </button>
+                    </div>
                   </div>
+
+                  <router-link
+                    :to="`/admin/tournaments/${tournamentId}/registrations`"
+                    class="admin-mod-btn"
+                  >
+                    <span>{{ t('tournamentHub.adminModerationCta') }}</span>
+                    <span aria-hidden="true">→</span>
+                  </router-link>
                 </div>
 
-                <router-link
-                  :to="`/admin/tournaments/${tournamentId}/registrations`"
-                  class="admin-mod-btn"
-                >
-                  <span>{{ t('tournamentHub.adminModerationCta') }}</span>
-                  <span aria-hidden="true">→</span>
-                </router-link>
-              </div>
-
-              <div class="coorg-section">
-                <div class="coorg-head">
-                  <span class="coorg-label">{{ t('tournamentHub.staff.title') }}</span>
-                  <span v-if="hub.createdBy" class="coorg-owner-tag">
-                    {{ t('tournamentHub.staff.host') }}: {{ hub.createdBy.username }}
-                  </span>
-                </div>
-
-                <div v-if="hub.coOrganizers && hub.coOrganizers.length > 0" class="coorg-list">
-                  <div v-for="co in hub.coOrganizers" :key="co.id" class="coorg-chip">
-                    <span class="coorg-chip-name">
-                      {{ co.username }}
-                      <small v-if="co.primaryRiotId">· {{ co.primaryRiotId }}</small>
+                <div class="coorg-section">
+                  <div class="coorg-head">
+                    <span class="coorg-label">{{ t('tournamentHub.staff.title') }}</span>
+                    <span v-if="hub.createdBy" class="coorg-owner-tag">
+                      {{ t('tournamentHub.staff.host') }}: {{ hub.createdBy.username }}
                     </span>
-                    <button
-                      type="button"
-                      class="coorg-remove-btn"
-                      :disabled="isUpdatingCoOrgs"
-                      :title="t('tournamentHub.staff.removeHint')"
-                      @click="removeCoOrganizer(co.id)"
-                    >
-                      ×
-                    </button>
                   </div>
-                </div>
-                <p v-else class="coorg-empty">{{ t('tournamentHub.staff.empty') }}</p>
 
-                <div class="coorg-search-wrap">
-                  <input
-                    v-model="coOrgQuery"
-                    type="text"
-                    class="coorg-input"
-                    :placeholder="t('tournamentHub.staff.searchPlaceholder')"
-                    @input="handleCoOrgSearchInput"
-                  />
-                  <div v-if="coOrgCandidates.length > 0" class="coorg-results">
-                    <button
-                      v-for="cand in coOrgCandidates"
-                      :key="cand.id"
-                      type="button"
-                      class="coorg-result-item"
-                      :disabled="isUpdatingCoOrgs"
-                      @click="addCoOrganizer(cand)"
-                    >
-                      <span>{{ cand.username }}</span>
-                      <span class="coorg-result-meta">
-                        {{ cand.primaryRiotId || cand.discordUsername || '' }}
+                  <div v-if="hub.coOrganizers && hub.coOrganizers.length > 0" class="coorg-list">
+                    <div v-for="co in hub.coOrganizers" :key="co.id" class="coorg-chip">
+                      <span class="coorg-chip-name">
+                        {{ co.username }}
+                        <small v-if="co.primaryRiotId">· {{ co.primaryRiotId }}</small>
                       </span>
-                    </button>
+                      <button
+                        type="button"
+                        class="coorg-remove-btn"
+                        :disabled="isUpdatingCoOrgs"
+                        :title="t('tournamentHub.staff.removeHint')"
+                        @click="removeCoOrganizer(co.id)"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  </div>
+                  <p v-else class="coorg-empty">{{ t('tournamentHub.staff.empty') }}</p>
+
+                  <div class="coorg-search-wrap">
+                    <input
+                      v-model="coOrgQuery"
+                      type="text"
+                      class="coorg-input"
+                      :placeholder="t('tournamentHub.staff.searchPlaceholder')"
+                      @input="handleCoOrgSearchInput"
+                    />
+                    <div v-if="coOrgCandidates.length > 0" class="coorg-results">
+                      <button
+                        v-for="cand in coOrgCandidates"
+                        :key="cand.id"
+                        type="button"
+                        class="coorg-result-item"
+                        :disabled="isUpdatingCoOrgs"
+                        @click="addCoOrganizer(cand)"
+                      >
+                        <span>{{ cand.username }}</span>
+                        <span class="coorg-result-meta">
+                          {{ cand.primaryRiotId || cand.discordUsername || '' }}
+                        </span>
+                      </button>
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+            </template>
           </div>
         </div>
 
@@ -650,6 +695,17 @@ onMounted(async () => {
       :user-accounts="userAccounts"
       @close="registerTarget = null"
       @registered="handleRegistered"
+    />
+
+    <TournamentRulesModal
+      v-if="hub"
+      :show="showRulesModal"
+      :tournament-name="hub.name"
+      :rules="hub.rules"
+      :team-budget="hub.teamBudget"
+      :draft-mode="hub.draftMode"
+      :initial-chapter="rulesInitialChapter"
+      @close="showRulesModal = false"
     />
   </div>
 </template>
@@ -1243,5 +1299,30 @@ onMounted(async () => {
 .ci-admin-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+.right-slot-switcher {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 7px;
+  background: rgba(var(--bg-deep-rgb), 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.slot-switch-btn {
+  padding: 4px 9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.slot-switch-btn.active {
+  background: rgba(var(--accent-primary-rgb), 0.22);
+  color: var(--text-primary);
 }
 </style>

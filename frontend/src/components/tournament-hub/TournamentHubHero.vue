@@ -81,13 +81,6 @@ const fillPercent = computed(() => {
               <span>{{ localizedStatus }}</span>
             </span>
             <span v-if="hub.format" class="pill-format">{{ hub.format }}</span>
-            <span v-if="hub.draftMode" class="pill-mode">
-              {{
-                hub.draftMode === 'budget'
-                  ? t('tournamentHub.draftModeBudget', { budget: hub.teamBudget ?? 30 })
-                  : t('tournamentHub.draftModeFree')
-              }}
-            </span>
             <span v-if="sectionTag" class="pill-section">
               <span
                 v-if="typeof liveConnected === 'boolean'"

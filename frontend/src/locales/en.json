@@ -128,7 +128,11 @@
     "twinkAccount": "ALT ACCOUNT #{num}",
     "twinksSection": "ALT ACCOUNTS",
     "twinksHint": "For rank & stats verification (optional)",
-    "addCustomTwink": "+ Add unlinked alt (Riot ID)"
+    "addCustomTwink": "+ Add unlinked alt (Riot ID)",
+    "rulesSection": "Tournament Rulebook (RU / EN)",
+    "fillAcePresetBtn": "Fill ACE Preset",
+    "rulesPlaceholderRu": "Leave empty to use default ACE Russian rulebook or paste custom rules with ## chapter headings...",
+    "rulesPlaceholderEn": "Leave empty to use default ACE English rulebook or paste custom rules with ## chapter headings..."
   },
   "draft": {
     "loading": "Loading draft studio...",
@@ -695,7 +699,25 @@
       "adminResetBtn": "Cancel Check-in (Reset to Registration)",
       "adminResetConfirm": "Cancel Check-in and return the tournament to registration? All confirmed and standby statuses will be reset."
     },
-    "staffBadge": "STAFF"
+    "staffBadge": "STAFF",
+    "rules": {
+      "cardTitle": "TOURNAMENT RULEBOOK",
+      "cardDesc": "Submitting a registration confirms agreement with the tournament rules, rank evaluation, and draft procedure.",
+      "chaptersBadge": "{count} chapters",
+      "badgeAccount": "Account",
+      "badgeFormat": "Format",
+      "badgeBudget": "Salary Cap",
+      "badgeTimers": "Timers",
+      "badgeTimersVal": "15m pause · 30m check-in",
+      "openBtn": "Open Rulebook",
+      "staffTab": "Staff",
+      "rulesTab": "Rules",
+      "modalEyebrow": "OFFICIAL RULEBOOK",
+      "chapterCounter": "Chapter {current} of {total}",
+      "prevChapter": "Previous",
+      "nextChapter": "Next",
+      "escHint": "Shortcuts: ← → between chapters · Esc or click outside to close"
+    }
   },
   "adminRegistrations": {
     "backToAdmin": "← Admin Panel",
