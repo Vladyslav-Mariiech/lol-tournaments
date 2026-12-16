@@ -50,8 +50,9 @@ class DevController extends AbstractController
         ],
     ];
 
-    #[Route('/api/dev/toggle-admin', name: 'app_dev_toggle_admin', methods: ['POST'])]
-    public function toggleAdmin(
+    #[Route('/api/dev/set-role', name: 'app_dev_set_role', methods: ['POST'])]
+    public function setRole(
+        Request $request,
         #[CurrentUser] ?User $user,
         EntityManagerInterface $em,
         TokenStorageInterface $tokenStorage,
@@ -64,29 +65,39 @@ class DevController extends AbstractController
             return $this->json(['error' => 'Пользователь не авторизован'], 401);
         }
 
-        $roles = $user->getRoles();
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $targetRole = (string) ($payload['role'] ?? 'ROLE_USER');
+        $allowedRoles = ['ROLE_OWNER', 'ROLE_ADMIN', 'ROLE_ORGANIZER', 'ROLE_USER'];
 
-        if (in_array('ROLE_ADMIN', $roles, true)) {
-            $roles = array_values(array_filter(
-                $roles,
-                static fn (string $r): bool => $r !== 'ROLE_ADMIN' && $r !== 'ROLE_USER'
-            ));
-            $isAdminNow = false;
-        } else {
-            $roles = array_values(array_unique([...$roles, 'ROLE_ADMIN']));
-            $isAdminNow = true;
+        if (!in_array($targetRole, $allowedRoles, true)) {
+            return $this->json(['error' => 'Недопустимая роль'], 400);
         }
 
-        $user->setRoles($roles);
+        $roles = array_values(array_filter(
+            $user->getRoles(),
+            static fn (string $r): bool => !in_array($r, $allowedRoles, true)
+        ));
+
+        if ($targetRole !== 'ROLE_USER') {
+            $roles[] = $targetRole;
+        }
+
+        $user->setRoles(array_values(array_unique($roles)));
         $em->flush();
 
         $token = new PostAuthenticationToken($user, 'main', $user->getRoles());
         $tokenStorage->setToken($token);
 
+        $effectiveRoles = $user->getRoles();
+
         return $this->json([
-            'message' => $isAdminNow ? 'Права ROLE_ADMIN выданы' : 'Права ROLE_ADMIN сняты',
-            'isAdmin' => $isAdminNow,
-            'roles' => $user->getRoles(),
+            'role' => $targetRole,
+            'roles' => $effectiveRoles,
+            'isOwner' => in_array('ROLE_OWNER', $effectiveRoles, true),
+            'isAdmin' => in_array('ROLE_ADMIN', $effectiveRoles, true) || in_array('ROLE_OWNER', $effectiveRoles, true),
+            'isOrganizer' => in_array('ROLE_ORGANIZER', $effectiveRoles, true)
+                || in_array('ROLE_ADMIN', $effectiveRoles, true)
+                || in_array('ROLE_OWNER', $effectiveRoles, true),
         ]);
     }
 
