@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { RouterView } from 'vue-router'
 import AppToastContainer from '@/components/AppToastContainer.vue'
-import WinterOverlay from '@/components/WinterOverlay.vue'
 </script>
 
 <template>
@@ -10,7 +9,6 @@ import WinterOverlay from '@/components/WinterOverlay.vue'
       <component :is="Component" />
     </Transition>
   </RouterView>
-  <WinterOverlay />
   <AppToastContainer />
 </template>
 

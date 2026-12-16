@@ -45,7 +45,7 @@ const router = useRouter()
 const route = useRoute()
 const { t, locale } = useI18n({ useScope: 'global' })
 
-const { themes, activeTheme, isWinterMode, setTheme, toggleWinterMode } = useAppearance()
+const { themes, activeTheme, isWinterTheme, setTheme } = useAppearance()
 
 const showThemeMenu = ref(false)
 const showLangMenu = ref(false)
@@ -204,8 +204,7 @@ onUnmounted(() => {
       <template v-else>
         <router-link to="/" class="brand-lockup">
           <span class="brand-emblem" aria-hidden="true"></span>
-          <span class="brand-title">LOL TOURNAMENTS</span>
-          <span v-if="isWinterMode" class="season-pill">SNOWDOWN</span>
+          <span class="brand-title">NEXUS</span>
         </router-link>
 
         <span class="topbar-divider hide-xs" aria-hidden="true"></span>
@@ -244,24 +243,6 @@ onUnmounted(() => {
         id="header-draft-controls-slot"
         class="header-draft-controls-slot"
       ></div>
-
-      <!-- Тумблер новогоднего режима (Snowdown) -->
-      <button
-        type="button"
-        class="snow-toggle-btn"
-        :class="{ active: isWinterMode }"
-        :title="locale === 'en' ? 'Snowdown winter overlay' : 'Новогодний режим (Snowdown)'"
-        @click="toggleWinterMode"
-      >
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <path
-            d="M8 1.5V14.5M1.5 8H14.5M3.4 3.4L12.6 12.6M12.6 3.4L3.4 12.6"
-            stroke="currentColor"
-            stroke-width="1.4"
-            stroke-linecap="round"
-          />
-        </svg>
-      </button>
 
       <!-- Переключатель палитры тем -->
       <div class="dropdown-wrapper">
@@ -441,6 +422,22 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+  <div v-if="isWinterTheme" class="header-winter-fx" aria-hidden="true">
+    <span
+      v-for="n in 16"
+      :key="n"
+      class="header-flake"
+      :style="{
+        left: ((n * 6.1) % 98) + '%',
+        animationDuration: (5.5 + (n % 5) * 1.1) + 's',
+        animationDelay: -(n * 0.7) + 's',
+        width: (n % 3 === 0 ? 3 : 2) + 'px',
+        height: (n % 3 === 0 ? 3 : 2) + 'px',
+        opacity: (0.28 + (n % 4) * 0.1).toFixed(2)
+      }"
+    ></span>
+    <div class="header-frost-line"></div>
+  </div>
   </header>
 </template>
 
@@ -505,8 +502,57 @@ onUnmounted(() => {
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: 18px;
   font-weight: 600;
+  line-height: 1;
   letter-spacing: 0.16em;
   color: var(--text-primary);
+}
+
+.header-winter-fx {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 15;
+}
+
+.header-frost-line {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(147, 197, 253, 0.12) 0%,
+    rgba(186, 230, 253, 0.38) 22%,
+    rgba(224, 242, 254, 0.52) 50%,
+    rgba(186, 230, 253, 0.38) 78%,
+    rgba(147, 197, 253, 0.12) 100%
+  );
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.25);
+}
+
+.header-flake {
+  position: absolute;
+  top: -4px;
+  border-radius: 50%;
+  background: #e0f2fe;
+  box-shadow: 0 0 4px rgba(186, 230, 253, 0.6);
+  animation-name: headerSnowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes headerSnowfall {
+  0% {
+    transform: translate3d(0, -4px, 0);
+  }
+  50% {
+    transform: translate3d(6px, 28px, 0);
+  }
+  100% {
+    transform: translate3d(-4px, 60px, 0);
+  }
 }
 
 .global-links {
@@ -797,18 +843,6 @@ onUnmounted(() => {
   z-index: 70;
 }
 
-.season-pill {
-  padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(56, 189, 248, 0.14);
-  border: 1px solid rgba(125, 211, 252, 0.36);
-  color: #bae6fd;
-  font-size: 9px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-}
-
-.snow-toggle-btn,
 .theme-trigger {
   display: inline-flex;
   align-items: center;
@@ -825,22 +859,10 @@ onUnmounted(() => {
   transition: all 0.16s ease;
 }
 
-.snow-toggle-btn {
-  padding: 0 9px;
-  color: var(--text-muted);
-}
-
-.snow-toggle-btn:hover,
 .theme-trigger:hover,
 .theme-trigger.open {
   color: var(--text-primary);
   border-color: rgba(var(--accent-secondary-rgb), 0.42);
-}
-
-.snow-toggle-btn.active {
-  color: #7dd3fc;
-  background: rgba(56, 189, 248, 0.14);
-  border-color: rgba(125, 211, 252, 0.45);
 }
 
 .theme-dot {

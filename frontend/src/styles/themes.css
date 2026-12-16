@@ -2,7 +2,7 @@
 [data-theme='akali-crimson'] {
   --header-height: 56px;
 
-  /* Базовые поверхности (Akali Crimson — исходная палитра) */
+  /* Базовые поверхности (Akali Crimson) */
   --bg-deep: #07060b;
   --bg-deep-rgb: 7, 6, 11;
   --bg-canvas: #0b0a12;
@@ -40,35 +40,6 @@
   --accent-crimson-hover: var(--accent-primary-hover);
 }
 
-[data-theme='hextech-gold'] {
-  --bg-deep: #050911;
-  --bg-deep-rgb: 5, 9, 17;
-  --bg-canvas: #080e1a;
-  --bg-canvas-rgb: 8, 14, 26;
-  --bg-surface: #0d1524;
-  --bg-surface-rgb: 13, 21, 36;
-  --bg-surface-1: #111b2e;
-  --bg-surface-2: #162238;
-  --bg-surface-3: #1c2b45;
-  --bg-elevated: #223452;
-
-  --border-subtle: rgba(200, 170, 110, 0.11);
-  --border-default: rgba(200, 170, 110, 0.18);
-  --border-strong: rgba(200, 170, 110, 0.42);
-
-  --text-primary: #f0f4f8;
-  --text-secondary: #b8c7d9;
-  --text-muted: #8296b0;
-
-  --accent-primary: #0ac8b9;
-  --accent-primary-deep: #0891b2;
-  --accent-primary-hover: #2dd4bf;
-  --accent-primary-rgb: 10, 200, 185;
-
-  --accent-secondary: #c8aa6e;
-  --accent-secondary-rgb: 200, 170, 110;
-}
-
 [data-theme='graphite-ice'] {
   --bg-deep: #07090d;
   --bg-deep-rgb: 7, 9, 13;
@@ -81,9 +52,9 @@
   --bg-surface-3: #222938;
   --bg-elevated: #293142;
 
-  --border-subtle: rgba(255, 255, 255, 0.08);
-  --border-default: rgba(255, 255, 255, 0.13);
-  --border-strong: rgba(148, 163, 184, 0.38);
+  --border-subtle: rgba(186, 230, 253, 0.09);
+  --border-default: rgba(186, 230, 253, 0.15);
+  --border-strong: rgba(147, 197, 253, 0.4);
 
   --text-primary: #f1f5f9;
   --text-secondary: #cbd5e1;
@@ -94,52 +65,6 @@
   --accent-primary-hover: #60a5fa;
   --accent-primary-rgb: 59, 130, 246;
 
-  --accent-secondary: #cbd5e1;
-  --accent-secondary-rgb: 203, 213, 225;
-}
-
-[data-theme='snowdown-frost'] {
-  --bg-deep: #050a14;
-  --bg-deep-rgb: 5, 10, 20;
-  --bg-canvas: #08101e;
-  --bg-canvas-rgb: 8, 16, 30;
-  --bg-surface: #0d1729;
-  --bg-surface-rgb: 13, 23, 41;
-  --bg-surface-1: #121f36;
-  --bg-surface-2: #172742;
-  --bg-surface-3: #1d3050;
-  --bg-elevated: #243b61;
-
-  --border-subtle: rgba(186, 230, 253, 0.1);
-  --border-default: rgba(186, 230, 253, 0.16);
-  --border-strong: rgba(125, 211, 252, 0.4);
-
-  --text-primary: #f0f9ff;
-  --text-secondary: #bae6fd;
-  --text-muted: #86a6c4;
-
-  --accent-primary: #38bdf8;
-  --accent-primary-deep: #0284c7;
-  --accent-primary-hover: #7dd3fc;
-  --accent-primary-rgb: 56, 189, 248;
-
   --accent-secondary: #bae6fd;
   --accent-secondary-rgb: 186, 230, 253;
-}
-
-/* Съёмный сезонный слой: тонкая морозная кромка на карточках при активном Snowdown */
-html[data-season='winter'] .sidebar-card,
-html[data-season='winter'] .hub-board,
-html[data-season='winter'] .glass-modal,
-html[data-season='winter'] .tournament-card,
-html[data-season='winter'] .setup-card,
-html[data-season='winter'] .team-card {
-  box-shadow:
-    inset 0 1px 0 0 rgba(186, 230, 253, 0.24),
-    0 12px 32px rgba(2, 8, 20, 0.35);
-}
-
-html[data-season='winter'] .brand-emblem {
-  background: linear-gradient(135deg, #38bdf8, #e0f2fe);
-  box-shadow: 0 0 14px rgba(56, 189, 248, 0.65);
 }
