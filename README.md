@@ -1,6 +1,6 @@
-# LoL Tournaments
+# Nexus
 
-Веб-платформа для организации любительских турниров по League of Legends с регистрацией через Discord, мягкой привязкой Riot ID, бюджетным/свободным драфтом команд, генерацией сеток (Single / Double Elimination), live-обновлениями через Mercure и системой достижений.
+Веб-платформа для организации любительских турниров по League of Legends с регистрацией через Discord, мягкой привязкой Riot ID, бюджетным и свободным драфтом команд, генерацией турнирных сеток (Single / Double Elimination), live-обновлениями через Mercure и системой достижений.
 
 ## Стек
 
@@ -9,26 +9,16 @@
 - **Frontend:** Vue 3, TypeScript, Vite
 - **Инфраструктура и тесты:** Docker Compose, PHPUnit 13, PCOV
 
-## Локальные сервисы и порты
+## Быстрый старт
 
-| Сервис | Адрес | Назначение |
-| :--- | :--- | :--- |
-| Frontend (Vite) | `http://localhost:5173` | SPA-клиент и админ-панель (проксирует `/api` на backend) |
-| Backend API | `http://127.0.0.1:8000` | REST API на Symfony |
-| PostgreSQL 17 | `127.0.0.1:5433` | Основная БД (`lol_tournaments`) |
-| Mercure Hub | Внутри Docker-сети | Публикация live-событий (`TournamentEventPublisher`) |
+Запуск окружения и просмотр всех доступных команд:
 
-## Основные команды
-
-Введи `make` в корне проекта, чтобы увидеть актуальную справку:
-
-- `make up` / `make down` — запуск и остановка Docker-окружения
-- `make test` — запуск автотестов с человекочитаемым выводом на русском (`#[TestDox]`)
-- `make test-raw` — запуск автотестов со стандартным английским выводом
-- `make test-doc` — автогенерация спецификации тестов в [`backend/docs/TESTS.md`](backend/docs/TESTS.md)
-- `make cov` — отчёт о покрытии кода (PCOV) в терминале и в `backend/tests/_reports/coverage/index.html`
+    make up
+    make
 
 ## Документация
 
+- [Локальная разработка и инфраструктура](docs/DEVELOPMENT.md)
 - [Архитектура и бизнес-правила](docs/ARCHITECTURE.md)
+- [Справочник REST API и кодов ошибок](docs/API.md)
 - [Спецификация автотестов](backend/docs/TESTS.md)

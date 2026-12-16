@@ -11,3 +11,4 @@ frontend/dist/
 
 # Production environment secrets
 .env.prod
+*.local.md
