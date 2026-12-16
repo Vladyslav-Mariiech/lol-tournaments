@@ -513,7 +513,9 @@
     "MATCH_TEAMS_NOT_READY": "Both teams must be determined before reporting a score.",
     "MATCH_INVALID_SCORE": "Enter a valid non-tied match score.",
     "MATCH_DOWNSTREAM_ALREADY_COMPLETED": "Cannot change winner because a subsequent match is already completed.",
-    "BRACKET_ACTION_FAILED": "Failed to update tournament bracket."
+    "BRACKET_ACTION_FAILED": "Failed to update tournament bracket.",
+    "INVALID_RIOT_ID_FORMAT": "Invalid Riot ID format. Expected GameName#TAG",
+    "RIOT_ID_ALREADY_IN_TOURNAMENT": "Riot ID {riotId} is already registered in this tournament"
   },
   "tournamentHub": {
     "backToAll": "← All Tournaments",
@@ -813,7 +815,8 @@
       "deleted": "Removed: {name}",
       "syncDone": "Riot API: synced {synced}, skipped {skipped}",
       "syncFailed": "Failed to sync Riot stats",
-      "copied": "Copied: {text}"
+      "copied": "Copied: {text}",
+      "conflictUnlinked": "Unlinked Riot ID from @{username}"
     },
     "health": {
       "rolesTitle": "POOL ROLE BALANCE",
@@ -832,7 +835,9 @@
       "noRolesDesc": "No main roles detected in player statistics.",
       "unranked": "Unranked",
       "unrankedDesc": "Primary Solo/Duo rank is Unranked.",
-      "allClear": "No profile flags detected"
+      "allClear": "No profile flags detected",
+      "accountConflict": "Account conflict ({count})",
+      "accountConflictDesc": "This Riot ID is also linked to other profiles: {users}. Verify account ownership."
     },
     "drawer": {
       "eyebrow": "MODERATION DOSSIER",
@@ -853,7 +858,12 @@
       "trackersSection": "EXTERNAL TRACKERS",
       "syncBtn": "Sync Riot API",
       "syncingBtn": "Syncing...",
-      "deleteBtn": "Remove from tournament"
+      "deleteBtn": "Remove from tournament",
+      "conflictsSection": "ACCOUNT LINK CONFLICTS",
+      "conflictsHint": "This Riot ID is also linked to another user profile on the platform:",
+      "unlinkConflictBtn": "Unlink from offender",
+      "unlinkAndRemoveBtn": "Unlink & remove entry",
+      "deleteRegBtn": "Remove entry from tournament"
     }
   },
   "tournamentNav": {

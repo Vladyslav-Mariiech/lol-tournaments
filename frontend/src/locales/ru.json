@@ -513,7 +513,9 @@
     "MATCH_TEAMS_NOT_READY": "Оба участника матча ещё не определены.",
     "MATCH_INVALID_SCORE": "Укажите корректный счёт без ничьей.",
     "MATCH_DOWNSTREAM_ALREADY_COMPLETED": "Нельзя изменить победителя: следующий матч в сетке уже завершён.",
-    "BRACKET_ACTION_FAILED": "Не удалось выполнить операцию с турнирной сеткой."
+    "BRACKET_ACTION_FAILED": "Не удалось выполнить операцию с турнирной сеткой.",
+    "INVALID_RIOT_ID_FORMAT": "Неверный формат Riot ID. Укажите ник в формате Имя#ТЕГ",
+    "RIOT_ID_ALREADY_IN_TOURNAMENT": "Аккаунт {riotId} уже заявлен в этом турнире"
   },
   "tournamentHub": {
     "backToAll": "← Все турниры",
@@ -813,7 +815,8 @@
       "deleted": "Удалён: {name}",
       "syncDone": "Riot API: обновлено {synced}, пропущено {skipped}",
       "syncFailed": "Не удалось синхронизировать статистику Riot",
-      "copied": "Скопировано: {text}"
+      "copied": "Скопировано: {text}",
+      "conflictUnlinked": "Привязка аккаунта снята у @{username}"
     },
     "health": {
       "rolesTitle": "БАЛАНС РОЛЕЙ В ПУЛЕ",
@@ -832,7 +835,9 @@
       "noRolesDesc": "У игрока не определены основные линии в статистике.",
       "unranked": "Без ранга",
       "unrankedDesc": "Основной ранг Solo/Duo не определён (Unranked).",
-      "allClear": "Замечаний по профилю нет"
+      "allClear": "Замечаний по профилю нет",
+      "accountConflict": "Конфликт привязки ({count})",
+      "accountConflictDesc": "Этот Riot ID также привязан к другим профилям: {users}. Проверьте владельца аккаунта."
     },
     "drawer": {
       "eyebrow": "КАРТОЧКА МОДЕРАЦИИ",
@@ -853,7 +858,12 @@
       "trackersSection": "ВНЕШНИЕ ТРЕКЕРЫ",
       "syncBtn": "Обновить из Riot API",
       "syncingBtn": "Синхронизация...",
-      "deleteBtn": "Исключить из турнира"
+      "deleteBtn": "Исключить из турнира",
+      "conflictsSection": "КОНФЛИКТЫ ПРИВЯЗКИ АККАУНТА",
+      "conflictsHint": "Этот Riot ID привязан ещё к одному или нескольким профилям на сайте:",
+      "unlinkConflictBtn": "Отвязать у нарушителя",
+      "unlinkAndRemoveBtn": "Отвязать и снять заявку",
+      "deleteRegBtn": "Удалить заявку из турнира"
     }
   },
   "tournamentNav": {

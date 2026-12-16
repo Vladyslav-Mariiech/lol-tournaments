@@ -49,6 +49,17 @@ interface PlayerStats {
   solo?: SoloStats | null
 }
 
+interface AccountConflict {
+  accountId: number
+  userId: number
+  username: string
+  discordId: string
+  riotId: string
+  region: string | null
+  isPrimary: boolean
+  otherRegistrationId?: number | null
+}
+
 interface Registration {
   id: number
   user: User
@@ -56,6 +67,7 @@ interface Registration {
   region?: string | null
   lolRank: string | null
   secondaryAccounts?: SecondaryAccount[] | null
+  accountConflicts?: AccountConflict[]
   isCaptainWilling: boolean
   cost: number
   customCost: number | null
@@ -93,7 +105,7 @@ const heroHub = computed(() => ({
 }))
 
 interface AuditFlag {
-  code: 'higherSmurf' | 'highWinrate' | 'noRoles' | 'unranked'
+  code: 'accountConflict' | 'higherSmurf' | 'highWinrate' | 'noRoles' | 'unranked'
   severity: 'danger' | 'warn' | 'muted'
   label: string
   description: string
@@ -239,6 +251,17 @@ function getAuditFlags(reg: Registration): AuditFlag[] {
   const flags: AuditFlag[] = []
   const mainTier = extractLolTier(reg.lolRank)
   const mainScore = LOL_TIER_SCORE[mainTier] ?? 0
+
+  if ((reg.accountConflicts?.length ?? 0) > 0) {
+    flags.push({
+      code: 'accountConflict',
+      severity: 'danger',
+      label: t('adminRegistrations.flags.accountConflict', { count: reg.accountConflicts!.length }),
+      description: t('adminRegistrations.flags.accountConflictDesc', {
+        users: reg.accountConflicts!.map((c) => `@${c.username}`).join(', '),
+      }),
+    })
+  }
 
   if (mainTier === 'Unranked') {
     flags.push({
@@ -770,6 +793,31 @@ async function removeSingle(reg: Registration) {
         name: reg.riotId || reg.user.username,
       }),
     )
+  }
+}
+
+async function resolveAccountConflict(conflict: AccountConflict, removeOtherRegistration = false) {
+  if (isMutating.value) return
+  try {
+    isMutating.value = true
+    const res = await fetch(`/api/admin/tournaments/${tournamentId}/unlink-conflict-account`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        accountId: conflict.accountId,
+        removeRegistrationId: removeOtherRegistration ? conflict.otherRegistrationId : null,
+      }),
+    })
+    if (res.ok) {
+      showToast(t('adminRegistrations.toasts.conflictUnlinked', { username: conflict.username }))
+      await fetchRegistrations(true)
+    } else {
+      const errData = await res.json().catch(() => null)
+      showToast(resolveApiError(errData, t, te, t('errors.ACTION_FAILED')), 'error')
+    }
+  } finally {
+    isMutating.value = false
   }
 }
 
@@ -1498,6 +1546,50 @@ onUnmounted(() => {
             </div>
           </div>
 
+          <!-- Account Link Conflicts Moderation -->
+          <div v-if="(inspectedReg.accountConflicts?.length ?? 0) > 0" class="drawer-section">
+            <h3 class="drawer-section-title" style="color: #fda4af">
+              {{ t('adminRegistrations.drawer.conflictsSection') }}
+            </h3>
+            <p class="drawer-muted-note" style="margin-bottom: 8px">
+              {{ t('adminRegistrations.drawer.conflictsHint') }}
+            </p>
+            <div class="drawer-flags-list">
+              <div
+                v-for="conflict in inspectedReg.accountConflicts"
+                :key="conflict.accountId"
+                class="drawer-flag-item danger"
+              >
+                <div style="display: flex; justify-content: space-between; gap: 8px; align-items: center">
+                  <strong>@{{ conflict.username }}</strong>
+                  <span style="font-size: 11px; opacity: 0.8">ID: {{ conflict.discordId }}</span>
+                </div>
+                <p style="margin: 4px 0 8px">
+                  {{ conflict.riotId }} · {{ conflict.isPrimary ? 'Primary' : 'Alt' }}
+                </p>
+                <div style="display: flex; flex-wrap: wrap; gap: 6px">
+                  <button
+                    type="button"
+                    class="tool-btn compact danger"
+                    :disabled="isMutating"
+                    @click="resolveAccountConflict(conflict, false)"
+                  >
+                    {{ t('adminRegistrations.drawer.unlinkConflictBtn') }}
+                  </button>
+                  <button
+                    v-if="conflict.otherRegistrationId"
+                    type="button"
+                    class="tool-btn compact danger"
+                    :disabled="isMutating"
+                    @click="resolveAccountConflict(conflict, true)"
+                  >
+                    {{ t('adminRegistrations.drawer.unlinkAndRemoveBtn') }}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Automated Audit Section -->
           <div class="drawer-section">
             <h3 class="drawer-section-title">
@@ -1600,6 +1692,17 @@ onUnmounted(() => {
                     ? t('adminRegistrations.drawer.removeCaptain')
                     : t('adminRegistrations.drawer.makeCaptain')
                 }}
+              </button>
+            </div>
+            <div class="drawer-control-row" style="margin-top: 8px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08)">
+              <span></span>
+              <button
+                type="button"
+                class="tool-btn compact danger"
+                :disabled="isMutating"
+                @click="removeSingle(inspectedReg)"
+              >
+                {{ t('adminRegistrations.drawer.deleteRegBtn') }}
               </button>
             </div>
           </div>

@@ -5,6 +5,8 @@ namespace App\Controller;
 use App\Entity\Tournament;
 use App\Entity\TournamentRegistration;
 use App\Entity\User;
+use App\Entity\UserRiotLeagueAccount;
+use App\Service\UserAccountService;
 use App\Security\Voter\TournamentVoter;
 use App\Service\League\RankTierResolver;
 use App\Service\Riot\RiotAccountStatsSyncService;
@@ -297,4 +299,70 @@ class RegistrationAdminController extends AbstractController
         ]);
     }
 
+
+    #[Route('/api/admin/tournaments/{id}/unlink-conflict-account', name: 'app_admin_tournament_unlink_conflict', methods: ['POST'])]
+    public function unlinkConflictAccount(
+        int $id,
+        Request $request,
+        #[CurrentUser] ?User $user,
+        EntityManagerInterface $em,
+        UserAccountService $userAccountService,
+        TournamentEventPublisher $eventPublisher,
+    ): JsonResponse {
+        if (!$user) {
+            return $this->json(['error' => 'Unauthorized'], 401);
+        }
+
+        $tournament = $em->getRepository(Tournament::class)->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'Tournament not found'], 404);
+        }
+
+        if (!$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'Forbidden'], 403);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $accountId = (int) ($payload['accountId'] ?? 0);
+        $removeRegId = isset($payload['removeRegistrationId']) ? (int) $payload['removeRegistrationId'] : null;
+
+        if ($accountId <= 0) {
+            return $this->json(['error' => 'accountId is required'], 400);
+        }
+
+        $account = $em->getRepository(UserRiotLeagueAccount::class)->find($accountId);
+        if (!$account) {
+            return $this->json(['error' => 'Account not found'], 404);
+        }
+
+        // Проверяем, что спорный Riot ID действительно фигурирует в заявках этого турнира
+        $regRepo = $em->getRepository(TournamentRegistration::class);
+        $tournamentRegs = $regRepo->findBy(['tournament' => $tournament]);
+        $targetNorm = mb_strtolower(trim($account->getRiotId()));
+        $isInTournament = false;
+        foreach ($tournamentRegs as $r) {
+            if (mb_strtolower(trim((string) $r->getRiotId())) === $targetNorm) {
+                $isInTournament = true;
+                break;
+            }
+        }
+
+        if (!$isInTournament && !$this->isGranted('ROLE_ADMIN')) {
+            return $this->json(['error' => 'Account is not involved in this tournament'], 403);
+        }
+
+        $userAccountService->forceUnlinkByAdmin($account, $user, $id);
+
+        if ($removeRegId !== null && $removeRegId > 0) {
+            $otherReg = $regRepo->find($removeRegId);
+            if ($otherReg && $otherReg->getTournament()?->getId() === $id) {
+                $em->remove($otherReg);
+                $em->flush();
+            }
+        }
+
+        $eventPublisher->publishTournamentChanged($id, 'account_conflict_resolved');
+
+        return $this->json(['unlinked' => true]);
+    }
 }
