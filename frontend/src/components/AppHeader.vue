@@ -70,11 +70,30 @@ function setLocale(lang: AppLocale) {
   showLangMenu.value = false
 }
 
-async function toggleDevAdmin() {
+type DevRoleOption = 'ROLE_OWNER' | 'ROLE_ADMIN' | 'ROLE_ORGANIZER' | 'ROLE_USER'
+
+const DEV_ROLE_OPTIONS: Array<{ value: DevRoleOption; label: string }> = [
+  { value: 'ROLE_OWNER', label: 'OWNER' },
+  { value: 'ROLE_ADMIN', label: 'ADMIN' },
+  { value: 'ROLE_ORGANIZER', label: 'ORG' },
+  { value: 'ROLE_USER', label: 'USER' },
+]
+
+const currentDevRole = computed<DevRoleOption>(() => {
+  if (authStore.isOwner) return 'ROLE_OWNER'
+  if (authStore.isAdmin) return 'ROLE_ADMIN'
+  if (authStore.isOrganizer) return 'ROLE_ORGANIZER'
+  return 'ROLE_USER'
+})
+
+async function setDevRole(role: DevRoleOption) {
+  if (currentDevRole.value === role) return
   try {
-    const res = await fetch('/api/dev/toggle-admin', {
+    const res = await fetch('/api/dev/set-role', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
+      body: JSON.stringify({ role }),
     })
     if (res.ok) {
       await authStore.fetchUser()
@@ -128,11 +147,6 @@ function toggleMobileTournamentMenu() {
 function openPalette() {
   closeAllMenus()
   emit('openPalette')
-}
-
-function handleCreateClick() {
-  closeAllMenus()
-  router.push({ path: '/tournaments', query: { create: '1' } })
 }
 
 function handleDocumentClick(e: MouseEvent) {
@@ -374,34 +388,36 @@ onUnmounted(() => {
             {{ t('header.profileSettings') }}
           </router-link>
 
-          <template v-if="authStore.canManageUsers || authStore.canCreateTournament">
+          <template v-if="authStore.canManageUsers">
             <div class="dropdown-divider"></div>
 
             <router-link
-              v-if="authStore.canManageUsers"
               to="/admin"
               class="dropdown-action"
               @click="closeAllMenus"
             >
               {{ t('header.adminPanel') }}
             </router-link>
-
-            <button
-              v-if="authStore.canCreateTournament"
-              type="button"
-              class="dropdown-action accent"
-              @click="handleCreateClick"
-            >
-              {{ t('header.createTournament') }}
-            </button>
           </template>
 
           <template v-if="authStore.isDev">
             <div class="dropdown-divider"></div>
 
-            <button type="button" class="dropdown-action" @click="toggleDevAdmin">
-              {{ authStore.isAdmin ? t('header.revokeAdmin') : t('header.grantAdmin') }}
-            </button>
+            <div class="dev-role-box" @click.stop>
+              <span class="dev-role-caption">DEV ROLE</span>
+              <div class="dev-role-grid">
+                <button
+                  v-for="opt in DEV_ROLE_OPTIONS"
+                  :key="opt.value"
+                  type="button"
+                  class="dev-role-pill"
+                  :class="{ active: currentDevRole === opt.value }"
+                  @click="setDevRole(opt.value)"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
           </template>
 
           <div class="dropdown-divider"></div>
@@ -1092,4 +1108,48 @@ onUnmounted(() => {
   }
 }
 
+
+.dev-role-box {
+  padding: 6px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dev-role-caption {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.dev-role-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.dev-role-pill {
+  padding: 5px 4px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.dev-role-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.dev-role-pill.active {
+  background: rgba(var(--accent-primary-rgb), 0.18);
+  border-color: rgba(var(--accent-primary-rgb), 0.55);
+  color: var(--text-primary);
+}
 </style>

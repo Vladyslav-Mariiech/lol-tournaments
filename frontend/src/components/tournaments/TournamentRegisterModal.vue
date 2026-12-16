@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { LolAccount, RegistrationEntry, Tournament } from '@/types/tournament'
+import type { LolAccount, Tournament } from '@/types/tournament'
 import { resolveApiError } from '@/utils/apiError'
 import { useNotificationsStore } from '@/stores/notifications'
 
@@ -18,9 +18,20 @@ const emit = defineEmits<{
 const { t, te } = useI18n({ useScope: 'global' })
 const notifications = useNotificationsStore()
 
-const entries = ref<RegistrationEntry[]>([])
+const primarySelectedId = ref<number | 'new'>('new')
+const primaryNewRiotId = ref('')
+const primaryNewRegion = ref('euw1')
+const isCaptainWilling = ref(false)
+
+const selectedAltIds = ref<number[]>([])
+const customAlts = ref<Array<{ riotId: string; region: string }>>([])
+
 const errorMsg = ref<string | null>(null)
 const isSubmitting = ref(false)
+
+const availableAltAccounts = computed(() =>
+  props.userAccounts.filter((acc) => acc.id !== primarySelectedId.value),
+)
 
 watch(
   () => props.tournament,
@@ -29,31 +40,62 @@ watch(
     errorMsg.value = null
     const primary = props.userAccounts.find((a) => a.isPrimary)
     const first = props.userAccounts[0]
-    const defaultAccountId: number | 'new' = primary ? primary.id : first ? first.id : 'new'
-    entries.value = [
-      {
-        selectedAccountId: defaultAccountId,
-        riotId: '',
-        region: 'euw1',
-        isCaptainWilling: false,
-      },
-    ]
+    primarySelectedId.value = primary ? primary.id : first ? first.id : 'new'
+    primaryNewRiotId.value = ''
+    primaryNewRegion.value = 'euw1'
+    isCaptainWilling.value = false
+    selectedAltIds.value = []
+    customAlts.value = []
   },
   { immediate: true },
 )
 
-function addEntry() {
-  entries.value.push({
-    selectedAccountId: 'new',
+watch(primarySelectedId, (nextPrimaryId) => {
+  if (typeof nextPrimaryId === 'number') {
+    selectedAltIds.value = selectedAltIds.value.filter((id) => id !== nextPrimaryId)
+  }
+})
+
+function toggleAltAccount(accountId: number) {
+  const idx = selectedAltIds.value.indexOf(accountId)
+  if (idx === -1) {
+    selectedAltIds.value.push(accountId)
+  } else {
+    selectedAltIds.value.splice(idx, 1)
+  }
+}
+
+function addCustomAlt() {
+  customAlts.value.push({
     riotId: '',
     region: 'euw1',
-    isCaptainWilling: false,
   })
 }
 
-function getProfileIconUrl(iconId?: number | null): string {
-  const id = iconId && iconId > 0 ? iconId : 29
-  return `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/${id}.jpg`
+function removeCustomAlt(index: number) {
+  customAlts.value.splice(index, 1)
+}
+
+function getAccountIconId(acc: LolAccount): number {
+  const raw = acc as LolAccount & {
+    statsJson?: { profileIconId?: number | null } | null
+    stats?: { profileIconId?: number | null } | null
+  }
+  const id = raw.profileIconId ?? raw.statsJson?.profileIconId ?? raw.stats?.profileIconId
+  return typeof id === 'number' && id > 0 ? id : 29
+}
+
+function getProfileIconUrl(acc: LolAccount): string {
+  return `https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/${getAccountIconId(acc)}.jpg`
+}
+
+function onIconError(event: Event) {
+  const img = event.target as HTMLImageElement | null
+  const fallback =
+    'https://raw.communitydragon.org/latest/plugins/rcp-be-lol-game-data/global/default/v1/profile-icons/29.jpg'
+  if (img && img.src !== fallback) {
+    img.src = fallback
+  }
 }
 
 function splitRiotId(riotId?: string): { gameName: string; tagLine: string | null } {
@@ -70,29 +112,36 @@ function formatRegionTag(region?: string): string {
   return (region || '').trim().toUpperCase().replace(/[0-9]+$/, '')
 }
 
-function removeEntry(index: number) {
-  if (entries.value.length > 1) {
-    entries.value.splice(index, 1)
-  }
-}
-
 async function submit() {
   if (!props.tournament || isSubmitting.value) return
   errorMsg.value = null
 
-  const payloadAccounts = entries.value.map((entry) => {
-    if (entry.selectedAccountId !== 'new') {
-      return {
-        accountId: entry.selectedAccountId,
-        isCaptainWilling: entry.isCaptainWilling,
-      }
-    }
-    return {
-      riotId: entry.riotId,
-      region: entry.region,
-      isCaptainWilling: entry.isCaptainWilling,
-    }
-  })
+  const primaryPayload =
+    primarySelectedId.value !== 'new'
+      ? {
+          accountId: primarySelectedId.value,
+          isCaptainWilling: isCaptainWilling.value,
+        }
+      : {
+          riotId: primaryNewRiotId.value,
+          region: primaryNewRegion.value,
+          isCaptainWilling: isCaptainWilling.value,
+        }
+
+  const linkedAltsPayload = selectedAltIds.value.map((accountId) => ({
+    accountId,
+    isCaptainWilling: false,
+  }))
+
+  const customAltsPayload = customAlts.value
+    .filter((alt) => alt.riotId.trim().length > 0)
+    .map((alt) => ({
+      riotId: alt.riotId.trim(),
+      region: alt.region,
+      isCaptainWilling: false,
+    }))
+
+  const payloadAccounts = [primaryPayload, ...linkedAltsPayload, ...customAltsPayload]
 
   try {
     isSubmitting.value = true
@@ -141,17 +190,10 @@ async function submit() {
       </div>
 
       <form class="modal-form" @submit.prevent="submit">
-        <div v-for="(entry, index) in entries" :key="index" class="account-entry-card">
+        <!-- Основной аккаунт для участия -->
+        <div class="account-entry-card">
           <div class="entry-header">
-            <span>{{ t('modal.accountNumber', { num: index + 1 }) }}</span>
-            <button
-              v-if="entries.length > 1"
-              type="button"
-              class="remove-entry-btn"
-              @click="removeEntry(index)"
-            >
-              {{ t('modal.remove') }}
-            </button>
+            <span>{{ t('modal.primaryAccount') }}</span>
           </div>
 
           <div v-if="props.userAccounts.length > 0" class="form-group">
@@ -162,14 +204,15 @@ async function submit() {
                 :key="acc.id"
                 type="button"
                 class="acc-picker-card"
-                :class="{ selected: entry.selectedAccountId === acc.id }"
-                @click="entry.selectedAccountId = acc.id"
+                :class="{ selected: primarySelectedId === acc.id }"
+                @click="primarySelectedId = acc.id"
               >
                 <div class="acc-picker-avatar-wrap">
                   <img
-                    :src="getProfileIconUrl(acc.profileIconId)"
+                    :src="getProfileIconUrl(acc)"
                     :alt="acc.riotId"
                     class="acc-picker-avatar"
+                    @error="onIconError"
                   />
                   <span v-if="acc.summonerLevel" class="acc-picker-lvl">
                     {{ acc.summonerLevel }}
@@ -191,8 +234,8 @@ async function submit() {
               <button
                 type="button"
                 class="acc-picker-card new-acc"
-                :class="{ selected: entry.selectedAccountId === 'new' }"
-                @click="entry.selectedAccountId = 'new'"
+                :class="{ selected: primarySelectedId === 'new' }"
+                @click="primarySelectedId = 'new'"
               >
                 <span class="new-acc-plus">+</span>
                 <span>{{ t('modal.linkNewAccount') }}</span>
@@ -200,11 +243,11 @@ async function submit() {
             </div>
           </div>
 
-          <template v-if="entry.selectedAccountId === 'new'">
-            <div class="form-group">
+          <div v-if="primarySelectedId === 'new'" class="inline-riot-row">
+            <div class="form-group riot-id-col">
               <label>{{ t('modal.riotIdLabel') }}</label>
               <input
-                v-model="entry.riotId"
+                v-model="primaryNewRiotId"
                 type="text"
                 required
                 placeholder="Rayden#RU1"
@@ -212,28 +255,93 @@ async function submit() {
               />
             </div>
 
-            <div class="form-group">
+            <div class="form-group region-col">
               <label>{{ t('modal.serverLabel') }}</label>
-              <select v-model="entry.region" class="form-select">
-                <option value="euw1">Europe West (EUW)</option>
-                <option value="eun1">Europe Nordic & East (EUNE)</option>
-                <option value="ru">Russia (RU)</option>
-                <option value="tr1">Turkey (TR)</option>
-                <option value="na1">North America (NA)</option>
-                <option value="kr">Korea (KR)</option>
+              <select v-model="primaryNewRegion" class="form-select">
+                <option value="euw1">EUW</option>
+                <option value="eun1">EUNE</option>
+                <option value="ru">RU</option>
+                <option value="tr1">TR</option>
+                <option value="na1">NA</option>
+                <option value="kr">KR</option>
               </select>
             </div>
-          </template>
+          </div>
 
           <label class="checkbox-label">
-            <input v-model="entry.isCaptainWilling" type="checkbox" />
+            <input v-model="isCaptainWilling" type="checkbox" />
             <span>{{ t('modal.captainWilling') }}</span>
           </label>
         </div>
 
-        <button type="button" class="add-account-btn" @click="addEntry">
-          {{ t('modal.addMoreAccount') }}
-        </button>
+        <!-- Компактная секция твинк-аккаунтов -->
+        <div class="account-entry-card alt-section">
+          <div class="entry-header">
+            <span>{{ t('modal.twinksSection') }}</span>
+            <span class="entry-subhint">{{ t('modal.twinksHint') }}</span>
+          </div>
+
+          <div v-if="availableAltAccounts.length > 0" class="alt-compact-list">
+            <button
+              v-for="acc in availableAltAccounts"
+              :key="acc.id"
+              type="button"
+              class="alt-compact-row"
+              :class="{ checked: selectedAltIds.includes(acc.id) }"
+              @click="toggleAltAccount(acc.id)"
+            >
+              <span class="alt-check-box" aria-hidden="true">
+                <span v-if="selectedAltIds.includes(acc.id)">✓</span>
+              </span>
+
+              <img
+                :src="getProfileIconUrl(acc)"
+                :alt="acc.riotId"
+                class="alt-mini-avatar"
+                @error="onIconError"
+              />
+
+              <span class="alt-mini-name">
+                {{ splitRiotId(acc.riotId).gameName }}<span v-if="splitRiotId(acc.riotId).tagLine" class="acc-picker-tag">{{ splitRiotId(acc.riotId).tagLine }}</span>
+              </span>
+
+              <span class="acc-picker-region">{{ formatRegionTag(acc.region) }}</span>
+              <span class="alt-mini-rank">{{ acc.lolRank || 'Unranked' }}</span>
+            </button>
+          </div>
+
+          <div v-if="customAlts.length > 0" class="custom-alts-list">
+            <div v-for="(alt, idx) in customAlts" :key="idx" class="custom-alt-row">
+              <input
+                v-model="alt.riotId"
+                type="text"
+                required
+                placeholder="Smurf#EUW"
+                class="form-input compact-input"
+              />
+              <select v-model="alt.region" class="form-select compact-select">
+                <option value="euw1">EUW</option>
+                <option value="eun1">EUNE</option>
+                <option value="ru">RU</option>
+                <option value="tr1">TR</option>
+                <option value="na1">NA</option>
+                <option value="kr">KR</option>
+              </select>
+              <button
+                type="button"
+                class="remove-inline-btn"
+                :aria-label="t('modal.remove')"
+                @click="removeCustomAlt(idx)"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <button type="button" class="add-account-btn" @click="addCustomAlt">
+            {{ availableAltAccounts.length > 0 ? t('modal.addCustomTwink') : t('modal.addMoreAccount') }}
+          </button>
+        </div>
 
         <div v-if="errorMsg" class="error-banner">{{ errorMsg }}</div>
 
@@ -242,7 +350,7 @@ async function submit() {
             {{ t('modal.cancel') }}
           </button>
           <button type="submit" class="crimson-btn" :disabled="isSubmitting">
-            {{ t('modal.submitAccounts', { count: entries.length }) }}
+            {{ t('modal.submitAccounts') }}
           </button>
         </div>
       </form>
@@ -269,9 +377,9 @@ async function submit() {
   border-radius: 12px;
   width: 100%;
   max-width: 560px;
-  max-height: 86vh;
+  max-height: 88vh;
   overflow-y: auto;
-  padding: 28px;
+  padding: 24px 26px;
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
 }
 
@@ -279,7 +387,7 @@ async function submit() {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  margin-bottom: 22px;
+  margin-bottom: 18px;
 }
 
 .eyebrow {
@@ -308,7 +416,7 @@ async function submit() {
 .modal-form {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .form-group {
@@ -322,14 +430,20 @@ async function submit() {
   color: var(--text-muted);
 }
 
+.inline-riot-row {
+  display: grid;
+  grid-template-columns: 1fr 112px;
+  gap: 10px;
+}
+
 .form-input,
 .form-select {
   background: var(--bg-deep);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 6px;
-  padding: 11px 12px;
+  padding: 10px 12px;
   color: var(--text-primary);
-  font-size: 14px;
+  font-size: 13.5px;
   outline: none;
 }
 
@@ -448,7 +562,7 @@ async function submit() {
 
 .acc-picker-card.new-acc {
   justify-content: center;
-  padding: 9px 12px;
+  padding: 8px 12px;
   border-style: dashed;
   color: var(--text-muted);
   font-size: 12.5px;
@@ -464,16 +578,17 @@ async function submit() {
   background: rgba(var(--bg-deep-rgb), 0.7);
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 8px;
-  padding: 16px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 11px;
 }
 
 .entry-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 8px;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -482,12 +597,118 @@ async function submit() {
   padding-bottom: 8px;
 }
 
-.remove-entry-btn {
-  background: transparent;
-  border: 0;
-  color: #fb7185;
-  font-size: 12px;
+.entry-subhint {
+  font-size: 11px;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.alt-compact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.alt-compact-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 7px;
+  background: var(--bg-deep);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+  text-align: left;
   cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.alt-compact-row:hover {
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
+}
+
+.alt-compact-row.checked {
+  border-color: rgba(var(--accent-secondary-rgb), 0.6);
+  background: rgba(var(--accent-secondary-rgb), 0.08);
+}
+
+.alt-check-box {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+  flex-shrink: 0;
+}
+
+.alt-compact-row.checked .alt-check-box {
+  background: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
+.alt-mini-avatar {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.alt-mini-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.alt-mini-rank {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.custom-alts-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.custom-alt-row {
+  display: grid;
+  grid-template-columns: 1fr 94px 32px;
+  gap: 8px;
+  align-items: center;
+}
+
+.compact-input,
+.compact-select {
+  padding: 8px 10px;
+  font-size: 13px;
+}
+
+.remove-inline-btn {
+  height: 34px;
+  width: 32px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: transparent;
+  color: #fb7185;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.remove-inline-btn:hover {
+  background: rgba(251, 113, 133, 0.12);
 }
 
 .checkbox-label {
@@ -510,9 +731,9 @@ async function submit() {
   background: rgba(var(--accent-primary-rgb), 0.08);
   border: 1px dashed rgba(var(--accent-primary-rgb), 0.45);
   color: #fb7185;
-  padding: 11px;
+  padding: 9px 12px;
   border-radius: 6px;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
   cursor: pointer;
 }
@@ -530,7 +751,7 @@ async function submit() {
   display: flex;
   justify-content: flex-end;
   gap: 12px;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 
 .ghost-btn {
