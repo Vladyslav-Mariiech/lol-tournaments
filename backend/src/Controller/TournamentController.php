@@ -7,6 +7,7 @@ use App\Entity\DraftTeam;
 use App\Entity\Tournament;
 use App\Entity\TournamentRegistration;
 use App\Entity\User;
+use App\Exception\ApiException;
 use App\Repository\TournamentRegistrationRepository;
 use App\Repository\TournamentRepository;
 use App\Security\Voter\TournamentVoter;
