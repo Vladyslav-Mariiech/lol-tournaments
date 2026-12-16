@@ -7,6 +7,7 @@ use App\Entity\DraftTeam;
 use App\Entity\Tournament;
 use App\Entity\TournamentRegistration;
 use App\Entity\User;
+use App\Exception\ApiException;
 use App\Repository\TournamentRegistrationRepository;
 use App\Repository\TournamentRepository;
 use App\Security\Voter\TournamentVoter;
@@ -401,6 +402,12 @@ class TournamentController extends AbstractController
                 'message' => 'Successfully registered for the tournament',
                 'totalRegistered' => count($registrations),
             ], Response::HTTP_CREATED);
+        } catch (ApiException $e) {
+            return $this->json([
+                'code' => $e->getErrorCode(),
+                'error' => $e->getMessage(),
+                'params' => $e->getParams(),
+            ], $e->getStatusCode());
         } catch (NotFoundHttpException $e) {
             return $this->json([
                 'code' => 'TOURNAMENT_NOT_FOUND',
@@ -742,7 +749,26 @@ class TournamentController extends AbstractController
             ['registeredAt' => 'ASC']
         );
 
-        $data = array_map(static function (TournamentRegistration $reg) use ($rankResolver, $tournament): array {
+        $regIdByUserId = [];
+        foreach ($registrations as $r) {
+            $uid = $r->getUser()?->getId();
+            if ($uid !== null) {
+                $regIdByUserId[$uid] = $r->getId();
+            }
+        }
+
+        $activeAccountsByRiotId = [];
+        $allActiveAccounts = $this->em->getRepository(\App\Entity\UserRiotLeagueAccount::class)->findBy([
+            'isUnlinked' => false,
+        ]);
+        foreach ($allActiveAccounts as $acc) {
+            $key = mb_strtolower(trim($acc->getRiotId()));
+            if ($key !== '') {
+                $activeAccountsByRiotId[$key][] = $acc;
+            }
+        }
+
+        $data = array_map(static function (TournamentRegistration $reg) use ($rankResolver, $tournament, $activeAccountsByRiotId, $regIdByUserId): array {
             $user = $reg->getUser();
             $primaryAcc = $user?->getPrimaryRiotLeagueAccount();
             $lolRank = $reg->getLolRank() ?? 'Unranked';
@@ -771,6 +797,32 @@ class TournamentController extends AbstractController
                     'leagueOfGraphs' => $reg->getLeagueofgraphsUrl(),
                     'dpm' => $reg->getDpmUrl(),
                 ],
+                'accountConflicts' => (static function () use ($reg, $user, $primaryAcc, $activeAccountsByRiotId, $regIdByUserId): array {
+                    $conflicts = [];
+                    $ownerId = $user?->getId();
+                    $riotIdToCheck = trim((string) ($reg->getRiotId() ?? $primaryAcc?->getRiotId() ?? ''));
+                    if ($riotIdToCheck === '') {
+                        return [];
+                    }
+                    $key = mb_strtolower($riotIdToCheck);
+                    foreach ($activeAccountsByRiotId[$key] ?? [] as $linkedAcc) {
+                        $otherUser = $linkedAcc->getUser();
+                        if (!$otherUser || $otherUser->getId() === $ownerId) {
+                            continue;
+                        }
+                        $conflicts[] = [
+                            'accountId' => $linkedAcc->getId(),
+                            'userId' => $otherUser->getId(),
+                            'username' => $otherUser->getUsername(),
+                            'discordId' => $otherUser->getDiscordId(),
+                            'riotId' => $linkedAcc->getRiotId(),
+                            'region' => $linkedAcc->getRegion(),
+                            'isPrimary' => $linkedAcc->isPrimary(),
+                            'otherRegistrationId' => $regIdByUserId[$otherUser->getId()] ?? null,
+                        ];
+                    }
+                    return $conflicts;
+                })(),
                 'stats' => self::resolveRegistrationStats($reg, $user, $primaryAcc),
                 'registeredAt' => $reg->getRegisteredAt()?->format(\DateTimeInterface::ATOM),
             ];
