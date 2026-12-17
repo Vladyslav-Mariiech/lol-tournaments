@@ -21,32 +21,13 @@ const { locale, t } = useI18n({ useScope: 'global' })
 const preferredLang = computed<'ru' | 'en'>(() => (locale.value === 'en' ? 'en' : 'ru'))
 const resolved = computed(() => resolveTournamentRules(props.hub.rules, preferredLang.value))
 const chapters = computed(() => parseRulesIntoChapters(resolved.value.text))
-
-const quickHighlights = computed(() => {
-  const budgetText =
-    props.hub.draftMode === 'budget'
-      ? `${props.hub.teamBudget ?? 43} pts`
-      : t('tournamentHub.draftModeFree')
-
-  return [
-    {
-      label: t('tournamentHub.rules.badgeAccount'),
-      value: '60+ LVL · RU / EUW',
-    },
-    {
-      label: t('tournamentHub.rules.badgeFormat'),
-      value: props.hub.format === '1v1' ? '1v1 ARAM' : '5v5 Double Elim · Bo1/Bo3',
-    },
-    {
-      label: t('tournamentHub.rules.badgeBudget'),
-      value: budgetText,
-    },
-    {
-      label: t('tournamentHub.rules.badgeTimers'),
-      value: t('tournamentHub.rules.badgeTimersVal'),
-    },
-  ]
+const rulesLangFallbackTitle = computed(() => {
+  const lang = resolved.value.resolvedLang.toUpperCase()
+  return locale.value === 'en'
+    ? `Rules text is available in ${lang} only`
+    : `Текст регламента доступен только на ${lang}`
 })
+
 </script>
 
 <template>
@@ -56,7 +37,13 @@ const quickHighlights = computed(() => {
         <span class="sidebar-card-title" style="margin-bottom: 0">
           {{ t('tournamentHub.rules.cardTitle') }}
         </span>
-        <span class="rules-lang-tag">{{ resolved.resolvedLang.toUpperCase() }}</span>
+        <span
+          v-if="resolved.resolvedLang !== preferredLang"
+          class="rules-lang-tag"
+          :title="rulesLangFallbackTitle"
+        >
+          {{ resolved.resolvedLang.toUpperCase() }}
+        </span>
       </div>
       <span class="rules-chapters-count">
         {{ t('tournamentHub.rules.chaptersBadge', { count: chapters.length }) }}
@@ -65,22 +52,17 @@ const quickHighlights = computed(() => {
 
     <p class="rules-card-desc">{{ t('tournamentHub.rules.cardDesc') }}</p>
 
-    <div class="rules-highlights-grid">
-      <div v-for="item in quickHighlights" :key="item.label" class="highlight-pill">
-        <span class="highlight-label">{{ item.label }}</span>
-        <strong class="highlight-val">{{ item.value }}</strong>
-      </div>
-    </div>
-
     <div v-if="chapters.length > 0" class="quick-chapters-row">
       <button
         v-for="(chap, idx) in chapters.slice(0, 4)"
         :key="chap.index"
         type="button"
         class="chapter-chip"
+        :title="chap.title"
         @click="emit('openRules', idx)"
       >
-        {{ chap.title }}
+        <span class="chapter-chip-text">{{ chap.title }}</span>
+        <span class="chapter-chip-arrow" aria-hidden="true">→</span>
       </button>
     </div>
 
@@ -96,8 +78,11 @@ const quickHighlights = computed(() => {
 .rules-embedded-body {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
   gap: 12px;
+}
+
+.rules-embedded-body {
+  flex: 1;
 }
 
 .rules-card-head {
@@ -105,6 +90,7 @@ const quickHighlights = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  min-height: 28px;
 }
 
 .rules-title-group {
@@ -137,53 +123,42 @@ const quickHighlights = computed(() => {
   color: var(--text-muted);
 }
 
-.rules-highlights-grid {
+.quick-chapters-row {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
-.highlight-pill {
-  padding: 7px 10px;
-  border-radius: 7px;
-  background: rgba(var(--bg-deep-rgb), 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.highlight-label {
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: var(--text-muted);
-}
-
-.highlight-val {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.quick-chapters-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .chapter-chip {
-  padding: 4px 8px;
-  border-radius: 5px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.03);
+  width: 100%;
+  min-height: 50px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(var(--bg-deep-rgb), 0.65);
   color: var(--text-secondary, #cfc9dc);
-  font-size: 11px;
+  font-size: 11.5px;
+  line-height: 1.3;
+  text-align: left;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+.chapter-chip-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.chapter-chip-arrow {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 0.15s ease, color 0.15s ease;
 }
 
 .chapter-chip:hover {
@@ -191,8 +166,15 @@ const quickHighlights = computed(() => {
   color: var(--text-primary);
 }
 
+.chapter-chip:hover .chapter-chip-arrow {
+  transform: translateX(2px);
+  color: var(--accent-secondary);
+}
+
 .open-rules-btn {
   display: inline-flex;
+  min-height: 40px;
+  margin-top: auto;
   align-items: center;
   justify-content: space-between;
   width: 100%;

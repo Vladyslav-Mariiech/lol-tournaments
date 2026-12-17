@@ -560,13 +560,6 @@ onMounted(async () => {
                     </div>
                   </div>
 
-                  <router-link
-                    :to="`/admin/tournaments/${tournamentId}/registrations`"
-                    class="admin-mod-btn"
-                  >
-                    <span>{{ t('tournamentHub.adminModerationCta') }}</span>
-                    <span aria-hidden="true">→</span>
-                  </router-link>
                 </div>
 
                 <div class="coorg-section">
@@ -622,6 +615,14 @@ onMounted(async () => {
                   </div>
                 </div>
               </div>
+
+              <router-link
+                :to="`/admin/tournaments/${tournamentId}/registrations`"
+                class="admin-mod-btn"
+              >
+                <span>{{ t('tournamentHub.adminModerationCta') }}</span>
+                <span aria-hidden="true">→</span>
+              </router-link>
             </template>
           </div>
         </div>
@@ -802,6 +803,7 @@ onMounted(async () => {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
   align-items: start;
+  margin-bottom: 14px;
 }
 
 .admin-mod-col {
@@ -1120,6 +1122,8 @@ onMounted(async () => {
   }
 }
 .admin-mod-card {
+  display: flex;
+  flex-direction: column;
   border-color: rgba(var(--accent-primary-rgb), 0.28);
   background:
     radial-gradient(ellipse 80% 90% at 100% 0%, rgba(var(--accent-primary-rgb), 0.1) 0%, transparent 70%),
@@ -1131,7 +1135,8 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+  min-height: 28px;
+  margin-bottom: 12px;
 }
 
 .admin-mod-badge {
@@ -1146,13 +1151,15 @@ onMounted(async () => {
 
 .admin-mod-desc {
   margin: 0 0 12px;
-  font-size: 12px;
+  font-size: 12.5px;
   line-height: 1.45;
   color: var(--text-muted);
 }
 
 .admin-mod-btn {
   display: flex;
+  min-height: 40px;
+  margin-top: auto;
   align-items: center;
   justify-content: space-between;
   width: 100%;
@@ -1183,7 +1190,7 @@ onMounted(async () => {
   border-radius: 10px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.08);
-  margin-bottom: 10px;
+  margin-bottom: 0;
 }
 
 .checkin-stats-pills {

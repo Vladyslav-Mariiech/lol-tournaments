@@ -21,6 +21,34 @@ const emit = defineEmits<{
 
 const { t, locale } = useI18n({ useScope: 'global' })
 
+const showRegSpecs = computed(() => props.hub.status === 'registration')
+
+const regSpecs = computed(() => {
+  const budgetText =
+    props.hub.draftMode === 'budget'
+      ? `${props.hub.teamBudget ?? 30} pts`
+      : t('tournamentHub.draftModeFree')
+
+  return [
+    {
+      label: t('tournamentHub.rules.badgeAccount'),
+      value: '60+ LVL · RU / EUW',
+    },
+    {
+      label: t('tournamentHub.rules.badgeFormat'),
+      value: props.hub.format === '1v1' ? '1v1 ARAM' : '5v5 Double Elim · Bo1/Bo3',
+    },
+    {
+      label: t('tournamentHub.rules.badgeBudget'),
+      value: budgetText,
+    },
+    {
+      label: t('tournamentHub.rules.badgeTimers'),
+      value: t('tournamentHub.rules.badgeTimersVal'),
+    },
+  ]
+})
+
 const isCheckinOpen = computed(() =>
   ['registration', 'checkin'].includes(props.hub.status),
 )
@@ -82,13 +110,21 @@ function handleWithdraw(reg: MyRegistration) {
   <div class="status-card" :class="[props.hub.status, { 'is-wide': props.wide }]">
     <!-- Гость -->
     <template v-if="!props.isAuthenticated">
-      <div class="action-copy">
-        <strong>{{ t('tournamentHub.banner.guestTitle') }}</strong>
-        <p>{{ t('tournamentHub.banner.guestDesc') }}</p>
+      <div class="join-prompt">
+        <div class="join-head">
+          <strong>{{ t('tournamentHub.banner.guestTitle') }}</strong>
+        </div>
+        <p class="join-desc">{{ t('tournamentHub.banner.guestDesc') }}</p>
+        <div v-if="showRegSpecs" class="reg-specs-grid">
+          <div v-for="item in regSpecs" :key="item.label" class="reg-spec-pill">
+            <span class="reg-spec-label">{{ item.label }}</span>
+            <strong class="reg-spec-val">{{ item.value }}</strong>
+          </div>
+        </div>
+        <button type="button" class="crimson-btn" @click="emit('login')">
+          {{ t('tournamentHub.banner.loginDiscord') }}
+        </button>
       </div>
-      <button type="button" class="crimson-btn" @click="emit('login')">
-        {{ t('tournamentHub.banner.loginDiscord') }}
-      </button>
     </template>
 
     <!-- Преддрафтовое лобби -->
@@ -311,9 +347,15 @@ function handleWithdraw(reg: MyRegistration) {
       </div>
 
       <div v-else-if="props.hub.status === 'registration'" class="join-prompt">
-        <div class="action-copy">
+        <div class="join-head">
           <strong>{{ t('tournamentHub.banner.openRegTitle') }}</strong>
-          <p>{{ t('tournamentHub.banner.openRegDesc') }}</p>
+        </div>
+        <p class="join-desc">{{ t('tournamentHub.banner.openRegDesc') }}</p>
+        <div class="reg-specs-grid">
+          <div v-for="item in regSpecs" :key="item.label" class="reg-spec-pill">
+            <span class="reg-spec-label">{{ item.label }}</span>
+            <strong class="reg-spec-val">{{ item.value }}</strong>
+          </div>
         </div>
         <button type="button" class="crimson-btn" @click="emit('openRegister')">
           {{ t('tournamentHub.banner.registerNow') }}
@@ -737,5 +779,76 @@ function handleWithdraw(reg: MyRegistration) {
 .outline-btn {
   border: 1px solid rgba(var(--accent-secondary-rgb), 0.45);
   color: var(--accent-secondary);
+}
+
+.status-card {
+  height: 100%;
+}
+
+.join-prompt {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  flex: 1;
+  gap: 12px;
+}
+
+.join-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 28px;
+}
+
+.join-head strong {
+  font-size: 14.5px;
+  color: var(--text-primary);
+}
+
+.join-desc {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.reg-specs-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.reg-spec-pill {
+  min-height: 50px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: rgba(var(--bg-deep-rgb), 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+}
+
+.reg-spec-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.reg-spec-val {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.join-prompt > .crimson-btn {
+  min-height: 40px;
+  margin-top: auto;
 }
 </style>
