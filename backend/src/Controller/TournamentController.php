@@ -734,6 +734,7 @@ class TournamentController extends AbstractController
         TournamentRepository $tournamentRepository,
         TournamentRegistrationRepository $registrationRepository,
         RankTierResolver $rankResolver,
+        EntityManagerInterface $em,
     ): JsonResponse {
         $tournament = $tournamentRepository->find($id);
 
@@ -758,7 +759,7 @@ class TournamentController extends AbstractController
         }
 
         $activeAccountsByRiotId = [];
-        $allActiveAccounts = $this->em->getRepository(\App\Entity\UserRiotLeagueAccount::class)->findBy([
+        $allActiveAccounts = $em->getRepository(\App\Entity\UserRiotLeagueAccount::class)->findBy([
             'isUnlinked' => false,
         ]);
         foreach ($allActiveAccounts as $acc) {
@@ -1053,11 +1054,13 @@ class TournamentController extends AbstractController
         }
 
         $rawStats = $targetAcc?->getStatsJson();
-        if (is_string($rawStats)) {
-            $decoded = json_decode($rawStats, true);
-            return is_array($decoded) ? $decoded : null;
+        $stats = is_string($rawStats) ? json_decode($rawStats, true) : $rawStats;
+        if (!is_array($stats)) {
+            return null;
         }
 
-        return is_array($rawStats) ? $rawStats : null;
+        unset($stats['cachedMatches']);
+
+        return $stats;
     }
 }

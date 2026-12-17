@@ -788,6 +788,7 @@ async function removeSingle(reg: Registration) {
     }
     registrations.value = registrations.value.filter((r) => r.id !== reg.id)
     selectedIds.value = selectedIds.value.filter((id) => id !== reg.id)
+    void workspaceStore.fetchHub(tournamentId, true)
     showToast(
       t('adminRegistrations.toasts.deleted', {
         name: reg.riotId || reg.user.username,

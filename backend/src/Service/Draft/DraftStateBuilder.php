@@ -378,12 +378,14 @@ final class DraftStateBuilder
     private function resolveAccountStats(?UserRiotLeagueAccount $targetAcc): ?array
     {
         $rawStats = $targetAcc?->getStatsJson();
-        if (is_string($rawStats)) {
-            $decoded = json_decode($rawStats, true);
-            return is_array($decoded) ? $decoded : null;
+        $stats = is_string($rawStats) ? json_decode($rawStats, true) : $rawStats;
+        if (!is_array($stats)) {
+            return null;
         }
 
-        return is_array($rawStats) ? $rawStats : null;
+        unset($stats['cachedMatches']);
+
+        return $stats;
     }
 
     private function getDdragonVersion(): string

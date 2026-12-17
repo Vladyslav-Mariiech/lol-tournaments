@@ -11,6 +11,9 @@ use App\Entity\TournamentRegistration;
 use App\Entity\User;
 use App\Entity\UserRiotLeagueAccount;
 use App\Exception\ApiException;
+use App\Repository\TournamentRegistrationRepository;
+use App\Repository\TournamentRepository;
+use App\Service\League\RankTierResolver;
 use App\Service\TournamentEventPublisher;
 use App\Service\TournamentRegistrationService;
 use App\Service\UserAccountService;
@@ -242,5 +245,96 @@ final class RegistrationEndpointsTest extends TestCase
         );
 
         self::assertSame(Response::HTTP_FORBIDDEN, $response->getStatusCode());
+    }
+
+    #[TestDox('GET /registrations возвращает список участников без cachedMatches и не падает с ошибкой EntityManager')]
+    public function testGetRegistrationsReturnsParticipantsWithoutCachedMatches(): void
+    {
+        $controller = new TournamentController();
+        $controller->setContainer($this->createControllerContainer(true));
+
+        $tournament = new Tournament();
+        $tournament->setName('ACE CUP 1');
+        $tournament->setStatus('registration');
+        $tournament->setDraftMode('budget');
+        $tournament->setTeamBudget(30);
+        $this->setEntityId($tournament, 10);
+
+        $user = new User();
+        $user->setUsername('SeniorVibecoder');
+        $user->setDiscordId('259760117040283648');
+        $this->setEntityId($user, 1);
+
+        $account = new UserRiotLeagueAccount();
+        $account->setPuuid('test-puuid-123');
+        $account->setGameName('SeniorVibecoder');
+        $account->setTagLine('php');
+        $account->setRegion('euw1');
+        $account->setLolRank('Master (130 LP)');
+        $account->setIsPrimary(true);
+        $account->setIsUnlinked(false);
+        $account->setStatsJson([
+            'solo' => ['tier' => 'Master', 'division' => 'I', 'lp' => 130],
+            'mainRoles' => ['TOP'],
+            'cachedMatches' => [
+                'EUW1_8049950179' => ['k' => 2, 'd' => 4, 'a' => 2, 'pos' => 'TOP'],
+            ],
+        ]);
+        $this->setEntityId($account, 5);
+        $user->addRiotLeagueAccount($account);
+
+        $reg = new TournamentRegistration();
+        $reg->setTournament($tournament);
+        $reg->setUser($user);
+        $reg->setRiotId('SeniorVibecoder#php');
+        $reg->setLolRank('Master (130 LP)');
+        $reg->setCheckinStatus('pending');
+        $this->setEntityId($reg, 219);
+
+        $tournamentRepo = $this->createStub(TournamentRepository::class);
+        $tournamentRepo->method('find')->willReturn($tournament);
+
+        $registrationRepo = $this->createStub(TournamentRegistrationRepository::class);
+        $registrationRepo->method('findBy')->willReturn([$reg]);
+
+        $accountRepo = $this->createMock(EntityRepository::class);
+        $accountRepo->expects(self::once())
+            ->method('findBy')
+            ->with(['isUnlinked' => false])
+            ->willReturn([$account]);
+
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::once())
+            ->method('getRepository')
+            ->with(UserRiotLeagueAccount::class)
+            ->willReturn($accountRepo);
+
+        $response = $controller->getRegistrations(
+            10,
+            $tournamentRepo,
+            $registrationRepo,
+            new RankTierResolver(),
+            $em,
+        );
+
+        self::assertSame(Response::HTTP_OK, $response->getStatusCode());
+        $data = json_decode((string) $response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+
+        self::assertSame(1, $data['totalRegistrations']);
+        self::assertTrue($data['tournament']['canManage']);
+        self::assertSame([
+            'total' => 1,
+            'confirmed' => 0,
+            'pending' => 1,
+            'standby' => 0,
+        ], $data['tournament']['checkinStats']);
+
+        $item = $data['registrations'][0];
+        self::assertSame(219, $item['id']);
+        self::assertSame('SeniorVibecoder#php', $item['riotId']);
+        self::assertSame(9, $item['cost']);
+        self::assertSame([], $item['accountConflicts']);
+        self::assertSame(['TOP'], $item['stats']['mainRoles']);
+        self::assertArrayNotHasKey('cachedMatches', $item['stats']);
     }
 }
