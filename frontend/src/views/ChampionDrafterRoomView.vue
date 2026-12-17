@@ -1136,36 +1136,72 @@ onUnmounted(() => {
 
           <!-- НИЖНЯЯ ПАНЕЛЬ НАСТРОЕК КОМНАТЫ -->
           <div class="dr-center-footer">
-            <span class="dr-mode-pill">{{ session.mode.toUpperCase() }}</span>
+            <div class="dr-footer-status">
+              <span class="dr-mode-pill">{{ session.mode.toUpperCase() }}</span>
 
-            <button type="button" class="dr-tool-btn" @click="copyShareLink">
-              {{ linkCopied ? t('championDrafter.room.linkCopied') : t('championDrafter.room.copyLink') }}
-            </button>
+              <span v-if="session.hasBot" class="dr-bot-active-pill">
+                <span class="dr-bot-dot" aria-hidden="true"></span>
+                <span>{{ t('championDrafter.room.botActiveBadge') }}</span>
+              </span>
+            </div>
 
-            <button type="button" class="dr-tool-btn" @click="isJoinModalOpen = true">
-              {{
-                session.myTeam
-                  ? t('championDrafter.room.youDraftingBadge', {
-                      team: session.myTeam === 'team1' ? session.team1Name : session.team2Name,
-                    })
-                  : t('championDrafter.room.spectatingBadge')
-              }}
-            </button>
+            <div class="dr-footer-actions">
+              <button
+                type="button"
+                class="dr-tool-btn seat-btn"
+                :title="t('championDrafter.room.changeSeat')"
+                @click="isJoinModalOpen = true"
+              >
+                <svg class="dr-tool-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <circle cx="8" cy="5.5" r="2.6" stroke="currentColor" stroke-width="1.5" />
+                  <path d="M2.8 13.2C3.3 10.6 5.4 9.2 8 9.2C10.6 9.2 12.7 10.6 13.2 13.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                </svg>
+                <span>
+                  {{
+                    session.myTeam
+                      ? t('championDrafter.room.youDraftingBadge', {
+                          team: session.myTeam === 'team1' ? session.team1Name : session.team2Name,
+                        })
+                      : t('championDrafter.room.spectatingBadge')
+                  }}
+                </span>
+                <svg class="dr-tool-chevron" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M4.2 6.2L8 10L11.8 6.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </button>
 
-            <button
-              v-if="authStore.isAdmin && !session.hasBot && session.status !== 'completed'"
-              type="button"
-              class="dr-tool-btn bot-trigger"
-              :disabled="isBusy"
-              @click="handleAttachBot"
-            >
-              {{ t('championDrafter.room.addBotBtn') }}
-            </button>
+              <button
+                type="button"
+                class="dr-tool-btn"
+                :class="{ copied: linkCopied }"
+                @click="copyShareLink"
+              >
+                <svg v-if="linkCopied" class="dr-tool-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M3.2 8.4L6.4 11.6L12.8 4.8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <svg v-else class="dr-tool-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect x="5.5" y="5.5" width="7.5" height="7.5" rx="1.5" stroke="currentColor" stroke-width="1.5" />
+                  <path d="M10.5 5.5V4C10.5 3.17 9.83 2.5 9 2.5H4C3.17 2.5 2.5 3.17 2.5 4V9C2.5 9.83 3.17 10.5 4 10.5H5.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                </svg>
+                <span>{{ linkCopied ? t('championDrafter.room.linkCopied') : t('championDrafter.room.copyLink') }}</span>
+              </button>
 
-            <span v-else-if="session.hasBot" class="dr-bot-active-pill">
-              {{ t('championDrafter.room.botActiveBadge') }}
-            </span>
-
+              <button
+                v-if="authStore.isAdmin && !session.hasBot && session.status !== 'completed'"
+                type="button"
+                class="dr-tool-btn bot-trigger"
+                :disabled="isBusy"
+                @click="handleAttachBot"
+              >
+                <svg class="dr-tool-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <rect x="2.8" y="4.8" width="10.4" height="7.8" rx="2" stroke="currentColor" stroke-width="1.5" />
+                  <path d="M8 2.4V4.8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                  <circle cx="6.2" cy="8.7" r="0.9" fill="currentColor" />
+                  <circle cx="9.8" cy="8.7" r="0.9" fill="currentColor" />
+                </svg>
+                <span>{{ t('championDrafter.room.addBotBtn') }}</span>
+              </button>
+            </div>
           </div>
         </section>
 
@@ -1404,6 +1440,13 @@ onUnmounted(() => {
 }
 
 .dr-arena {
+  --dr-blue: #7aa9ec;
+  --dr-blue-rgb: 74, 130, 214;
+  --dr-red: #e07a7d;
+  --dr-red-rgb: 201, 84, 88;
+  --dr-emerald: #34c796;
+  --dr-emerald-rgb: 52, 199, 150;
+  --dr-muted: #7d8594;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -1461,37 +1504,37 @@ onUnmounted(() => {
   padding: 2px 6px;
   border-radius: 5px;
   font-size: 10px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.06em;
-  background: rgba(56, 189, 248, 0.2);
-  border: 1px solid rgba(56, 189, 248, 0.45);
-  color: #7dd3fc;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #9aa3b2;
 }
 
 .dr-side-header.blue .dr-team-title strong {
-  color: #7dd3fc;
+  color: var(--dr-blue);
 }
 
 .dr-side-header.red .dr-team-title strong {
-  color: #fda4af;
+  color: var(--dr-red);
 }
 
 .dr-team-title span:last-child {
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.1em;
-  color: #8f899e;
+  color: var(--dr-muted);
 }
 
 .dr-ready-pill {
   padding: 3px 9px;
   border-radius: 999px;
   font-size: 10.5px;
-  font-weight: 800;
+  font-weight: 700;
   letter-spacing: 0.08em;
-  background: rgba(52, 211, 153, 0.18);
-  border: 1px solid rgba(52, 211, 153, 0.45);
-  color: #34d399;
+  background: rgba(var(--dr-emerald-rgb), 0.12);
+  border: 1px solid rgba(var(--dr-emerald-rgb), 0.36);
+  color: var(--dr-emerald);
 }
 
 .dr-center-status {
@@ -1511,62 +1554,140 @@ onUnmounted(() => {
 
 .dr-center-footer {
   margin-top: auto;
-  padding-top: 10px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  gap: 10px 12px;
+}
+
+.dr-footer-status,
+.dr-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
 .dr-mode-pill {
   padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 10.5px;
-  font-weight: 800;
-  letter-spacing: 0.08em;
-  background: rgba(var(--accent-secondary-rgb), 0.16);
-  color: var(--accent-secondary);
-}
-
-.dr-tool-btn {
-  padding: 4px 10px;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.11);
-  background: rgba(255, 255, 255, 0.04);
-  color: #c5bfd1;
-  font-size: 11.5px;
-  font-weight: 600;
-  text-decoration: none;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.dr-tool-btn:hover {
-  border-color: rgba(var(--accent-secondary-rgb), 0.45);
-  color: var(--text-primary);
-}
-
-.dr-tool-btn.bot-trigger {
-  border-color: rgba(56, 189, 248, 0.45);
-  background: rgba(56, 189, 248, 0.14);
-  color: #7dd3fc;
-}
-
-.dr-tool-btn.bot-trigger:hover {
-  background: rgba(56, 189, 248, 0.25);
-  color: var(--text-primary);
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  background: rgba(255, 255, 255, 0.045);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #9aa3b2;
+  user-select: none;
 }
 
 .dr-bot-active-pill {
-  padding: 4px 10px;
-  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 4px;
   font-size: 11px;
-  font-weight: 700;
-  background: rgba(56, 189, 248, 0.12);
-  border: 1px solid rgba(56, 189, 248, 0.32);
-  color: #7dd3fc;
+  font-weight: 600;
+  color: #9aa3b2;
+  user-select: none;
+}
+
+.dr-bot-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--dr-emerald);
+  box-shadow: 0 0 6px rgba(var(--dr-emerald-rgb), 0.45);
+}
+
+.dr-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.055);
+  color: #d8dce4;
+  font-size: 12px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.dr-tool-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.1);
+  color: #f3f5f8;
+}
+
+.dr-tool-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+.dr-tool-btn:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 2px;
+}
+
+.dr-tool-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+  transform: none;
+}
+
+.dr-tool-svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  display: block;
+  opacity: 0.9;
+}
+
+.dr-tool-chevron {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  display: block;
+  opacity: 0.6;
+  transition: opacity 0.15s ease;
+}
+
+.dr-tool-btn.seat-btn:hover .dr-tool-chevron {
+  opacity: 1;
+}
+
+.dr-tool-btn.copied {
+  border-color: rgba(var(--dr-emerald-rgb), 0.42);
+  background: rgba(var(--dr-emerald-rgb), 0.12);
+  color: var(--dr-emerald);
+}
+
+.dr-tool-btn.bot-trigger {
+  border-color: rgba(var(--dr-blue-rgb), 0.38);
+  background: rgba(var(--dr-blue-rgb), 0.1);
+  color: var(--dr-blue);
+}
+
+.dr-tool-btn.bot-trigger:hover:not(:disabled) {
+  border-color: rgba(var(--dr-blue-rgb), 0.62);
+  background: rgba(var(--dr-blue-rgb), 0.18);
+  color: #c2dafc;
+}
+
+@media (max-width: 640px) {
+  .dr-center-footer,
+  .dr-footer-status,
+  .dr-footer-actions {
+    justify-content: center;
+  }
 }
 
 .dr-turn-banner {
@@ -1584,13 +1705,15 @@ onUnmounted(() => {
 }
 
 .dr-phase-tag.ban {
-  background: rgba(var(--accent-primary-rgb), 0.2);
-  color: #fda4af;
+  background: rgba(var(--dr-red-rgb), 0.14);
+  border: 1px solid rgba(var(--dr-red-rgb), 0.3);
+  color: var(--dr-red);
 }
 
 .dr-phase-tag.pick {
-  background: rgba(52, 211, 153, 0.18);
-  color: #6ee7b7;
+  background: rgba(var(--dr-emerald-rgb), 0.12);
+  border: 1px solid rgba(var(--dr-emerald-rgb), 0.28);
+  color: var(--dr-emerald);
 }
 
 .dr-turn-text {
@@ -1599,26 +1722,28 @@ onUnmounted(() => {
 }
 
 .dr-turn-text.blue {
-  color: #7dd3fc;
+  color: var(--dr-blue);
 }
 
 .dr-turn-text.red {
-  color: #fda4af;
+  color: var(--dr-red);
 }
 
 .dr-timer {
   padding: 2px 9px;
   border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
   font-size: 13px;
-  font-weight: 800;
+  font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: var(--text-primary);
+  color: #e6e9ef;
 }
 
 .dr-timer.urgent {
-  background: rgba(var(--accent-primary-rgb), 0.3);
-  color: #fda4af;
+  background: rgba(var(--dr-red-rgb), 0.16);
+  border-color: rgba(var(--dr-red-rgb), 0.38);
+  color: var(--dr-red);
 }
 
 .dr-board {
@@ -1640,28 +1765,53 @@ onUnmounted(() => {
   flex: 1;
   min-height: 94px;
   border-radius: 11px;
-  background: rgba(18, 16, 28, 0.92);
+  background: rgba(17, 19, 25, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.08);
   overflow: hidden;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: border-color 0.18s ease, background-color 0.18s ease;
 }
 
-.dr-pick-slot.blue {
-  border-left: 3px solid rgba(56, 189, 248, 0.55);
+.dr-pick-slot::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  bottom: 10px;
+  width: 2px;
+  z-index: 2;
+  pointer-events: none;
+  transition: width 0.16s ease, background-color 0.16s ease;
 }
 
-.dr-pick-slot.red {
-  border-right: 3px solid rgba(244, 63, 94, 0.55);
+.dr-pick-slot.blue::before {
+  left: 0;
+  border-radius: 0 2px 2px 0;
+  background: rgba(var(--dr-blue-rgb), 0.62);
+}
+
+.dr-pick-slot.red::before {
+  right: 0;
+  border-radius: 2px 0 0 2px;
+  background: rgba(var(--dr-red-rgb), 0.62);
 }
 
 .dr-pick-slot.active.blue {
-  border-color: #38bdf8;
-  box-shadow: 0 0 18px rgba(56, 189, 248, 0.28);
+  border-color: rgba(var(--dr-blue-rgb), 0.52);
+  background: rgba(var(--dr-blue-rgb), 0.05);
+}
+
+.dr-pick-slot.active.blue::before {
+  width: 3px;
+  background: var(--dr-blue);
 }
 
 .dr-pick-slot.active.red {
-  border-color: var(--accent-primary-hover);
-  box-shadow: 0 0 18px rgba(244, 63, 94, 0.28);
+  border-color: rgba(var(--dr-red-rgb), 0.52);
+  background: rgba(var(--dr-red-rgb), 0.05);
+}
+
+.dr-pick-slot.active.red::before {
+  width: 3px;
+  background: var(--dr-red);
 }
 
 .dr-pick-splash {
@@ -1757,14 +1907,15 @@ onUnmounted(() => {
 }
 
 .dr-game-tab.active {
-  background: rgba(var(--accent-secondary-rgb), 0.16);
-  border-color: var(--accent-secondary);
-  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.095);
+  border-color: rgba(255, 255, 255, 0.26);
+  color: #f3f5f8;
 }
 
 .dr-game-tab.done:not(.active) {
-  color: #6ee7b7;
-  border-color: rgba(52, 211, 153, 0.25);
+  color: rgba(52, 199, 150, 0.85);
+  border-color: rgba(var(--dr-emerald-rgb), 0.22);
+  background: rgba(var(--dr-emerald-rgb), 0.045);
 }
 
 .dr-filter-bar {
@@ -2000,8 +2151,9 @@ onUnmounted(() => {
 }
 
 .dr-ban-slot.active {
-  border-color: var(--accent-primary);
-  box-shadow: 0 0 12px rgba(var(--accent-primary-rgb), 0.35);
+  background: rgba(148, 163, 184, 0.16);
+  border-color: rgba(203, 213, 225, 0.42);
+  box-shadow: none;
 }
 
 .dr-ban-slot img {
@@ -2027,29 +2179,62 @@ onUnmounted(() => {
   height: 42px;
   padding: 0 22px;
   border-radius: 10px;
-  border: 1px solid rgba(var(--accent-secondary-rgb), 0.55);
-  background: linear-gradient(135deg, var(--accent-secondary), #b89d76);
-  color: #0e0c15;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.08);
+  color: #eef1f6;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   cursor: pointer;
-  transition: all 0.16s ease;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.dr-primary-cta:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.36);
+}
+
+.dr-primary-cta.pick {
+  background: rgba(var(--dr-emerald-rgb), 0.16);
+  border-color: rgba(var(--dr-emerald-rgb), 0.52);
+  color: #a7f3d0;
+}
+
+.dr-primary-cta.pick:hover:not(:disabled) {
+  background: rgba(var(--dr-emerald-rgb), 0.24);
+  border-color: rgba(var(--dr-emerald-rgb), 0.72);
+  color: #d1fae5;
 }
 
 .dr-primary-cta.ban {
-  background: linear-gradient(135deg, var(--accent-primary), var(--accent-primary-deep));
-  border-color: #fb7185;
-  color: #fff;
+  background: rgba(var(--dr-red-rgb), 0.18);
+  border-color: rgba(var(--dr-red-rgb), 0.55);
+  color: #f6b6b8;
+}
+
+.dr-primary-cta.ban:hover:not(:disabled) {
+  background: rgba(var(--dr-red-rgb), 0.26);
+  border-color: rgba(var(--dr-red-rgb), 0.76);
+  color: #fde2e3;
 }
 
 .dr-primary-cta.ready {
-  background: rgba(52, 211, 153, 0.2);
-  border-color: #34d399;
-  color: #34d399;
+  background: rgba(var(--dr-emerald-rgb), 0.12);
+  border-color: rgba(var(--dr-emerald-rgb), 0.42);
+  color: var(--dr-emerald);
 }
 
-.dr-primary-cta:disabled {
-  opacity: 0.45;
+.dr-primary-cta.ready:hover:not(:disabled) {
+  background: rgba(var(--dr-emerald-rgb), 0.19);
+  border-color: rgba(var(--dr-emerald-rgb), 0.62);
+}
+
+.dr-primary-cta:disabled,
+.dr-primary-cta.ban:disabled,
+.dr-primary-cta.pick:disabled {
+  background: rgba(255, 255, 255, 0.025);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: var(--dr-muted);
+  opacity: 1;
   cursor: not-allowed;
 }
 
@@ -2091,8 +2276,8 @@ onUnmounted(() => {
   height: 6px;
   flex-shrink: 0;
   border-radius: 50%;
-  background: var(--accent-primary);
-  box-shadow: 0 0 8px var(--accent-primary);
+  background: var(--dr-emerald);
+  box-shadow: 0 0 5px rgba(var(--dr-emerald-rgb), 0.45);
 }
 
 .dr-game-tab.locked {
@@ -2278,11 +2463,6 @@ onUnmounted(() => {
 
 .dr-pick-overlay.hover-preview strong {
   color: rgba(226, 232, 240, 0.78);
-}
-
-.dr-ban-slot.active {
-  background: rgba(148, 163, 184, 0.22);
-  border-color: rgba(203, 213, 225, 0.55);
 }
 
 .dr-ban-slot img.hover-preview {
