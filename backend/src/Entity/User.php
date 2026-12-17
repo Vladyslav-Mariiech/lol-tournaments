@@ -34,8 +34,11 @@ class User implements UserInterface
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $avatar = null;
 
-    #[ORM\Column(length: 255, nullable: true)]
-    private ?string $profileBackground = null;
+    /**
+     * @var array<string, mixed>|null
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $profileShader = null;
 
     #[ORM\Column(length: 20, options: ['default' => 'standard'])]
     private string $profileGlassOpacity = 'standard';
@@ -158,14 +161,20 @@ class User implements UserInterface
         return sprintf('https://cdn.discordapp.com/avatars/%s/%s.png?size=256', $this->discordId,$this->avatar);
     }
 
-    public function getProfileBackground(): ?string
+    /**
+     * @return array<string, mixed>|null
+     */
+    public function getProfileShader(): ?array
     {
-        return $this->profileBackground;
+        return $this->profileShader;
     }
 
-    public function setProfileBackground(?string $profileBackground): static
+    /**
+     * @param array<string, mixed>|null $profileShader
+     */
+    public function setProfileShader(?array $profileShader): static
     {
-        $this->profileBackground =$profileBackground;
+        $this->profileShader = $profileShader;
         return $this;
     }
 

@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import type { ChampionTierRow, ChampionTierListBuild } from '@/utils/tierList'
+import type { ProfileShaderConfig } from '@/utils/profileShader'
 
 export type { ChampionTierRow, ChampionTierListBuild }
 export type ProfileGlassOpacity = 'transparent' | 'standard' | 'solid'
@@ -13,7 +14,7 @@ export interface User {
   discordUsername?: string | null
   avatar: string | null
   roles: string[]
-  profileBackground: string | null
+  profileShader?: ProfileShaderConfig | null
   profileGlassOpacity?: ProfileGlassOpacity
   draftAvatarMode?: DraftAvatarMode
   draftCardSkin?: string | null

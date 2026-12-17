@@ -85,7 +85,7 @@ final class PlayerProfileController extends AbstractController
                 'avatar' => $user->getAvatar(),
                 'avatarUrl' => $user->getAvatarUrl(),
                 'roles' => $user->getRoles(),
-                'profileBackground' => $user->getProfileBackground(),
+                'profileShader' => $user->getProfileShader(),
                 'profileGlassOpacity' => $user->getProfileGlassOpacity(),
                 'draftAvatarMode' => $user->getDraftAvatarMode(),
                 'draftCardSkin' => $user->getDraftCardSkin(),
