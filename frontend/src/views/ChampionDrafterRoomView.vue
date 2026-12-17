@@ -39,6 +39,51 @@ const linkCopied = ref(false)
 const remainingSeconds = ref<number>(30)
 const autoTimeoutStepKey = ref<string>('')
 const botActionStepKey = ref<string>('')
+const botRetryCount = ref<number>(0)
+const botTurnFailed = ref<boolean>(false)
+const actionError = ref<string>('')
+let catalogRequestId = 0
+
+const ERROR_MESSAGE_MAP: Record<string, Record<'ru' | 'en', string>> = {
+  PREVIOUS_GAME_NOT_COMPLETED: {
+    ru: 'Сначала завершите предыдущую игру.',
+    en: 'Complete the previous game first.',
+  },
+  SIDE_SELECTION_REQUIRED: {
+    ru: 'Сначала первая команда должна выбрать сторону.',
+    en: 'Team 1 must choose sides first.',
+  },
+  ONLY_TEAM1_FIRST_SELECTION: {
+    ru: 'Выбрать сторону в 1-й игре может только первая команда.',
+    en: 'Only Team 1 can pick sides in Game 1.',
+  },
+  DRAFTER_SEAT_REQUIRED: {
+    ru: 'Сначала займите слот команды.',
+    en: 'Claim a team seat first.',
+  },
+  CANNOT_SWAP_STARTED_GAME: {
+    ru: 'Нельзя менять стороны после старта игры.',
+    en: 'Cannot swap sides after the game has started.',
+  },
+}
+
+function setApiError(code?: string) {
+  if (!code) {
+    actionError.value = ''
+    return
+  }
+  const lang = locale.value === 'ru' ? 'ru' : 'en'
+  actionError.value = ERROR_MESSAGE_MAP[code]?.[lang] ?? code
+}
+
+async function readErrorCode(res: Response): Promise<string> {
+  try {
+    const data = (await res.json()) as { error?: string }
+    return data.error || `HTTP ${res.status}`
+  } catch {
+    return `HTTP ${res.status}`
+  }
+}
 
 const ROLES: Array<'all' | ChampionRole> = ['all', 'top', 'jungle', 'mid', 'adc', 'support']
 
@@ -134,13 +179,111 @@ const unavailableSet = computed(() => new Set(activeGame.value?.unavailableChamp
 const seriesLockedSet = computed(() => new Set(activeGame.value?.seriesLockedChampions ?? []))
 const disabledSet = computed(() => new Set(session.value?.disabledChampions ?? []))
 
+const seriesLockedList = computed(() =>
+  (activeGame.value?.seriesLockedChampions ?? [])
+    .map((id) => getChamp(id))
+    .filter((c): c is ChampionCatalogItem => c !== null),
+)
+
+const seriesLockedByGame = computed(() => {
+  if (!session.value || !activeGame.value) return []
+  const lockedSet = seriesLockedSet.value
+  if (lockedSet.size === 0) return []
+
+  const seen = new Set<string>()
+  const buckets = new Map<number, ChampionCatalogItem[]>()
+  const priorGames = [...session.value.games]
+    .filter((g) => g.gameNumber < activeGame.value!.gameNumber)
+    .sort((a, b) => a.gameNumber - b.gameNumber)
+
+  const addIfMatched = (gameNumber: number, ids: readonly (string | null)[]) => {
+    for (const id of ids) {
+      if (!id || id === 'none' || !lockedSet.has(id) || seen.has(id)) continue
+      const item = getChamp(id)
+      if (!item) continue
+      seen.add(id)
+      const list = buckets.get(gameNumber) ?? []
+      list.push(item)
+      buckets.set(gameNumber, list)
+    }
+  }
+
+  for (const g of priorGames) {
+    addIfMatched(g.gameNumber, [...g.bluePicks, ...g.redPicks])
+  }
+  for (const g of priorGames) {
+    addIfMatched(g.gameNumber, [...g.blueBans, ...g.redBans])
+  }
+
+  const groups = priorGames
+    .map((g) => ({ gameNumber: g.gameNumber, champions: buckets.get(g.gameNumber) ?? [] }))
+    .filter((group) => group.champions.length > 0)
+
+  const unmatched = (activeGame.value.seriesLockedChampions ?? [])
+    .filter((id) => !seen.has(id))
+    .map((id) => getChamp(id))
+    .filter((c): c is ChampionCatalogItem => c !== null)
+
+  if (unmatched.length > 0) {
+    groups.push({ gameNumber: 0, champions: unmatched })
+  }
+
+  return groups
+})
+
+const blueBanHoverId = computed<string | null>(() => {
+  if (!activeGame.value || activeGame.value.currentStep?.action !== 'ban') return null
+  if (activeGame.value.currentStep.side !== 'blue') return null
+  if (isMyTurn.value && selectedChampionId.value) return selectedChampionId.value
+  return activeGame.value.blueHover || null
+})
+
+const redBanHoverId = computed<string | null>(() => {
+  if (!activeGame.value || activeGame.value.currentStep?.action !== 'ban') return null
+  if (activeGame.value.currentStep.side !== 'red') return null
+  if (isMyTurn.value && selectedChampionId.value) return selectedChampionId.value
+  return activeGame.value.redHover || null
+})
+
+const previousGame = computed<DrafterGame | null>(() => {
+  if (!session.value || !activeGame.value || activeGame.value.gameNumber <= 1) return null
+  return session.value.games.find((g) => g.gameNumber === activeGame.value!.gameNumber - 1) ?? null
+})
+
+function isGameLocked(gameNumber: number): boolean {
+  if (!session.value || gameNumber <= 1) return false
+  const prev = session.value.games.find((g) => g.gameNumber === gameNumber - 1)
+  return Boolean(prev && prev.status !== 'completed')
+}
+
+const isActiveGameBlockedByPrev = computed(() =>
+  Boolean(previousGame.value && previousGame.value.status !== 'completed'),
+)
+
+const canSwapActiveSides = computed(() => {
+  if (!session.value?.myTeam || !activeGame.value || isActiveGameBlockedByPrev.value) return false
+  if (activeGame.value.status === 'side_select') {
+    return session.value.myTeam === 'team1'
+  }
+  return activeGame.value.status === 'waiting_ready'
+})
+
+const normalizeSearch = (value: string) => value.toLowerCase().replace(/[\s'`.]/g, '')
+
 const filteredChampions = computed(() => {
   const q = searchQuery.value.trim().toLowerCase()
+  const nq = normalizeSearch(q)
   return catalog.value.filter((champ) => {
     if (selectedRole.value !== 'all' && !champ.roles.includes(selectedRole.value)) {
       return false
     }
-    if (q && !champ.name.toLowerCase().includes(q) && !champ.id.toLowerCase().includes(q)) {
+    if (
+      q &&
+      !champ.name.toLowerCase().includes(q) &&
+      !champ.id.toLowerCase().includes(q) &&
+      !normalizeSearch(champ.name).includes(nq) &&
+      !normalizeSearch(champ.id).includes(nq)
+    ) {
       return false
     }
     return true
@@ -279,9 +422,32 @@ async function handleAttachBot() {
   }
 }
 
+function scheduleBotRetry(stepKey: string) {
+  if (botRetryCount.value < 3) {
+    botRetryCount.value += 1
+    if (botTurnTimer !== null) window.clearTimeout(botTurnTimer)
+    botTurnTimer = window.setTimeout(() => {
+      void triggerBotStep(stepKey)
+    }, 1500)
+    return
+  }
+  botTurnFailed.value = true
+  if (botActionStepKey.value === stepKey) {
+    botActionStepKey.value = ''
+  }
+}
+
 async function triggerBotStep(expectedStepKey: string) {
   const g = activeGame.value
-  if (!g || !isBotTurn.value || !authStore.isAdmin) return
+  if (!g || !g.currentStep || !isBotTurn.value || !authStore.isAdmin) {
+    if (botActionStepKey.value === expectedStepKey) {
+      botActionStepKey.value = ''
+    }
+    return
+  }
+
+  const currentStepKey = `${g.gameNumber}-${g.currentStep.index}`
+  if (currentStepKey !== expectedStepKey) return
 
   const candidates = catalog.value
     .filter((c) => !unavailableSet.value.has(c.id))
@@ -300,20 +466,49 @@ async function triggerBotStep(expectedStepKey: string) {
     })
     if (res.ok) {
       session.value = await res.json()
-    } else if (botActionStepKey.value === expectedStepKey) {
-      botActionStepKey.value = ''
+      botRetryCount.value = 0
+      botTurnFailed.value = false
+      return
     }
+    if (res.status === 403) {
+      botTurnFailed.value = true
+      botActionStepKey.value = ''
+      return
+    }
+    scheduleBotRetry(expectedStepKey)
   } catch {
-    if (botActionStepKey.value === expectedStepKey) {
-      botActionStepKey.value = ''
-    }
+    scheduleBotRetry(expectedStepKey)
   }
 }
 
+function retryBotMove() {
+  const g = activeGame.value
+  if (!g?.currentStep || !isBotTurn.value || !authStore.isAdmin) return
+  const stepKey = `${g.gameNumber}-${g.currentStep.index}`
+  botRetryCount.value = 0
+  botTurnFailed.value = false
+  botActionStepKey.value = stepKey
+  if (botTurnTimer !== null) window.clearTimeout(botTurnTimer)
+  void triggerBotStep(stepKey)
+}
+
 watch(
-  [isBotTurn, () => activeGame.value?.gameNumber, () => activeGame.value?.currentStep?.index],
-  ([botTurn, gameNum, stepIdx]) => {
-    if (!botTurn || !authStore.isAdmin || gameNum === undefined || stepIdx === undefined) {
+  [
+    isBotTurn,
+    () => activeGame.value?.gameNumber,
+    () => activeGame.value?.currentStep?.index,
+    () => authStore.isAdmin,
+  ],
+  ([botTurn, gameNum, stepIdx, isAdmin]) => {
+    if (botTurnTimer !== null) {
+      window.clearTimeout(botTurnTimer)
+      botTurnTimer = null
+    }
+
+    if (!botTurn || !isAdmin || gameNum === undefined || stepIdx === undefined) {
+      botActionStepKey.value = ''
+      botRetryCount.value = 0
+      botTurnFailed.value = false
       return
     }
 
@@ -322,10 +517,9 @@ watch(
       return
     }
     botActionStepKey.value = stepKey
+    botRetryCount.value = 0
+    botTurnFailed.value = false
 
-    if (botTurnTimer !== null) {
-      window.clearTimeout(botTurnTimer)
-    }
     botTurnTimer = window.setTimeout(() => {
       void triggerBotStep(stepKey)
     }, 950)
@@ -374,6 +568,9 @@ async function handleSwapSides() {
     })
     if (res.ok) {
       session.value = await res.json()
+      setApiError('')
+    } else {
+      setApiError(await readErrorCode(res))
     }
   } finally {
     isBusy.value = false
@@ -396,6 +593,9 @@ async function handleSelectFirstSide(blueTeam: DrafterTeamSlot) {
     })
     if (res.ok) {
       session.value = await res.json()
+      setApiError('')
+    } else {
+      setApiError(await readErrorCode(res))
     }
   } finally {
     isBusy.value = false
@@ -416,6 +616,9 @@ async function handleToggleReady() {
     })
     if (res.ok) {
       session.value = await res.json()
+      setApiError('')
+    } else {
+      setApiError(await readErrorCode(res))
     }
   } finally {
     isBusy.value = false
@@ -462,6 +665,9 @@ async function lockChampion(champId?: string, isTimeout = false) {
     if (res.ok) {
       session.value = await res.json()
       selectedChampionId.value = null
+      setApiError('')
+    } else {
+      setApiError(await readErrorCode(res))
     }
   } finally {
     isBusy.value = false
@@ -480,21 +686,36 @@ async function copyShareLink() {
   }
 }
 
-watch(
-  () => activeGame.value?.currentStep?.index,
-  () => {
-    selectedChampionId.value = null
-  },
-)
-
-onMounted(async () => {
+async function loadCatalogForLocale(rawLocale: string) {
+  const requestId = ++catalogRequestId
+  const lang: 'ru' | 'en' = rawLocale === 'ru' ? 'ru' : 'en'
   try {
-    const data = await loadChampionCatalog(locale.value === 'ru' ? 'ru' : 'en')
+    const data = await loadChampionCatalog(lang)
+    if (requestId !== catalogRequestId) return
     catalog.value = data.champions
     catalogById.value = data.byId
   } catch {
     // Catalog load failed
   }
+}
+
+watch(
+  () => locale.value,
+  (nextLocale) => {
+    void loadCatalogForLocale(nextLocale)
+  },
+)
+
+watch(
+  [() => activeGame.value?.gameNumber, () => activeGame.value?.currentStep?.index],
+  () => {
+    selectedChampionId.value = null
+    setApiError('')
+  },
+)
+
+onMounted(async () => {
+  await loadCatalogForLocale(locale.value)
 
   await fetchSession()
   connectRealtime()
@@ -583,6 +804,16 @@ onUnmounted(() => {
             <div class="dr-timer" :class="{ urgent: remainingSeconds <= 7 }">
               {{ remainingSeconds }}s
             </div>
+            <button
+              v-if="authStore.isAdmin && isBotTurn && (botTurnFailed || remainingSeconds === 0)"
+              type="button"
+              class="dr-tool-btn bot-trigger dr-icon-btn"
+              :title="botTurnFailed ? t('championDrafter.room.botWaitingError') : ''"
+              @click="retryBotMove"
+            >
+              <svg class="dr-ui-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M13.2 8A5.2 5.2 0 1 1 11.65 4.3M13.2 2.8V5.6H10.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              <span>{{ t('championDrafter.room.botRetryBtn') }}</span>
+            </button>
           </div>
 
           <div v-else-if="activeGame.status === 'completed'" class="dr-turn-banner completed">
@@ -596,7 +827,13 @@ onUnmounted(() => {
           </div>
 
           <div v-else class="dr-turn-banner lobby">
-            <span>{{ t('championDrafter.room.waitingForDrafters') }}</span>
+            <span v-if="isActiveGameBlockedByPrev && previousGame">
+              {{ t('championDrafter.room.prevGameRequired', { num: previousGame.gameNumber }) }}
+            </span>
+            <span v-else-if="activeGame.status === 'waiting_ready'">
+              {{ t('championDrafter.room.waitingForReadyCheck', { num: activeGame.gameNumber }) }}
+            </span>
+            <span v-else>{{ t('championDrafter.room.waitingForDrafters') }}</span>
           </div>
         </div>
 
@@ -655,9 +892,9 @@ onUnmounted(() => {
                 :alt="getChamp(activeGame.blueHover)!.name"
                 class="dr-pick-splash hover-preview"
               />
-              <div class="dr-pick-overlay">
+              <div class="dr-pick-overlay hover-preview">
                 <span class="dr-pick-idx">B{{ slotIdx + 1 }}</span>
-                <strong>{{ getChamp(activeGame.blueHover)!.name }}...</strong>
+                <strong>{{ getChamp(activeGame.blueHover)!.name }}</strong>
               </div>
             </template>
 
@@ -679,10 +916,16 @@ onUnmounted(() => {
                 :class="{
                   active: g.gameNumber === activeGame.gameNumber,
                   done: g.status === 'completed',
+                  live: g.status === 'in_progress',
+                  locked: isGameLocked(g.gameNumber),
                 }"
+                :title="isGameLocked(g.gameNumber) ? t('championDrafter.room.prevGameRequired', { num: g.gameNumber - 1 }) : ''"
                 @click="activeGameNumber = g.gameNumber"
               >
-                {{ t('championDrafter.room.gameTab', { num: g.gameNumber }) }}
+                <svg v-if="g.status === 'completed'" class="dr-tab-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.2 8.4L6.4 11.6L12.8 4.8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                <span v-else-if="g.status === 'in_progress'" class="dr-tab-dot"></span>
+                <svg v-else-if="isGameLocked(g.gameNumber)" class="dr-tab-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="3.5" y="7.2" width="9" height="6.3" rx="1.5" stroke="currentColor" stroke-width="1.5" /><path d="M5.5 7.2V5.3C5.5 3.92 6.62 2.8 8 2.8C9.38 2.8 10.5 3.92 10.5 5.3V7.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg>
+                <span>{{ t('championDrafter.room.gameTab', { num: g.gameNumber }) }}</span>
               </button>
             </div>
 
@@ -748,6 +991,110 @@ onUnmounted(() => {
               <span v-else class="dr-wait-note">
                 {{ t('championDrafter.room.waitingOpponentReady') }}
               </span>
+              <p v-if="actionError" class="dr-api-error">{{ actionError }}</p>
+            </div>
+          </div>
+
+          <!-- ОВЕРЛЕЙ ПОДГОТОВКИ / ГОТОВНОСТИ К ИГРЕ -->
+          <div v-else-if="activeGame.status === 'waiting_ready'" class="dr-stage-overlay">
+            <div class="dr-stage-card dr-prep-card">
+              <template v-if="isActiveGameBlockedByPrev && previousGame">
+                <h3>{{ t('championDrafter.room.prevGameRequired', { num: previousGame.gameNumber }) }}</h3>
+                <p>{{ t('championDrafter.room.gameLockedHint', { num: previousGame.gameNumber }) }}</p>
+                <button
+                  type="button"
+                  class="dr-prep-jump-btn"
+                  @click="activeGameNumber = previousGame.gameNumber"
+                >
+                  <span>{{ t('championDrafter.room.gameTab', { num: previousGame.gameNumber }) }}</span>
+                  <svg class="dr-ui-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8H13M9 4L13 8L9 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                </button>
+              </template>
+
+              <template v-else>
+                <h3>{{ t('championDrafter.room.prepTitle', { num: activeGame.gameNumber }) }}</h3>
+                <p>{{ t('championDrafter.room.prepSubtitle') }}</p>
+
+                <div class="dr-prep-matchup">
+                  <div class="dr-prep-team blue" :class="{ ready: activeGame.blueReady }">
+                    <span class="dr-prep-side">{{ t('championDrafter.room.blueSideLabel') }}</span>
+                    <strong>
+                      {{ blueTeamLabel }}
+                      <span v-if="blueIsBot" class="dr-bot-tag">BOT</span>
+                    </strong>
+                    <span class="dr-prep-status" :class="{ on: activeGame.blueReady }">
+                      {{ activeGame.blueReady ? t('championDrafter.room.readyStatusOn') : t('championDrafter.room.readyStatusWait') }}
+                    </span>
+                  </div>
+
+                  <button
+                    v-if="canSwapActiveSides"
+                    type="button"
+                    class="dr-prep-swap-btn"
+                    :disabled="isBusy"
+                    :title="t('championDrafter.room.swapResetNote')"
+                    @click="handleSwapSides"
+                  >
+                    <svg class="dr-ui-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M2.5 5H13M10.2 2.4L13 5L10.2 7.6M13.5 11H3M5.8 8.4L3 11L5.8 13.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                    <span>{{ t('championDrafter.room.swapSides') }}</span>
+                  </button>
+                  <span v-else class="dr-prep-vs">VS</span>
+
+                  <div class="dr-prep-team red" :class="{ ready: activeGame.redReady }">
+                    <span class="dr-prep-side">{{ t('championDrafter.room.redSideLabel') }}</span>
+                    <strong>
+                      {{ redTeamLabel }}
+                      <span v-if="redIsBot" class="dr-bot-tag">BOT</span>
+                    </strong>
+                    <span class="dr-prep-status" :class="{ on: activeGame.redReady }">
+                      {{ activeGame.redReady ? t('championDrafter.room.readyStatusOn') : t('championDrafter.room.readyStatusWait') }}
+                    </span>
+                  </div>
+                </div>
+
+                <div v-if="seriesLockedByGame.length > 0" class="dr-prep-locks">
+                  <span class="dr-prep-locks-title">
+                    {{ t('championDrafter.room.fearlessLockedTitle', { count: seriesLockedList.length }) }}
+                  </span>
+                  <div
+                    v-for="group in seriesLockedByGame"
+                    :key="`lock-g-${group.gameNumber}`"
+                    class="dr-prep-lock-group"
+                  >
+                    <span v-if="group.gameNumber > 0" class="dr-prep-lock-game">
+                      {{ t('championDrafter.room.gameTab', { num: group.gameNumber }) }}
+                    </span>
+                    <div class="dr-prep-locks-row">
+                      <img
+                        v-for="champ in group.champions"
+                        :key="champ.id"
+                        :src="champ.iconUrl"
+                        :alt="champ.name"
+                        :title="champ.name"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="dr-prep-actions">
+                  <button
+                    v-if="session.myTeam"
+                    type="button"
+                    class="dr-primary-cta"
+                    :class="{ ready: isMyReady }"
+                    :disabled="isBusy"
+                    @click="handleToggleReady"
+                  >
+                    <span v-if="isMyReady" class="dr-btn-icon-wrap"><svg class="dr-ui-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.2 8.4L6.4 11.6L12.8 4.8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+                    <span>{{ isMyReady ? t('championDrafter.room.readyActiveBtn') : t('championDrafter.room.readyBtn') }}</span>
+                  </button>
+                  <span v-else class="dr-wait-note">
+                    {{ t('championDrafter.room.clickReadyHint') }}
+                  </span>
+                </div>
+
+                <p v-if="actionError" class="dr-api-error">{{ actionError }}</p>
+              </template>
             </div>
           </div>
 
@@ -761,7 +1108,7 @@ onUnmounted(() => {
               :disabled="!isMyTurn"
               @click="handleSelectChampionTile('none')"
             >
-              <div class="dr-champ-img none-box">∅</div>
+              <div class="dr-champ-img none-box"><svg class="dr-none-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.5" /><path d="M4.2 11.8L11.8 4.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></div>
               <span>{{ t('championDrafter.room.noneChampion') }}</span>
             </button>
 
@@ -819,18 +1166,6 @@ onUnmounted(() => {
               {{ t('championDrafter.room.botActiveBadge') }}
             </span>
 
-            <button
-              v-if="
-                session.myTeam &&
-                (activeGame.status === 'waiting_ready' || activeGame.status === 'side_select')
-              "
-              type="button"
-              class="dr-tool-btn"
-              :disabled="isBusy"
-              @click="handleSwapSides"
-            >
-              ⇄ {{ t('championDrafter.room.swapSides') }}
-            </button>
           </div>
         </section>
 
@@ -873,9 +1208,9 @@ onUnmounted(() => {
                 :alt="getChamp(activeGame.redHover)!.name"
                 class="dr-pick-splash hover-preview"
               />
-              <div class="dr-pick-overlay right">
+              <div class="dr-pick-overlay right hover-preview">
                 <span class="dr-pick-idx">R{{ slotIdx + 1 }}</span>
-                <strong>{{ getChamp(activeGame.redHover)!.name }}...</strong>
+                <strong>{{ getChamp(activeGame.redHover)!.name }}</strong>
               </div>
             </template>
 
@@ -905,25 +1240,47 @@ onUnmounted(() => {
               :src="getChamp(activeGame.blueBans[bIdx])!.iconUrl"
               :alt="getChamp(activeGame.blueBans[bIdx])!.name"
             />
-            <span v-else-if="activeGame.blueBans[bIdx] === 'none'" class="dr-ban-none">∅</span>
+            <span v-else-if="activeGame.blueBans[bIdx] === 'none'" class="dr-ban-none"><svg class="dr-ban-none-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.5" /><path d="M4.2 11.8L11.8 4.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></span>
+            <template
+              v-else-if="
+                activeGame.currentStep?.side === 'blue' &&
+                activeGame.currentStep?.action === 'ban' &&
+                activeGame.currentStep?.slot === bIdx &&
+                blueBanHoverId
+              "
+            >
+              <img
+                v-if="getChamp(blueBanHoverId)"
+                :src="getChamp(blueBanHoverId)!.iconUrl"
+                :alt="getChamp(blueBanHoverId)!.name"
+                class="hover-preview"
+              />
+              <span v-else-if="blueBanHoverId === 'none'" class="dr-ban-none hover-preview"><svg class="dr-ban-none-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.5" /><path d="M4.2 11.8L11.8 4.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></span>
+            </template>
           </div>
         </div>
 
         <div class="dr-action-center">
           <template v-if="activeGame.status === 'waiting_ready'">
+            <span v-if="isActiveGameBlockedByPrev && previousGame" class="dr-action-hint">
+              {{ t('championDrafter.room.prevGameRequired', { num: previousGame.gameNumber }) }}
+            </span>
             <button
-              v-if="session.myTeam"
+              v-else-if="session.myTeam"
               type="button"
               class="dr-primary-cta"
               :class="{ ready: isMyReady }"
               :disabled="isBusy"
               @click="handleToggleReady"
             >
-              {{
-                isMyReady
-                  ? t('championDrafter.room.readyActiveBtn')
-                  : t('championDrafter.room.readyBtn')
-              }}
+              <span v-if="isMyReady" class="dr-btn-icon-wrap"><svg class="dr-ui-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.2 8.4L6.4 11.6L12.8 4.8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg></span>
+              <span>
+                {{
+                  isMyReady
+                    ? t('championDrafter.room.readyActiveBtn')
+                    : t('championDrafter.room.readyBtn')
+                }}
+              </span>
             </button>
             <span v-else class="dr-action-hint">
               {{ t('championDrafter.room.clickReadyHint') }}
@@ -973,11 +1330,14 @@ onUnmounted(() => {
               class="dr-primary-cta"
               @click="activeGameNumber = nextIncompleteGame.gameNumber"
             >
-              {{
-                t('championDrafter.room.nextGameBtn', {
-                  num: nextIncompleteGame.gameNumber,
-                })
-              }}
+              <span>
+                {{
+                  t('championDrafter.room.nextGameBtn', {
+                    num: nextIncompleteGame.gameNumber,
+                  })
+                }}
+              </span>
+              <svg class="dr-ui-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8H13M9 4L13 8L9 12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" /></svg>
             </button>
           </template>
         </div>
@@ -999,7 +1359,23 @@ onUnmounted(() => {
               :src="getChamp(activeGame.redBans[bIdx])!.iconUrl"
               :alt="getChamp(activeGame.redBans[bIdx])!.name"
             />
-            <span v-else-if="activeGame.redBans[bIdx] === 'none'" class="dr-ban-none">∅</span>
+            <span v-else-if="activeGame.redBans[bIdx] === 'none'" class="dr-ban-none"><svg class="dr-ban-none-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.5" /><path d="M4.2 11.8L11.8 4.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></span>
+            <template
+              v-else-if="
+                activeGame.currentStep?.side === 'red' &&
+                activeGame.currentStep?.action === 'ban' &&
+                activeGame.currentStep?.slot === bIdx &&
+                redBanHoverId
+              "
+            >
+              <img
+                v-if="getChamp(redBanHoverId)"
+                :src="getChamp(redBanHoverId)!.iconUrl"
+                :alt="getChamp(redBanHoverId)!.name"
+                class="hover-preview"
+              />
+              <span v-else-if="redBanHoverId === 'none'" class="dr-ban-none hover-preview"><svg class="dr-ban-none-svg" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.5" /><path d="M4.2 11.8L11.8 4.2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" /></svg></span>
+            </template>
           </div>
         </div>
       </footer>
@@ -1299,7 +1675,8 @@ onUnmounted(() => {
 }
 
 .dr-pick-splash.hover-preview {
-  filter: brightness(0.45) saturate(0.7);
+  filter: grayscale(1) brightness(0.55);
+  opacity: 0.86;
 }
 
 .dr-pick-overlay {
@@ -1498,13 +1875,15 @@ onUnmounted(() => {
 
 .dr-champ-grid {
   flex: 1;
-  max-height: 405px;
+  min-height: 0;
   overflow-y: auto;
-  padding-top: 12px;
+  padding: 12px 4px 20px 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
   gap: 10px 8px;
   align-content: start;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 20px), transparent 100%);
 }
 
 .dr-champ-cell {
@@ -1690,6 +2069,295 @@ onUnmounted(() => {
   .dr-bottom-bar {
     grid-template-columns: 1fr;
     justify-items: center;
+  }
+}
+
+.dr-champ-grid {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+}
+
+.dr-tab-svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+  display: block;
+  opacity: 0.9;
+}
+
+.dr-tab-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  box-shadow: 0 0 8px var(--accent-primary);
+}
+
+.dr-game-tab.locked {
+  opacity: 0.52;
+}
+
+.dr-prep-card {
+  width: min(600px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dr-prep-matchup {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.dr-prep-team {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.dr-prep-team.blue {
+  border-top: 2px solid rgba(56, 189, 248, 0.65);
+}
+
+.dr-prep-team.red {
+  border-top: 2px solid rgba(244, 63, 94, 0.65);
+}
+
+.dr-prep-team.ready {
+  border-color: rgba(16, 185, 129, 0.5);
+  background: rgba(16, 185, 129, 0.07);
+}
+
+.dr-prep-side {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+}
+
+.dr-prep-team strong {
+  font-size: 14px;
+  color: var(--text-primary);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.dr-prep-status {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-muted);
+}
+
+.dr-prep-status.on {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+}
+
+.dr-prep-swap-btn {
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.dr-prep-swap-btn:hover:not(:disabled) {
+  border-color: rgba(var(--accent-secondary-rgb), 0.55);
+  background: rgba(var(--accent-secondary-rgb), 0.14);
+}
+
+.dr-prep-swap-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.dr-prep-vs {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.dr-prep-locks {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.07);
+  border: 1px solid rgba(245, 158, 11, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dr-prep-locks-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: #fcd34d;
+  text-align: center;
+}
+
+.dr-prep-lock-group {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+}
+
+.dr-prep-lock-game {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(252, 211, 77, 0.9);
+  white-space: nowrap;
+}
+
+.dr-prep-locks-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 5px;
+}
+
+.dr-prep-locks-row img {
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+}
+
+.dr-prep-actions {
+  display: flex;
+  justify-content: center;
+}
+
+.dr-prep-jump-btn {
+  align-self: center;
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.45);
+  background: rgba(var(--accent-secondary-rgb), 0.16);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.dr-api-error {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #fda4af;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .dr-prep-matchup {
+    grid-template-columns: 1fr;
+  }
+}
+
+.dr-pick-overlay.hover-preview strong {
+  color: rgba(226, 232, 240, 0.78);
+}
+
+.dr-ban-slot.active {
+  background: rgba(148, 163, 184, 0.22);
+  border-color: rgba(203, 213, 225, 0.55);
+}
+
+.dr-ban-slot img.hover-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  filter: grayscale(1) brightness(0.62);
+  opacity: 0.78;
+}
+
+.dr-ban-none.hover-preview {
+  color: rgba(226, 232, 240, 0.65);
+}
+
+@media (max-width: 640px) {
+  .dr-prep-lock-group {
+    grid-template-columns: 1fr;
+    gap: 5px;
+  }
+}
+
+.dr-ui-svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  display: block;
+}
+
+.dr-btn-icon-wrap {
+  display: inline-flex;
+  align-items: center;
+}
+
+.dr-game-tab,
+.dr-icon-btn,
+.dr-prep-swap-btn,
+.dr-prep-jump-btn,
+.dr-primary-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.dr-game-tab {
+  gap: 5px;
+}
+
+.dr-none-svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+}
+
+.dr-ban-none {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dr-ban-none-svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+@media (min-width: 1121px) {
+  .dr-center-col {
+    contain: size;
+  }
+}
+
+@media (max-width: 1120px) {
+  .dr-champ-grid {
+    max-height: 420px;
   }
 }
 </style>

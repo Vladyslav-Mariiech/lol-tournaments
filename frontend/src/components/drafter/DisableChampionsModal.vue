@@ -60,7 +60,7 @@ function resetSelection() {
             <h3>{{ t('championDrafter.disableModal.title') }}</h3>
             <p>{{ t('championDrafter.disableModal.subtitle') }}</p>
           </div>
-          <button type="button" class="dc-close" @click="emit('close')">✕</button>
+          <button type="button" class="dc-close" @click="emit('close')"><svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="display:inline-block;vertical-align:middle"><path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
         </div>
 
         <div class="dc-toolbar">
@@ -96,7 +96,7 @@ function resetSelection() {
           >
             <div class="dc-champ-thumb">
               <img :src="champ.iconUrl" :alt="champ.name" loading="lazy" />
-              <span v-if="selectedSet.has(champ.id)" class="dc-ban-mark">✕</span>
+              <span v-if="selectedSet.has(champ.id)" class="dc-ban-mark"><svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="display:inline-block;vertical-align:middle"><path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></span>
             </div>
             <span class="dc-champ-name">{{ champ.name }}</span>
           </button>

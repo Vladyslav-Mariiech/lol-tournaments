@@ -49,7 +49,7 @@ function selectSlot(slot: DrafterTeamSlot | 'spectate') {
             <h3>{{ t('championDrafter.joinModal.title') }}</h3>
             <p>{{ t('championDrafter.joinModal.subtitle') }}</p>
           </div>
-          <button type="button" class="dj-close" @click="emit('close')">✕</button>
+          <button type="button" class="dj-close" @click="emit('close')"><svg width="1em" height="1em" viewBox="0 0 16 16" fill="none" aria-hidden="true" style="display:inline-block;vertical-align:middle"><path d="M3.5 3.5L12.5 12.5M12.5 3.5L3.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" /></svg></button>
         </div>
 
         <div class="dj-name-row">

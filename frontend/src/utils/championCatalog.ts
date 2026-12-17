@@ -6,8 +6,8 @@ export interface ChampionCatalogData {
   byId: Record<string, ChampionCatalogItem>
 }
 
-let cachedCatalog: ChampionCatalogData | null = null
-let catalogPromise: Promise<ChampionCatalogData> | null = null
+const cachedCatalogs = new Map<'en' | 'ru', ChampionCatalogData>()
+const catalogPromises = new Map<'en' | 'ru', Promise<ChampionCatalogData>>()
 
 const ROLE_OVERRIDES: Record<string, ChampionRole[]> = {
   Aatrox: ['top'],
@@ -197,14 +197,16 @@ function inferRolesFromTags(id: string, tags: string[]): ChampionRole[] {
 }
 
 export async function loadChampionCatalog(lang: 'en' | 'ru' = 'en'): Promise<ChampionCatalogData> {
-  if (cachedCatalog) {
-    return cachedCatalog
+  const cached = cachedCatalogs.get(lang)
+  if (cached) {
+    return cached
   }
-  if (catalogPromise) {
-    return catalogPromise
+  const pending = catalogPromises.get(lang)
+  if (pending) {
+    return pending
   }
 
-  catalogPromise = (async () => {
+  const promise = (async () => {
     const verRes = await fetch('https://ddragon.leagueoflegends.com/api/versions.json')
     const versions = (await verRes.json()) as string[]
     const version = versions[0] || '15.24.1'
@@ -243,10 +245,14 @@ export async function loadChampionCatalog(lang: 'en' | 'ru' = 'en'): Promise<Cha
       byId[item.id] = item
     }
 
-    champions.sort((a, b) => a.name.localeCompare(b.name))
-    cachedCatalog = { version, champions, byId }
-    return cachedCatalog
-  })()
+    champions.sort((a, b) => a.name.localeCompare(b.name, lang === 'ru' ? 'ru' : 'en'))
+    const data = { version, champions, byId }
+    cachedCatalogs.set(lang, data)
+    return data
+  })().finally(() => {
+    catalogPromises.delete(lang)
+  })
 
-  return catalogPromise
+  catalogPromises.set(lang, promise)
+  return promise
 }

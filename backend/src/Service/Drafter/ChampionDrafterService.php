@@ -409,6 +409,8 @@ final class ChampionDrafterService
         }
         if ($allCompleted) {
             $session->setStatus('completed');
+        } elseif (($game['status'] ?? '') === 'completed') {
+            $this->syncBotLobbyState($session);
         }
 
         $session->touch();
@@ -493,6 +495,10 @@ final class ChampionDrafterService
         $idx = $this->findGameIndex($games, $gameNumber);
         $game = $games[$idx];
 
+        if ($idx > 0 && (($games[$idx - 1]['status'] ?? '') !== 'completed')) {
+            throw new \RuntimeException('PREVIOUS_GAME_NOT_COMPLETED');
+        }
+
         if (!in_array($game['status'], ['side_select', 'waiting_ready'], true)) {
             throw new \RuntimeException('CANNOT_SWAP_STARTED_GAME');
         }
@@ -536,6 +542,10 @@ final class ChampionDrafterService
         $idx = $this->findGameIndex($games, $gameNumber);
         $game = $games[$idx];
 
+        if ($idx > 0 && (($games[$idx - 1]['status'] ?? '') !== 'completed')) {
+            throw new \RuntimeException('PREVIOUS_GAME_NOT_COMPLETED');
+        }
+
         if ($game['status'] !== 'side_select') {
             throw new \RuntimeException('GAME_NOT_IN_SIDE_SELECT');
         }
@@ -570,8 +580,12 @@ final class ChampionDrafterService
         $idx = $this->findGameIndex($games, $gameNumber);
         $game = $games[$idx];
 
+        if ($idx > 0 && (($games[$idx - 1]['status'] ?? '') !== 'completed')) {
+            throw new \RuntimeException('PREVIOUS_GAME_NOT_COMPLETED');
+        }
+
         if ($game['status'] === 'side_select') {
-            $game['status'] = 'waiting_ready';
+            throw new \RuntimeException('SIDE_SELECTION_REQUIRED');
         }
 
         if ($game['status'] !== 'waiting_ready') {
@@ -755,6 +769,8 @@ final class ChampionDrafterService
         }
         if ($allCompleted) {
             $session->setStatus('completed');
+        } elseif (($game['status'] ?? '') === 'completed') {
+            $this->syncBotLobbyState($session);
         }
 
         $session->touch();
@@ -870,6 +886,10 @@ final class ChampionDrafterService
         $changed = false;
 
         foreach ($games as $idx => $g) {
+            if ($idx > 0 && (($games[$idx - 1]['status'] ?? '') !== 'completed')) {
+                continue;
+            }
+
             if (($g['status'] ?? '') === 'side_select' && $botTeam === 'team1') {
                 $g['blueTeam'] = 'team1';
                 $g['redTeam'] = 'team2';
