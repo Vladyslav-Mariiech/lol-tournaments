@@ -312,6 +312,29 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
     }
   }
 
+  function clearCache(exceptId?: number | null) {
+    tournamentsListLoaded.value = false
+    prefetchedAt.clear()
+    for (const key of Object.keys(entries)) {
+      const id = Number(key)
+      if (exceptId && id === exceptId) continue
+      delete entries[id]
+    }
+  }
+
+  async function refreshAfterAuthChange(activeTournamentId?: number | null): Promise<void> {
+    const hadList = tournamentsListLoaded.value
+    clearCache(activeTournamentId)
+    const tasks: Promise<unknown>[] = []
+    if (hadList) {
+      tasks.push(fetchTournamentsList(true))
+    }
+    if (activeTournamentId && activeTournamentId > 0 && entries[activeTournamentId]) {
+      tasks.push(refreshAll(activeTournamentId, true))
+    }
+    await Promise.allSettled(tasks)
+  }
+
   return {
     entries,
     tournamentsList,
@@ -331,5 +354,7 @@ export const useTournamentWorkspaceStore = defineStore('tournamentWorkspace', ()
     setDraftState,
     setBracketState,
     setRegistrations,
+    clearCache,
+    refreshAfterAuthChange,
   }
 })

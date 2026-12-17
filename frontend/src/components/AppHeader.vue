@@ -97,10 +97,21 @@ async function setDevRole(role: DevRoleOption) {
     })
     if (res.ok) {
       await authStore.fetchUser()
+      const isTournamentRoute =
+        route.path.startsWith('/tournaments/') || route.path.startsWith('/admin/tournaments/')
+      const rawId = isTournamentRoute ? Number(route.params.id) : NaN
+      const activeId = Number.isInteger(rawId) && rawId > 0 ? rawId : null
+      await workspaceStore.refreshAfterAuthChange(activeId)
       showProfileMenu.value = false
 
       if (!authStore.canManageUsers && route.path === '/admin') {
         router.push('/tournaments')
+      } else if (
+        activeId &&
+        route.path.startsWith('/admin/tournaments/') &&
+        workspaceStore.entries[activeId]?.tournamentMeta?.canManage === false
+      ) {
+        router.replace(`/tournaments/${activeId}`)
       }
     }
   } catch (e) {
