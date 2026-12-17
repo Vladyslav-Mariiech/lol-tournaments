@@ -12,9 +12,7 @@ use App\Service\League\RankTierResolver;
 use App\Service\Riot\RiotAccountStatsSyncService;
 use App\Service\UserAccountService;
 use Doctrine\ORM\EntityManagerInterface;
-use Psr\Log\LoggerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
-use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -28,6 +26,18 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 class UserController extends AbstractController
 {
     private const ALLOWED_ROLES = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'];
+    private const ALLOWED_SHADER_VARIANTS = ['liquid', 'silk', 'aurora', 'caustics'];
+    private const ALLOWED_SHADER_QUALITIES = ['high', 'balanced', 'eco'];
+    private const ALLOWED_SHADER_PRESETS = [
+        'liquid-sunset',
+        'akali-crimson',
+        'graphite-ice',
+        'deep-abyss',
+        'emerald-mist',
+        'amber-ember',
+        'custom',
+        'off',
+    ];
     private const ALLOWED_GLASS_MODES = ['transparent', 'standard', 'solid'];
     private const SYNC_COOLDOWN_SECONDS = 60;
 
@@ -89,7 +99,7 @@ class UserController extends AbstractController
                 'avatar' => $user->getAvatar(),
                 'avatarUrl' => $user->getAvatarUrl(),
                 'roles' => $user->getRoles(),
-                'profileBackground' => $user->getProfileBackground(),
+                'profileShader' => $user->getProfileShader(),
                 'profileGlassOpacity' => $user->getProfileGlassOpacity(),
                 'draftAvatarMode' => $user->getDraftAvatarMode(),
                 'draftCardSkin' => $user->getDraftCardSkin(),
@@ -271,23 +281,12 @@ class UserController extends AbstractController
             $user->setChampionTierList($normalizedBuilds);
         }
 
-        if (array_key_exists('profileBackground', $payload)) {
-            $bg = $payload['profileBackground'] !== null ? trim((string) $payload['profileBackground']) : null;
-            $oldBg = $user->getProfileBackground();
-
-            if ($bg === null || $bg === '') {
-                $this->removeLocalBackgroundFile($oldBg);
-                $user->setProfileBackground(null);
-            } elseif (preg_match('/^preset:[A-Za-z0-9_]{2,48}$/', $bg)) {
-                if ($oldBg !== $bg) {
-                    $this->removeLocalBackgroundFile($oldBg);
-                }
-                $user->setProfileBackground($bg);
-            } elseif (str_starts_with($bg, '/uploads/backgrounds/') && $bg === $oldBg) {
-                // Оставляем текущий загруженный файл без изменений
-            } else {
-                return $this->json(['error' => 'Некорректное значение заднего фона'], Response::HTTP_BAD_REQUEST);
+        if (array_key_exists('profileShader', $payload)) {
+            $sanitizedShader = $this->sanitizeProfileShader($payload['profileShader']);
+            if ($sanitizedShader === false) {
+                return $this->json(['error' => 'Некорректные настройки шейдера профиля'], Response::HTTP_BAD_REQUEST);
             }
+            $user->setProfileShader($sanitizedShader);
         }
 
         $em->flush();
@@ -304,7 +303,7 @@ class UserController extends AbstractController
             'profile' => [
                 'username' => $user->getUsername(),
                 'discordUsername' => $user->getDiscordUsername() ?? $user->getUsername(),
-                'profileBackground' => $user->getProfileBackground(),
+                'profileShader' => $user->getProfileShader(),
                 'profileGlassOpacity' => $user->getProfileGlassOpacity(),
                 'draftAvatarMode' => $user->getDraftAvatarMode(),
                 'draftCardSkin' => $user->getDraftCardSkin(),
@@ -315,100 +314,6 @@ class UserController extends AbstractController
         ]);
     }
 
-    #[Route('/profile/background', name: 'api_user_profile_background_upload', methods: ['POST'])]
-    public function uploadBackground(
-        Request $request,
-        EntityManagerInterface $em,
-        LoggerInterface $logger,
-        #[CurrentUser] ?User $user,
-    ): JsonResponse {
-        if (!$user) {
-            return $this->json(['error' => 'Необходимо авторизоваться'], Response::HTTP_UNAUTHORIZED);
-        }
-
-        /** @var UploadedFile|null $file */
-        $file = $request->files->get('file');
-        if (!$file instanceof UploadedFile) {
-            return $this->json(['error' => 'Файл изображения не передан'], Response::HTTP_BAD_REQUEST);
-        }
-        if (!$file->isValid()) {
-            return $this->json(['error' => 'Ошибка загрузки файла: ' . $file->getErrorMessage()], Response::HTTP_BAD_REQUEST);
-        }
-
-        if ($file->getSize() !== false && $file->getSize() > 5 * 1024 * 1024) {
-            return $this->json(['error' => 'Максимальный размер файла — 5 МБ'], Response::HTTP_BAD_REQUEST);
-        }
-
-        $imageInfo = @getimagesize($file->getPathname());
-        $typeMap = [
-            IMAGETYPE_PNG => 'png',
-            IMAGETYPE_JPEG => 'jpg',
-            IMAGETYPE_WEBP => 'webp',
-        ];
-
-        if ($imageInfo === false || !isset($typeMap[$imageInfo[2]])) {
-            return $this->json(['error' => 'Поддерживаются только PNG, JPG и WebP'], Response::HTTP_BAD_REQUEST);
-        }
-
-        try {
-            $projectDir = (string) $this->getParameter('kernel.project_dir');
-            $uploadDir = $projectDir . '/public/uploads/backgrounds';
-            if (!is_dir($uploadDir) && !@mkdir($uploadDir, 0775, true) && !is_dir($uploadDir)) {
-                return $this->json(['error' => 'Не удалось подготовить директорию загрузок'], Response::HTTP_INTERNAL_SERVER_ERROR);
-            }
-
-            $baseName = bin2hex(random_bytes(12));
-            $publicUrl = null;
-
-            if (function_exists('imagewebp') && function_exists('imagecreatefromstring')) {
-                $raw = file_get_contents($file->getPathname());
-                $src = $raw !== false ? @imagecreatefromstring($raw) : false;
-                if ($src !== false) {
-                    $width = imagesx($src);
-                    $height = imagesy($src);
-                    if ($width > 1920) {
-                        $newWidth = 1920;
-                        $newHeight = (int) round($height * ($newWidth / $width));
-                        $resized = imagecreatetruecolor($newWidth, $newHeight);
-                        imagealphablending($resized, false);
-                        imagesavealpha($resized, true);
-                        imagecopyresampled($resized, $src, 0, 0, 0, 0, $newWidth, $newHeight, $width, $height);
-                        imagedestroy($src);
-                        $src = $resized;
-                    } else {
-                        imagepalettetotruecolor($src);
-                        imagealphablending($src, true);
-                        imagesavealpha($src, true);
-                    }
-
-                    $filename = $baseName . '.webp';
-                    if (@imagewebp($src, $uploadDir . '/' . $filename, 85)) {
-                        $publicUrl = '/uploads/backgrounds/' . $filename;
-                    }
-                    imagedestroy($src);
-                }
-            }
-
-            if ($publicUrl === null) {
-                $filename = $baseName . '.' . $typeMap[$imageInfo[2]];
-                $file->move($uploadDir, $filename);
-                $publicUrl = '/uploads/backgrounds/' . $filename;
-            }
-
-            $oldBg = $user->getProfileBackground();
-            $user->setProfileBackground($publicUrl);
-            $em->flush();
-            $this->removeLocalBackgroundFile($oldBg);
-
-            return $this->json([
-                'message' => 'Фон профиля обновлён',
-                'profileBackground' => $publicUrl,
-            ], Response::HTTP_CREATED);
-        } catch (\Throwable $e) {
-            $logger->error('Failed to upload profile background', ['exception' => $e]);
-            return $this->json(['error' => 'Ошибка при сохранении изображения'], Response::HTTP_INTERNAL_SERVER_ERROR);
-        }
-    }
 
     #[Route('/accounts', name: 'api_user_accounts', methods: ['GET'])]
     public function getAccounts(
@@ -652,22 +557,78 @@ class UserController extends AbstractController
         ];
     }
 
-    private function removeLocalBackgroundFile(?string $path): void
+    /**
+     * @return array<string, mixed>|false|null
+     */
+    private function sanitizeProfileShader(mixed $raw): array|false|null
     {
-        if (!$path || !str_starts_with($path, '/uploads/backgrounds/')) {
-            return;
+        if ($raw === null) {
+            return null;
+        }
+        if (!is_array($raw)) {
+            return false;
         }
 
-        $filename = basename($path);
-        if ($filename === '' || $filename === '.' || $filename === '..') {
-            return;
+        $enabled = array_key_exists('enabled', $raw) ? $raw['enabled'] : true;
+        if (!is_bool($enabled)) {
+            return false;
         }
 
-        $projectDir = (string) $this->getParameter('kernel.project_dir');
-        $fullPath = $projectDir . '/public/uploads/backgrounds/' . $filename;
-        if (is_file($fullPath)) {
-            @unlink($fullPath);
+        $variant = $raw['variant'] ?? null;
+        if (!is_string($variant) || !in_array($variant, self::ALLOWED_SHADER_VARIANTS, true)) {
+            return false;
         }
+
+        $preset = $raw['preset'] ?? 'custom';
+        if (!is_string($preset) || !in_array($preset, self::ALLOWED_SHADER_PRESETS, true)) {
+            return false;
+        }
+
+        $quality = $raw['quality'] ?? 'balanced';
+        if (!is_string($quality) || !in_array($quality, self::ALLOWED_SHADER_QUALITIES, true)) {
+            return false;
+        }
+
+        $rawColors = $raw['colors'] ?? null;
+        if (!is_array($rawColors) || !array_is_list($rawColors) || count($rawColors) !== 4) {
+            return false;
+        }
+
+        $colors = [];
+        foreach ($rawColors as $color) {
+            if (!is_string($color) || !preg_match('/^#[0-9a-fA-F]{6}$/', $color)) {
+                return false;
+            }
+            $colors[] = strtolower($color);
+        }
+
+        $rawSpeed = $raw['speed'] ?? null;
+        if ((!is_int($rawSpeed) && !is_float($rawSpeed)) || !is_finite((float) $rawSpeed)) {
+            return false;
+        }
+        $speed = (float) $rawSpeed;
+        if ($speed < 0.0 || $speed > 1.5) {
+            return false;
+        }
+
+        $rawIntensity = $raw['intensity'] ?? null;
+        if ((!is_int($rawIntensity) && !is_float($rawIntensity)) || !is_finite((float) $rawIntensity)) {
+            return false;
+        }
+        $intensity = (float) $rawIntensity;
+        if ($intensity < 0.2 || $intensity > 1.0) {
+            return false;
+        }
+
+        return [
+            'enabled' => $enabled,
+            'variant' => $variant,
+            'preset' => $preset,
+            'colors' => $colors,
+            'speed' => round($speed, 2),
+            'intensity' => round($intensity, 2),
+            'quality' => $quality,
+        ];
     }
 
     private function publishDraftCardUpdates(

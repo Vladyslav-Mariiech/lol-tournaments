@@ -19,7 +19,19 @@ import {
   sortBuildsDefaultFirst,
 } from '@/utils/tierList'
 import type { ChampionRole } from '@/types/drafter'
-import akaliHero from '@/assets/akali_hero_firestarter.jpg'
+import ShaderBackground from '@/components/common/ShaderBackground.vue'
+import {
+  SHADER_PRESETS,
+  SHADER_QUALITIES,
+  SHADER_VARIANTS,
+  buildCssGradientFallback,
+  getDefaultProfileShader,
+  normalizeProfileShader,
+  type ProfileShaderConfig,
+  type ProfileShaderQuality,
+  type ProfileShaderVariant,
+  type ShaderPreset,
+} from '@/utils/profileShader'
 
 interface PublicProfilePayload {
   id: number
@@ -29,7 +41,7 @@ interface PublicProfilePayload {
   avatar: string | null
   avatarUrl?: string | null
   roles: string[]
-  profileBackground: string | null
+  profileShader?: ProfileShaderConfig | null
   profileGlassOpacity?: ProfileGlassOpacity
   draftAvatarMode?: DraftAvatarMode
   draftCardSkin?: string | null
@@ -174,25 +186,28 @@ const actionLoadingIds = ref<Record<number, boolean>>({})
 
 // Настройки профиля, никнейма, фона и прозрачности
 const editUsername = ref('')
-const selectedBackground = ref<string | null>(!targetPlayerId.value ? (authStore.user?.profileBackground ?? null) : null)
+const currentThemeId = ref<string>(
+  typeof document !== 'undefined'
+    ? (document.documentElement.getAttribute('data-theme') || 'akali-crimson')
+    : 'akali-crimson',
+)
+let themeObserver: MutationObserver | null = null
+
+const selectedShader = ref<ProfileShaderConfig>(
+  !targetPlayerId.value
+    ? normalizeProfileShader(authStore.user?.profileShader, currentThemeId.value)
+    : getDefaultProfileShader(currentThemeId.value),
+)
 const glassOpacity = ref<ProfileGlassOpacity>((!targetPlayerId.value ? authStore.user?.profileGlassOpacity : null) ?? 'standard')
-const bgMode = ref<'presets' | 'upload'>('presets')
 const selectedRoles = ref<string[]>([])
 const bioText = ref('')
 const isSavingProfile = ref(false)
-const isUploadingBg = ref(false)
-const fileInputRef = ref<HTMLInputElement | null>(null)
-const pendingBgFile = ref<File | null>(null)
-const pendingBgPreviewUrl = ref<string | null>(null)
-const pendingBgFileName = ref('')
 
-const customUploadPreviewUrl = computed(() => {
-  if (pendingBgPreviewUrl.value) return pendingBgPreviewUrl.value
-  if (selectedBackground.value && !selectedBackground.value.startsWith('preset:')) {
-    return selectedBackground.value
-  }
-  return null
-})
+const shaderPreviewStyle = computed(() => ({
+  background: selectedShader.value.enabled
+    ? buildCssGradientFallback(selectedShader.value.colors, selectedShader.value.intensity)
+    : 'var(--bg-deep)',
+}))
 
 // Настройки карточки игрока для драфта
 const draftAvatarMode = ref<DraftAvatarMode>(
@@ -261,7 +276,7 @@ function buildAppearanceStateString(): string {
     username: editUsername.value.trim(),
     bio: bioText.value.replace(/\s+/g, ' ').trim(),
     preferredRoles: [...selectedRoles.value],
-    profileBackground: selectedBackground.value,
+    profileShader: selectedShader.value,
     profileGlassOpacity: glassOpacity.value,
   })
 }
@@ -432,16 +447,6 @@ const activeChampionSkins = computed<ChampionSkinItem[]>(() => {
   const id = activeChampionObj.value?.id
   if (!id) return []
   return skinsCache.value[id] ?? []
-})
-
-const resolvedHeroBackground = computed(() => {
-  const bg = selectedBackground.value
-  if (!bg) return akaliHero
-  if (bg.startsWith('preset:')) {
-    const slug = bg.slice('preset:'.length)
-    return `https://ddragon.leagueoflegends.com/cdn/img/champion/splash/${slug}.jpg`
-  }
-  return bg
 })
 
 const primaryProfileIconUrl = computed(() => {
@@ -617,9 +622,7 @@ function openEditModal(tab: 'appearance' | 'draftCard' | 'tierlist' | 'accounts'
   if (!isOwnProfile.value) return
   editTab.value = tab
   showEditModal.value = true
-  if (tab === 'appearance') {
-    void fetchChampionSkins(activeSkinChampionId.value)
-  } else if (tab === 'draftCard') {
+  if (tab === 'draftCard') {
     void fetchChampionSkins(activeDraftSkinChampionId.value)
   } else if (tab === 'tierlist') {
     ensureEditableTierBuild()
@@ -627,9 +630,7 @@ function openEditModal(tab: 'appearance' | 'draftCard' | 'tierlist' | 'accounts'
 }
 
 watch(editTab, (next) => {
-  if (next === 'appearance') {
-    void fetchChampionSkins(activeSkinChampionId.value)
-  } else if (next === 'draftCard') {
+  if (next === 'draftCard') {
     void fetchChampionSkins(activeDraftSkinChampionId.value)
   } else if (next === 'tierlist') {
     ensureEditableTierBuild()
@@ -655,7 +656,7 @@ async function fetchProfileData() {
     if (data.profile) {
       viewedProfile.value = data.profile
       editUsername.value = data.profile.username ?? ''
-      selectedBackground.value = data.profile.profileBackground ?? null
+      selectedShader.value = normalizeProfileShader(data.profile.profileShader, currentThemeId.value)
       glassOpacity.value = data.profile.profileGlassOpacity || 'standard'
       selectedRoles.value = Array.isArray(data.profile.preferredRoles)
         ? [...data.profile.preferredRoles]
@@ -692,15 +693,6 @@ async function fetchProfileData() {
         }
       }
 
-      if (selectedBackground.value?.startsWith('preset:')) {
-        const slug = selectedBackground.value.slice('preset:'.length)
-        const champPart = slug.split('_')[0]
-        if (champPart) {
-          activeSkinChampionId.value = champPart
-        }
-      } else if (selectedBackground.value?.startsWith('/uploads/')) {
-        bgMode.value = 'upload'
-      }
     }
 
     accounts.value = Array.isArray(data.accounts) ? data.accounts : []
@@ -1033,119 +1025,79 @@ function toggleRole(code: string) {
   selectedRoles.value.push(code)
 }
 
-function clearPendingBackgroundFile() {
-  if (pendingBgPreviewUrl.value) {
-    URL.revokeObjectURL(pendingBgPreviewUrl.value)
-    pendingBgPreviewUrl.value = null
+function selectShaderVariant(variant: ProfileShaderVariant) {
+  selectedShader.value = {
+    ...selectedShader.value,
+    enabled: true,
+    variant,
+    preset: selectedShader.value.preset === 'off' ? 'custom' : selectedShader.value.preset,
   }
-  pendingBgFile.value = null
-  pendingBgFileName.value = ''
 }
 
-function cancelPendingUpload() {
-  clearPendingBackgroundFile()
-  if (savedAppearanceSnapshot.value) {
-    try {
-      const saved = JSON.parse(savedAppearanceSnapshot.value)
-      selectedBackground.value = saved.profileBackground ?? null
-      return
-    } catch {
-      // fallback ниже
-    }
+function applyShaderPreset(preset: ShaderPreset) {
+  selectedShader.value = {
+    enabled: true,
+    variant: preset.variant,
+    preset: preset.id,
+    colors: [...preset.colors] as ProfileShaderConfig['colors'],
+    speed: preset.speed,
+    intensity: preset.intensity,
+    quality: selectedShader.value.quality,
   }
-  selectedBackground.value = viewedProfile.value?.profileBackground ?? null
 }
 
-function selectSkinBackground(champId: string, skinNum: number) {
-  clearPendingBackgroundFile()
-  selectedBackground.value = `preset:${champId}_${skinNum}`
+function toggleShaderEnabled() {
+  const nextEnabled = !selectedShader.value.enabled
+  selectedShader.value = {
+    ...selectedShader.value,
+    enabled: nextEnabled,
+    preset: nextEnabled
+      ? (selectedShader.value.preset === 'off' ? 'custom' : selectedShader.value.preset)
+      : 'off',
+  }
 }
 
-function resetBackground() {
-  clearPendingBackgroundFile()
-  selectedBackground.value = null
+function setShaderQuality(quality: ProfileShaderQuality) {
+  selectedShader.value = {
+    ...selectedShader.value,
+    quality,
+  }
 }
 
-async function optimizeBackgroundImage(file: File): Promise<File> {
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-    return file
+function updateShaderColor(index: number, event: Event) {
+  if (index < 0 || index > 3) return
+  const value = (event.target as HTMLInputElement).value.toLowerCase()
+  if (!/^#[0-9a-f]{6}$/.test(value)) return
+  const nextColors = [...selectedShader.value.colors] as ProfileShaderConfig['colors']
+  nextColors[index] = value
+  selectedShader.value = {
+    ...selectedShader.value,
+    enabled: true,
+    preset: 'custom',
+    colors: nextColors,
   }
-
-  return await new Promise<File>((resolve) => {
-    const objectUrl = URL.createObjectURL(file)
-    const img = new Image()
-
-    img.onload = () => {
-      URL.revokeObjectURL(objectUrl)
-      const maxWidth = 1920
-      const scale = img.width > maxWidth ? maxWidth / img.width : 1
-      const targetW = Math.round(img.width * scale)
-      const targetH = Math.round(img.height * scale)
-
-      const canvas = document.createElement('canvas')
-      canvas.width = targetW
-      canvas.height = targetH
-      const ctx = canvas.getContext('2d')
-      if (!ctx) {
-        resolve(file)
-        return
-      }
-
-      ctx.drawImage(img, 0, 0, targetW, targetH)
-      canvas.toBlob(
-        (blob) => {
-          if (!blob) {
-            resolve(file)
-            return
-          }
-          const baseName = file.name.replace(/\.[^.]+$/, '') || 'background'
-          resolve(new File([blob], `${baseName}.webp`, { type: 'image/webp' }))
-        },
-        'image/webp',
-        0.88,
-      )
-    }
-
-    img.onerror = () => {
-      URL.revokeObjectURL(objectUrl)
-      resolve(file)
-    }
-
-    img.src = objectUrl
-  })
 }
 
-async function handleBackgroundFileChange(event: Event) {
-  const input = event.target as HTMLInputElement
-  const file = input.files?.[0]
-  if (!file) return
-
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
-    notifications.error('Поддерживаются только PNG, JPG и WebP')
-    input.value = ''
-    return
+function updateShaderSpeed(event: Event) {
+  const value = Number((event.target as HTMLInputElement).value)
+  if (!Number.isFinite(value)) return
+  selectedShader.value = {
+    ...selectedShader.value,
+    speed: Math.max(0, Math.min(1.5, Math.round(value * 100) / 100)),
   }
+}
 
-  isUploadingBg.value = true
-  try {
-    const preparedFile = await optimizeBackgroundImage(file)
-    if (preparedFile.size > 5 * 1024 * 1024) {
-      notifications.error('Максимальный размер файла — 5 МБ')
-      return
-    }
-
-    clearPendingBackgroundFile()
-    const previewUrl = URL.createObjectURL(preparedFile)
-    pendingBgFile.value = preparedFile
-    pendingBgPreviewUrl.value = previewUrl
-    pendingBgFileName.value = file.name
-    selectedBackground.value = previewUrl
-  } catch {
-    notifications.error('Не удалось подготовить изображение')
-  } finally {
-    isUploadingBg.value = false
-    input.value = ''
+function updateShaderIntensity(event: Event) {
+  const value = Number((event.target as HTMLInputElement).value)
+  if (!Number.isFinite(value)) return
+  selectedShader.value = {
+    ...selectedShader.value,
+    intensity: Math.max(0.2, Math.min(1.0, Math.round(value * 100) / 100)),
   }
+}
+
+function resetShaderToDefault() {
+  selectedShader.value = getDefaultProfileShader(currentThemeId.value)
 }
 
 async function handleSaveAppearance() {
@@ -1158,31 +1110,6 @@ async function handleSaveAppearance() {
 
   isSavingProfile.value = true
   try {
-    if (pendingBgFile.value) {
-      const formData = new FormData()
-      formData.append('file', pendingBgFile.value, pendingBgFile.value.name)
-
-      const uploadRes = await fetch('/api/user/profile/background', {
-        method: 'POST',
-        credentials: 'include',
-        body: formData,
-      })
-      const uploadData = await uploadRes.json().catch(() => ({}))
-      if (!uploadRes.ok || !uploadData.profileBackground) {
-        notifications.error(uploadData.error || 'Не удалось загрузить фон')
-        return
-      }
-
-      selectedBackground.value = uploadData.profileBackground
-      if (viewedProfile.value) {
-        viewedProfile.value.profileBackground = uploadData.profileBackground
-      }
-      if (authStore.user) {
-        authStore.user.profileBackground = uploadData.profileBackground
-      }
-      clearPendingBackgroundFile()
-    }
-
     const res = await fetch('/api/user/profile', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -1191,7 +1118,7 @@ async function handleSaveAppearance() {
         username: cleanName,
         bio: bioText.value.replace(/\s+/g, ' ').trim(),
         preferredRoles: selectedRoles.value,
-        profileBackground: selectedBackground.value,
+        profileShader: selectedShader.value,
         profileGlassOpacity: glassOpacity.value,
       }),
     })
@@ -1209,7 +1136,7 @@ async function handleSaveAppearance() {
         viewedProfile.value.discordUsername = nextDiscordUsername
         viewedProfile.value.bio = data.profile.bio
         viewedProfile.value.preferredRoles = data.profile.preferredRoles
-        viewedProfile.value.profileBackground = data.profile.profileBackground
+        viewedProfile.value.profileShader = data.profile.profileShader
         viewedProfile.value.profileGlassOpacity = data.profile.profileGlassOpacity
       }
       if (authStore.user) {
@@ -1217,7 +1144,7 @@ async function handleSaveAppearance() {
         authStore.user.discordUsername = nextDiscordUsername
         authStore.user.bio = data.profile.bio
         authStore.user.preferredRoles = data.profile.preferredRoles
-        authStore.user.profileBackground = data.profile.profileBackground
+        authStore.user.profileShader = data.profile.profileShader
         authStore.user.profileGlassOpacity = data.profile.profileGlassOpacity
       }
       editUsername.value = nextUsername
@@ -1335,9 +1262,9 @@ function setupProgressiveObservers() {
 }
 
 watch(
-  [showEditModal, editTab, bgMode, championsSentinelRef, skinsSentinelRef],
+  [showEditModal, editTab, championsSentinelRef, skinsSentinelRef],
   () => {
-    if (showEditModal.value && editTab.value === 'appearance') {
+    if (showEditModal.value && editTab.value === 'draftCard') {
       requestAnimationFrame(() => setupProgressiveObservers())
     }
   },
@@ -1346,7 +1273,7 @@ watch(
 
 onUnmounted(() => {
   document.body.style.overflow = ''
-  clearPendingBackgroundFile()
+  themeObserver?.disconnect()
   championsObserver?.disconnect()
   skinsObserver?.disconnect()
   skinsAbortController?.abort()
@@ -1355,13 +1282,12 @@ onUnmounted(() => {
 watch([showEditModal, showAchievementsModal], ([editOpen, achOpen]) => {
   document.body.style.overflow = editOpen || achOpen ? 'hidden' : ''
   if (!editOpen && savedAppearanceSnapshot.value && hasAppearanceChanges.value) {
-    clearPendingBackgroundFile()
     try {
       const saved = JSON.parse(savedAppearanceSnapshot.value)
       editUsername.value = saved.username ?? editUsername.value
       bioText.value = saved.bio ?? ''
       selectedRoles.value = Array.isArray(saved.preferredRoles) ? [...saved.preferredRoles] : []
-      selectedBackground.value = saved.profileBackground ?? null
+      selectedShader.value = normalizeProfileShader(saved.profileShader, currentThemeId.value)
       glassOpacity.value = saved.profileGlassOpacity || 'standard'
     } catch {
       // ignore malformed snapshot
@@ -1369,11 +1295,27 @@ watch([showEditModal, showAchievementsModal], ([editOpen, achOpen]) => {
   }
 })
 onMounted(async () => {
+  if (typeof document !== 'undefined' && typeof MutationObserver !== 'undefined') {
+    themeObserver = new MutationObserver(() => {
+      const next = document.documentElement.getAttribute('data-theme') || 'akali-crimson'
+      if (next !== currentThemeId.value) {
+        currentThemeId.value = next
+        if (!viewedProfile.value?.profileShader && !hasAppearanceChanges.value) {
+          selectedShader.value = getDefaultProfileShader(next)
+          savedAppearanceSnapshot.value = buildAppearanceStateString()
+        }
+      }
+    })
+    themeObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-theme'],
+    })
+  }
+
   await Promise.all([
     fetchProfileData(),
     loadChampionCatalog(locale.value === 'ru' ? 'ru' : 'en').then((data) => {
       catalog.value = data
-      void fetchChampionSkins(activeSkinChampionId.value)
     }),
   ])
 })
@@ -1381,13 +1323,15 @@ onMounted(async () => {
 
 <template>
   <div class="steam-profile-page">
-    <!-- Изолированный GPU-слой полноэкранного фона -->
+    <!-- Изолированный WebGL-слой полноэкранного фона -->
+    <div class="fullscreen-bg-shader" :class="{ 'preview-full': isBgPreviewMode }">
+      <ShaderBackground :config="selectedShader" :preview-full="isBgPreviewMode" />
+    </div>
     <div
-      class="fullscreen-bg-artwork"
+      v-if="selectedShader.enabled"
+      class="fullscreen-bg-vignette"
       :class="{ 'preview-full': isBgPreviewMode }"
-      :style="{ backgroundImage: `url(${resolvedHeroBackground})` }"
     ></div>
-    <div class="fullscreen-bg-vignette" :class="{ 'preview-full': isBgPreviewMode }"></div>
 
     <!-- Плавающая кнопка выхода из режима чистого просмотра фона -->
     <button
@@ -2160,165 +2104,155 @@ onMounted(async () => {
                     <p>{{ t('profile.appearance.bgHint') }}</p>
                   </div>
 
-                  <button
-                    v-if="selectedBackground"
-                    type="button"
-                    class="ghost-btn"
-                    @click="resetBackground"
-                  >
-                    {{ t('profile.appearance.resetBg') }}
-                  </button>
-                </div>
-
-                <div class="mode-switcher">
-                  <button
-                    type="button"
-                    class="mode-btn"
-                    :class="{ active: bgMode === 'presets' }"
-                    @click="bgMode = 'presets'"
-                  >
-                    {{ t('profile.appearance.modePresets') }}
-                  </button>
-                  <button
-                    type="button"
-                    class="mode-btn"
-                    :class="{ active: bgMode === 'upload' }"
-                    @click="bgMode = 'upload'"
-                  >
-                    {{ t('profile.appearance.modeUpload') }}
-                  </button>
-                </div>
-
-                <div v-if="bgMode === 'presets'" class="skins-browser">
-                  <input
-                    v-model="championSearch"
-                    type="text"
-                    class="dark-input"
-                    :placeholder="t('profile.appearance.searchChampion')"
-                  />
-
-                  <div ref="championsStripRef" class="champions-strip">
+                  <div class="shader-header-actions">
                     <button
-                      v-for="champ in displayedChampions"
-                      :key="champ.id"
                       type="button"
-                      class="champ-selector-item"
-                      :class="{ active: activeChampionObj?.id === champ.id }"
-                      @click="selectChampionForSkins(champ.id)"
+                      class="ghost-btn shader-toggle-btn"
+                      :class="{ off: !selectedShader.enabled }"
+                      @click="toggleShaderEnabled"
                     >
-                      <img :src="champ.iconUrl" :alt="champ.name" loading="lazy" />
-                      <span>{{ champ.name }}</span>
+                      {{
+                        selectedShader.enabled
+                          ? t('profile.appearance.shader.toggleOn')
+                          : t('profile.appearance.shader.toggleOff')
+                      }}
                     </button>
-                    <span ref="championsSentinelRef" class="strip-sentinel" aria-hidden="true"></span>
-                  </div>
-
-                  <div v-if="activeChampionObj" class="skins-section">
-                    <div class="skins-section-title">
-                      {{
-                        t('profile.appearance.skinsForChampion', {
-                          name: activeChampionObj.name,
-                          count: activeChampionSkins.length,
-                        })
-                      }}
-                    </div>
-
-                    <div v-if="isLoadingSkins" class="showcase-empty compact">
-                      <div class="spinner"></div>
-                    </div>
-
-                    <div v-else class="splash-grid">
-                      <button
-                        v-for="skin in activeChampionSkins"
-                        :key="`${activeChampionObj.id}_${skin.num}`"
-                        type="button"
-                        class="splash-tile"
-                        :class="{
-                          selected:
-                            selectedBackground === `preset:${activeChampionObj.id}_${skin.num}`,
-                        }"
-                        @click="selectSkinBackground(activeChampionObj.id, skin.num)"
-                      >
-                        <img
-                          :src="skin.splashUrl"
-                          :alt="skin.name"
-                          loading="lazy"
-                          @error="removeBrokenSkin(activeChampionObj.id, skin.num)"
-                        />
-                        <span class="splash-caption">{{ skin.name }}</span>
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      class="ghost-btn"
+                      @click="resetShaderToDefault"
+                    >
+                      {{ t('profile.appearance.resetBg') }}
+                    </button>
                   </div>
                 </div>
 
-                <div v-else class="upload-block">
-                  <input
-                    ref="fileInputRef"
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    class="hidden-file-input"
-                    @change="handleBackgroundFileChange"
-                  />
-
-                  <div v-if="customUploadPreviewUrl" class="custom-upload-preview">
-                    <div class="custom-upload-thumb">
-                      <img :src="customUploadPreviewUrl" alt="Background preview" />
-                    </div>
-                    <div class="custom-upload-footer">
-                      <div class="custom-upload-meta">
-                        <span
-                          class="custom-upload-badge"
-                          :class="{ pending: Boolean(pendingBgFile) }"
-                        >
-                          {{
-                            pendingBgFile
-                              ? t('profile.appearance.pendingUploadBadge')
-                              : t('profile.appearance.currentCustomBg')
-                          }}
-                        </span>
-                        <strong v-if="pendingBgFileName" class="custom-upload-filename">
-                          {{ pendingBgFileName }}
-                        </strong>
-                      </div>
-
-                      <div class="custom-upload-actions">
-                        <button
-                          type="button"
-                          class="ghost-btn"
-                          :disabled="isUploadingBg || isSavingProfile"
-                          @click="fileInputRef?.click()"
-                        >
-                          {{ t('profile.appearance.changeImageBtn') }}
-                        </button>
-                        <button
-                          v-if="pendingBgFile"
-                          type="button"
-                          class="ghost-btn"
-                          :disabled="isSavingProfile"
-                          @click="cancelPendingUpload"
-                        >
-                          {{ t('profile.appearance.cancelPendingBtn') }}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    v-else
-                    type="button"
-                    class="upload-dropzone"
-                    :disabled="isUploadingBg"
-                    @click="fileInputRef?.click()"
-                  >
-                    <strong>
-                      {{
-                        isUploadingBg
-                          ? t('profile.appearance.uploading')
-                          : t('profile.appearance.uploadDropTitle')
-                      }}
-                    </strong>
-                    <span>{{ t('profile.appearance.uploadDropHint') }}</span>
-                  </button>
+                <div class="shader-preview-strip" :style="shaderPreviewStyle">
+                  <span class="shader-preview-badge">
+                    {{
+                      selectedShader.enabled
+                        ? t(`profile.appearance.shader.variants.${selectedShader.variant}.name`)
+                        : t('profile.appearance.shader.disabledBadge')
+                    }}
+                  </span>
+                  <span class="shader-preview-note">
+                    {{ t('profile.appearance.shader.liveHint') }}
+                  </span>
                 </div>
+
+                <div class="shader-group">
+                  <span class="shader-group-label">{{ t('profile.appearance.shader.variantLabel') }}</span>
+                  <div class="shader-variants-grid">
+                    <button
+                      v-for="variant in SHADER_VARIANTS"
+                      :key="variant"
+                      type="button"
+                      class="shader-variant-card"
+                      :class="{ active: selectedShader.enabled && selectedShader.variant === variant }"
+                      @click="selectShaderVariant(variant)"
+                    >
+                      <strong>{{ t(`profile.appearance.shader.variants.${variant}.name`) }}</strong>
+                      <span>{{ t(`profile.appearance.shader.variants.${variant}.desc`) }}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="shader-group">
+                  <span class="shader-group-label">{{ t('profile.appearance.shader.presetsLabel') }}</span>
+                  <div class="shader-presets-grid">
+                    <button
+                      v-for="preset in SHADER_PRESETS"
+                      :key="preset.id"
+                      type="button"
+                      class="shader-preset-card"
+                      :class="{ active: selectedShader.enabled && selectedShader.preset === preset.id }"
+                      @click="applyShaderPreset(preset)"
+                    >
+                      <span
+                        class="shader-preset-swatch"
+                        :style="{ background: buildCssGradientFallback(preset.colors, 1) }"
+                      ></span>
+                      <span class="shader-preset-meta">
+                        <strong>{{ t(`profile.appearance.shader.presets.${preset.id}`) }}</strong>
+                        <small>{{ t(`profile.appearance.shader.variants.${preset.variant}.name`) }}</small>
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="shader-controls-grid">
+                  <label class="shader-slider-field">
+                    <span class="shader-slider-top">
+                      <span>{{ t('profile.appearance.shader.speedLabel') }}</span>
+                      <strong>{{ selectedShader.speed === 0 ? t('profile.appearance.shader.staticLabel') : `${selectedShader.speed.toFixed(2)}×` }}</strong>
+                    </span>
+                    <input
+                      type="range"
+                      min="0"
+                      max="1.5"
+                      step="0.05"
+                      :value="selectedShader.speed"
+                      :disabled="!selectedShader.enabled"
+                      @input="updateShaderSpeed"
+                    />
+                  </label>
+
+                  <label class="shader-slider-field">
+                    <span class="shader-slider-top">
+                      <span>{{ t('profile.appearance.shader.intensityLabel') }}</span>
+                      <strong>{{ Math.round(selectedShader.intensity * 100) }}%</strong>
+                    </span>
+                    <input
+                      type="range"
+                      min="0.2"
+                      max="1"
+                      step="0.02"
+                      :value="selectedShader.intensity"
+                      :disabled="!selectedShader.enabled"
+                      @input="updateShaderIntensity"
+                    />
+                  </label>
+                </div>
+
+                <div class="shader-group">
+                  <div class="shader-quality-head">
+                    <span class="shader-group-label">{{ t('profile.appearance.shader.qualityLabel') }}</span>
+                    <small class="field-sub-hint">{{ t('profile.appearance.shader.qualityHint') }}</small>
+                  </div>
+                  <div class="glass-mode-pills">
+                    <button
+                      v-for="q in SHADER_QUALITIES"
+                      :key="q"
+                      type="button"
+                      class="lane-pill-btn"
+                      :class="{ active: selectedShader.quality === q }"
+                      @click="setShaderQuality(q)"
+                    >
+                      {{ t(`profile.appearance.shader.quality.${q}`) }}
+                    </button>
+                  </div>
+                </div>
+
+                <details class="shader-colors-details">
+                  <summary>{{ t('profile.appearance.shader.colorsToggle') }}</summary>
+                  <div class="shader-colors-grid">
+                    <label
+                      v-for="(color, idx) in selectedShader.colors"
+                      :key="idx"
+                      class="shader-color-picker"
+                    >
+                      <input
+                        type="color"
+                        :value="color"
+                        @input="updateShaderColor(idx, $event)"
+                      />
+                      <span class="shader-color-meta">
+                        <span>{{ t(`profile.appearance.shader.colorStops.${idx}`) }}</span>
+                        <code>{{ color.toUpperCase() }}</code>
+                      </span>
+                    </label>
+                  </div>
+                </details>
               </div>
 
               <div class="modal-bio-col">
@@ -2974,36 +2908,31 @@ onMounted(async () => {
   background: var(--bg-deep);
 }
 
-/* Изолированные GPU-слои фона */
-.fullscreen-bg-artwork {
+/* Изолированные слои WebGL-фона */
+.fullscreen-bg-shader {
   position: fixed;
   inset: 0;
-  overscroll-behavior: contain;
   z-index: 0;
-  background-size: cover;
-  background-position: center 18%;
-  background-repeat: no-repeat;
-  transform: translate3d(0, 0, 0);
-  will-change: transform;
+  pointer-events: none;
+  background: var(--bg-deep);
   contain: strict;
 }
 
 .fullscreen-bg-vignette {
   position: fixed;
   inset: 0;
-  overscroll-behavior: contain;
   z-index: 1;
   pointer-events: none;
   transform: translate3d(0, 0, 0);
   contain: strict;
   background:
-    radial-gradient(circle at 50% 22%, rgba(var(--bg-deep-rgb), 0.04) 0%, rgba(var(--bg-deep-rgb), 0.46) 100%),
-    linear-gradient(180deg, rgba(var(--bg-deep-rgb), 0.18) 0%, rgba(var(--bg-deep-rgb), 0.56) 100%);
+    radial-gradient(circle at 50% 24%, rgba(var(--bg-deep-rgb), 0.02) 0%, rgba(var(--bg-deep-rgb), 0.36) 100%),
+    linear-gradient(180deg, rgba(var(--bg-deep-rgb), 0.08) 0%, rgba(var(--bg-deep-rgb), 0.44) 100%);
   transition: opacity 0.25s ease;
 }
 
 .fullscreen-bg-vignette.preview-full {
-  opacity: 0.15;
+  opacity: 0.08;
 }
 
 .bg-preview-exit-btn {
@@ -5391,5 +5320,297 @@ onMounted(async () => {
 .bio-col-footer {
   margin-top: auto;
   padding-top: 6px;
+}
+
+/* Панель настройки WebGL-шейдера фона профиля */
+.shader-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.shader-toggle-btn {
+  border-color: rgba(52, 211, 153, 0.42);
+  color: #6ee7b7;
+}
+
+.shader-toggle-btn.off {
+  border-color: rgba(255, 255, 255, 0.14);
+  color: var(--text-muted);
+}
+
+.shader-preview-strip {
+  position: relative;
+  height: 52px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+
+.shader-preview-strip::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(7, 6, 11, 0.55) 0%, rgba(7, 6, 11, 0.2) 55%, rgba(7, 6, 11, 0.55) 100%);
+  pointer-events: none;
+}
+
+.shader-preview-badge,
+.shader-preview-note {
+  position: relative;
+  z-index: 1;
+}
+
+.shader-preview-badge {
+  font-size: 12px;
+  font-weight: 700;
+  color: #f4f5f7;
+  padding: 3px 9px;
+  border-radius: 6px;
+  background: rgba(7, 6, 11, 0.5);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+.shader-preview-note {
+  font-size: 11px;
+  color: rgba(241, 245, 249, 0.85);
+}
+
+.shader-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.shader-group-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.shader-variants-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.shader-variant-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.shader-variant-card strong {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.shader-variant-card span {
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.3;
+}
+
+.shader-variant-card:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.shader-variant-card.active {
+  border-color: rgba(var(--accent-secondary-rgb), 0.72);
+  background: rgba(var(--accent-secondary-rgb), 0.11);
+}
+
+.shader-presets-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.shader-preset-card {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.shader-preset-card:hover {
+  border-color: rgba(255, 255, 255, 0.24);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.shader-preset-card.active {
+  border-color: rgba(var(--accent-secondary-rgb), 0.75);
+  background: rgba(var(--accent-secondary-rgb), 0.1);
+}
+
+.shader-preset-swatch {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.shader-preset-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.shader-preset-meta strong {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.shader-preset-meta small {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.shader-controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.shader-slider-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 11px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.025);
+}
+
+.shader-slider-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.shader-slider-top strong {
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+
+.shader-slider-field input[type='range'] {
+  width: 100%;
+  accent-color: var(--accent-secondary);
+  cursor: pointer;
+}
+
+.shader-slider-field input[type='range']:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.shader-quality-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.shader-colors-details {
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.02);
+  padding: 8px 12px;
+}
+
+.shader-colors-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  user-select: none;
+}
+
+.shader-colors-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.shader-color-picker {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.22);
+  cursor: pointer;
+}
+
+.shader-color-picker input[type='color'] {
+  width: 28px;
+  height: 28px;
+  border: none;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 5px;
+}
+
+.shader-color-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.shader-color-meta code {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 720px) {
+  .shader-presets-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shader-controls-grid,
+  .shader-variants-grid {
+    grid-template-columns: 1fr;
+  }
 }
 </style>

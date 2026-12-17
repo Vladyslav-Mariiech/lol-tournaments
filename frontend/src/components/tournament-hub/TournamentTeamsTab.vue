@@ -226,7 +226,6 @@ function openPlayerScout(member: RosterRowMember) {
     region: member.region,
     avatar: member.avatar ?? null,
     avatarUrl: member.avatarUrl ?? null,
-    profileBackground: member.profileBackground ?? null,
     draftCardSkin: member.draftCardSkin ?? null,
     isBot: member.isBot ?? false,
     lolRank: member.lolRank || 'Unranked',

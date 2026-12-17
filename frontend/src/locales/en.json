@@ -1201,21 +1201,12 @@
       "linking": "Verifying via Riot API..."
     },
     "appearance": {
-      "bgTitle": "Profile Showcase Background",
-      "bgHint": "Pick any League of Legends champion skin splash art or upload your own custom artwork",
-      "resetBg": "Reset to Default",
-      "modePresets": "Champion Skins",
-      "modeUpload": "Custom Image",
+      "bgTitle": "Animated Background (WebGL)",
+      "bgHint": "Choose a live shader style, preset, and adaptive quality — changes preview live behind this window",
+      "resetBg": "Reset Default",
       "searchChampion": "Search champion by name...",
       "skinsForChampion": "Skins: {name} ({count})",
       "defaultSkinName": "Classic Skin",
-      "uploadDropTitle": "Click to select background image",
-      "uploadDropHint": "PNG, JPG or WebP up to 5 MB (automatically converted to WebP)",
-      "uploading": "Uploading & optimizing...",
-      "pendingUploadBadge": "Unsaved — click \"Save Changes\" to apply",
-      "currentCustomBg": "Current custom background",
-      "changeImageBtn": "Choose another",
-      "cancelPendingBtn": "Cancel",
       "bioTitle": "Player Bio & Lanes",
       "glassLabel": "Backdrop Opacity",
       "glassTransparent": "Transparent",
@@ -1228,7 +1219,58 @@
       "saving": "Saving...",
       "usernameLabel": "Display Nickname",
       "usernamePlaceholder": "Enter your display nickname",
-      "usernameLengthError": "Nickname must be between 2 and 32 characters"
+      "usernameLengthError": "Nickname must be between 2 and 32 characters",
+      "shader": {
+        "toggleOn": "Enabled",
+        "toggleOff": "Off",
+        "disabledBadge": "Solid Dark Background",
+        "liveHint": "Live preview behind modal",
+        "variantLabel": "Shader Style",
+        "presetsLabel": "Color Presets",
+        "speedLabel": "Motion Speed",
+        "staticLabel": "Static",
+        "intensityLabel": "Intensity",
+        "qualityLabel": "Render Quality",
+        "qualityHint": "Auto-scales down smoothly if FPS drops",
+        "colorsToggle": "Customize 4 Colors",
+        "colorStops": [
+          "Bottom",
+          "Lower Mid",
+          "Upper Mid",
+          "Top"
+        ],
+        "variants": {
+          "liquid": {
+            "name": "Liquid",
+            "desc": "4-layer fluid waves with subtle eddies"
+          },
+          "silk": {
+            "name": "Silk",
+            "desc": "Domain-warped fBm folds (heavier GPU)"
+          },
+          "aurora": {
+            "name": "Aurora",
+            "desc": "Layered light curtains with soft streaks"
+          },
+          "caustics": {
+            "name": "Caustics",
+            "desc": "Animated Voronoi cells with glowing ridges"
+          }
+        },
+        "presets": {
+          "liquid-sunset": "Sunset",
+          "akali-crimson": "Crimson",
+          "graphite-ice": "Graphite Ice",
+          "deep-abyss": "Deep Abyss",
+          "emerald-mist": "Emerald",
+          "amber-ember": "Amber"
+        },
+        "quality": {
+          "high": "High",
+          "balanced": "Balanced",
+          "eco": "Eco (30 FPS)"
+        }
+      }
     },
     "history": {
       "tournamentsTitle": "Tournament Activity",
@@ -1244,8 +1286,8 @@
         "TOURNAMENT_JOIN": "Joined Tournament"
       }
     },
-    "viewBgBtn": "Preview background artwork without UI",
-    "viewBgShort": "Artwork",
+    "viewBgBtn": "Preview background without UI",
+    "viewBgShort": "Background",
     "exitBgPreview": "Show profile UI",
     "draftCard": {
       "title": "Draft Stage Card Customization",

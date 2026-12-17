@@ -340,7 +340,6 @@ final class DraftStateBuilder
             'region' => $reg->getRegion() ?? $targetAcc?->getRegion() ?? 'EUW',
             'avatar' => $user?->getAvatar(),
             'avatarUrl' => $user?->resolveDraftAvatarUrl($targetAcc, $ddragonVersion),
-            'profileBackground' => $user?->getProfileBackground(),
             'draftCardSkin' => $user?->getDraftCardSkin(),
             'isBot' => str_starts_with($discordId, 'dev_bot_'),
             'lolRank' => $lolRank,

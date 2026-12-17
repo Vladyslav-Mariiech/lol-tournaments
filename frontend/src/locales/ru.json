@@ -1201,21 +1201,12 @@
       "linking": "Проверка в Riot API..."
     },
     "appearance": {
-      "bgTitle": "Фон витрины профиля",
-      "bgHint": "Выберите чемпиона и любой его образ из League of Legends или загрузите собственное изображение",
-      "resetBg": "Сбросить по умолчанию",
-      "modePresets": "Образы чемпионов",
-      "modeUpload": "Своё изображение",
+      "bgTitle": "Анимированный фон (WebGL)",
+      "bgHint": "Выберите стиль шейдера, палитру и качество рендера — изменения сразу видны за окном",
+      "resetBg": "По умолчанию",
       "searchChampion": "Поиск чемпиона по имени...",
       "skinsForChampion": "Образы: {name} ({count})",
       "defaultSkinName": "Классический образ",
-      "uploadDropTitle": "Нажмите для выбора изображения фона",
-      "uploadDropHint": "PNG, JPG или WebP до 5 МБ (автоматически конвертируется в WebP)",
-      "uploading": "Загрузка и обработка...",
-      "pendingUploadBadge": "Не сохранено — нажмите «Сохранить изменения»",
-      "currentCustomBg": "Текущий пользовательский фон",
-      "changeImageBtn": "Выбрать другое",
-      "cancelPendingBtn": "Отменить выбор",
       "bioTitle": "Анкета и линии",
       "glassLabel": "Прозрачность подложки",
       "glassTransparent": "Прозрачная",
@@ -1228,7 +1219,58 @@
       "saving": "Сохранение...",
       "usernameLabel": "Отображаемый никнейм",
       "usernamePlaceholder": "Введите ваш никнейм на сайте",
-      "usernameLengthError": "Никнейм должен содержать от 2 до 32 символов"
+      "usernameLengthError": "Никнейм должен содержать от 2 до 32 символов",
+      "shader": {
+        "toggleOn": "Включён",
+        "toggleOff": "Выключен",
+        "disabledBadge": "Однотонный тёмный фон",
+        "liveHint": "Живой предпросмотр за окном",
+        "variantLabel": "Стиль шейдера",
+        "presetsLabel": "Цветовые пресеты",
+        "speedLabel": "Скорость движения",
+        "staticLabel": "Статика",
+        "intensityLabel": "Интенсивность",
+        "qualityLabel": "Качество рендера",
+        "qualityHint": "Само снизит разрешение при просадке FPS",
+        "colorsToggle": "Настроить 4 цвета вручную",
+        "colorStops": [
+          "Низ",
+          "Нижняя середина",
+          "Верхняя середина",
+          "Верх"
+        ],
+        "variants": {
+          "liquid": {
+            "name": "Liquid",
+            "desc": "4-слойные волны с мягкими вихрями"
+          },
+          "silk": {
+            "name": "Silk",
+            "desc": "Плотный шёлк fBm (нагрузнее для GPU)"
+          },
+          "aurora": {
+            "name": "Aurora",
+            "desc": "Световые завесы с мягкими волокнами"
+          },
+          "caustics": {
+            "name": "Caustics",
+            "desc": "Подвижные ячейки Вороного с подсветкой граней"
+          }
+        },
+        "presets": {
+          "liquid-sunset": "Закат",
+          "akali-crimson": "Акали",
+          "graphite-ice": "Графит / Лёд",
+          "deep-abyss": "Бездна",
+          "emerald-mist": "Изумруд",
+          "amber-ember": "Янтарь"
+        },
+        "quality": {
+          "high": "Высокое",
+          "balanced": "Баланс",
+          "eco": "Эко (30 FPS)"
+        }
+      }
     },
     "history": {
       "tournamentsTitle": "Участие в турнирах",
@@ -1244,7 +1286,7 @@
         "TOURNAMENT_JOIN": "Регистрация на турнир"
       }
     },
-    "viewBgBtn": "Показать фоновый арт без интерфейса",
+    "viewBgBtn": "Показать фон без интерфейса",
     "viewBgShort": "Фон",
     "exitBgPreview": "Вернуть интерфейс профиля",
     "draftCard": {
