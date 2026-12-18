@@ -10,6 +10,7 @@ use App\Entity\DraftTeam;
 use App\Entity\Tournament;
 use App\Entity\TournamentMatch;
 use App\Entity\TournamentRegistration;
+use App\Entity\User;
 use App\Service\League\RankTierResolver;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -24,7 +25,7 @@ final class BracketStateBuilder
     /**
      * @return array<string, mixed>
      */
-    public function build(Tournament $tournament): array
+    public function build(Tournament $tournament, ?User $viewer = null, bool $canManage = false): array
     {
         $teams = $this->em->getRepository(DraftTeam::class)->findBy(
             ['tournament' => $tournament],
@@ -146,7 +147,7 @@ final class BracketStateBuilder
                     'nextLoserMatchId' => $m->getNextLoserMatch()?->getId(),
                     'nextLoserSlot' => $m->getNextLoserSlot(),
                     'completedAt' => $m->getCompletedAt()?->format(\DateTimeInterface::ATOM),
-                    'drafter' => $draftSession !== null ? $this->formatDrafterSummary($draftSession) : null,
+                    'drafter' => $draftSession !== null ? $this->formatDrafterSummary($draftSession, $this->canViewMatchDrafter($m, $teamCardsById, $viewer, $canManage)) : null,
                 ];
             }
         }
@@ -186,8 +187,53 @@ final class BracketStateBuilder
     /**
      * @return array<string, mixed>
      */
-    private function formatDrafterSummary(ChampionDraftSession $session): array
+    /**
+     * @param array<int, array<string, mixed>> $teamCardsById
+     */
+    private function canViewMatchDrafter(
+        TournamentMatch $match,
+        array $teamCardsById,
+        ?User $viewer,
+        bool $canManage,
+    ): bool {
+        if ($canManage || $match->getStatus() === 'completed') {
+            return true;
+        }
+        $uid = $viewer?->getId();
+        if ($uid === null) {
+            return false;
+        }
+        foreach ([$match->getTeamA(), $match->getTeamB()] as $team) {
+            $tid = $team?->getId();
+            if ($tid === null || !isset($teamCardsById[$tid])) {
+                continue;
+            }
+            $card = $teamCardsById[$tid];
+            if (($card['captain']['userId'] ?? null) === $uid) {
+                return true;
+            }
+            foreach ($card['roster'] ?? [] as $member) {
+                if (($member['userId'] ?? null) === $uid) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private function formatDrafterSummary(ChampionDraftSession $session, bool $canView = true): array
     {
+        if (!$canView) {
+            return [
+                'slug' => $session->getSlug(),
+                'mode' => $session->getMode(),
+                'status' => $session->getStatus(),
+                'gamesCount' => $session->getGamesCount(),
+                'restricted' => true,
+                'games' => [],
+            ];
+        }
+
         $games = [];
         foreach ($session->getGames() as $g) {
             $games[] = [
@@ -207,6 +253,7 @@ final class BracketStateBuilder
             'mode' => $session->getMode(),
             'status' => $session->getStatus(),
             'gamesCount' => $session->getGamesCount(),
+            'restricted' => false,
             'games' => $games,
         ];
     }

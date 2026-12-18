@@ -728,6 +728,65 @@ class TournamentController extends AbstractController
         ]);
     }
 
+    #[Route('/{id}/checkin/confirm-all', name: 'api_tournaments_checkin_confirm_all', methods: ['POST'], requirements: ['id' => '\d+'])]
+    public function confirmAllCheckin(
+        int $id,
+        Request $request,
+        TournamentRepository $tournamentRepository,
+        TournamentRegistrationRepository $registrationRepository,
+        EntityManagerInterface $em,
+        TournamentEventPublisher $eventPublisher,
+        #[CurrentUser] ?User $user,
+    ): JsonResponse {
+        $tournament = $tournamentRepository->find($id);
+        if (!$tournament) {
+            return $this->json(['error' => 'Tournament not found'], Response::HTTP_NOT_FOUND);
+        }
+
+        if (!$user || !$this->isGranted(TournamentVoter::MANAGE, $tournament)) {
+            return $this->json(['error' => 'Forbidden'], Response::HTTP_FORBIDDEN);
+        }
+
+        if (in_array($tournament->getStatus(), ['draft', 'active', 'completed'], true)) {
+            return $this->json(['error' => 'Cannot modify check-in after draft has started'], Response::HTTP_BAD_REQUEST);
+        }
+
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $includeStandby = (bool) ($payload['includeStandby'] ?? false);
+
+        $regs = $registrationRepository->findBy(['tournament' => $tournament]);
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $confirmedNow = 0;
+        $totalConfirmed = 0;
+
+        foreach ($regs as $reg) {
+            $status = $reg->getCheckinStatus();
+            if ($status === 'confirmed') {
+                $totalConfirmed++;
+                continue;
+            }
+            if ($status === 'pending' || ($includeStandby && $status === 'standby')) {
+                $reg->setCheckinStatus('confirmed');
+                if ($reg->getCheckedInAt() === null) {
+                    $reg->setCheckedInAt($now);
+                }
+                $confirmedNow++;
+                $totalConfirmed++;
+            }
+        }
+
+        $em->flush();
+        if ($confirmedNow > 0) {
+            $eventPublisher->publishTournamentChanged($id, 'checkin_bulk_confirmed');
+        }
+
+        return $this->json([
+            'status' => $tournament->getStatus(),
+            'confirmedNow' => $confirmedNow,
+            'confirmedCount' => $totalConfirmed,
+        ]);
+    }
+
     #[Route('/{id}/registrations', name: 'app_admin_tournament_registrations', methods: ['GET'])]
     public function getRegistrations(
         int $id,
@@ -758,18 +817,22 @@ class TournamentController extends AbstractController
             }
         }
 
+        $canManage = $this->isGranted(TournamentVoter::MANAGE, $tournament);
+
         $activeAccountsByRiotId = [];
-        $allActiveAccounts = $em->getRepository(\App\Entity\UserRiotLeagueAccount::class)->findBy([
-            'isUnlinked' => false,
-        ]);
-        foreach ($allActiveAccounts as $acc) {
-            $key = mb_strtolower(trim($acc->getRiotId()));
-            if ($key !== '') {
-                $activeAccountsByRiotId[$key][] = $acc;
+        if ($canManage) {
+            $allActiveAccounts = $em->getRepository(\App\Entity\UserRiotLeagueAccount::class)->findBy([
+                'isUnlinked' => false,
+            ]);
+            foreach ($allActiveAccounts as $acc) {
+                $key = mb_strtolower(trim($acc->getRiotId()));
+                if ($key !== '') {
+                    $activeAccountsByRiotId[$key][] = $acc;
+                }
             }
         }
 
-        $data = array_map(static function (TournamentRegistration $reg) use ($rankResolver, $tournament, $activeAccountsByRiotId, $regIdByUserId): array {
+        $data = array_map(static function (TournamentRegistration $reg) use ($rankResolver, $tournament, $activeAccountsByRiotId, $regIdByUserId, $canManage): array {
             $user = $reg->getUser();
             $primaryAcc = $user?->getPrimaryRiotLeagueAccount();
             $lolRank = $reg->getLolRank() ?? 'Unranked';
@@ -792,13 +855,13 @@ class TournamentController extends AbstractController
                 'checkinStatus' => $reg->getCheckinStatus(),
                 'checkedInAt' => $reg->getCheckedInAt()?->format(\DateTimeInterface::ATOM),
                 'cost' => $rankResolver->getRegistrationCost($tournament, $reg),
-                'customCost' => $reg->getCustomCost(),
+                'customCost' => $canManage ? $reg->getCustomCost() : null,
                 'links' => [
                     'opgg' => $reg->getOpggUrl(),
                     'leagueOfGraphs' => $reg->getLeagueofgraphsUrl(),
                     'dpm' => $reg->getDpmUrl(),
                 ],
-                'accountConflicts' => (static function () use ($reg, $user, $primaryAcc, $activeAccountsByRiotId, $regIdByUserId): array {
+                'accountConflicts' => !$canManage ? [] : (static function () use ($reg, $user, $primaryAcc, $activeAccountsByRiotId, $regIdByUserId): array {
                     $conflicts = [];
                     $ownerId = $user?->getId();
                     $riotIdToCheck = trim((string) ($reg->getRiotId() ?? $primaryAcc?->getRiotId() ?? ''));
@@ -853,7 +916,7 @@ class TournamentController extends AbstractController
                 'draftMode' => $tournament->getDraftMode(),
                 'teamBudget' => $tournament->getTeamBudget() ?? 30,
                 'rankCosts' => array_merge(RankTierResolver::DEFAULT_RANK_COSTS, $tournament->getRankCosts() ?? []),
-                'canManage' => $this->isGranted(TournamentVoter::MANAGE, $tournament),
+                'canManage' => $canManage,
             ],
             'totalRegistrations' => count($data),
             'registrations' => $data,

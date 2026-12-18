@@ -38,8 +38,9 @@ final class BracketController extends AbstractController
             return $this->json(['error' => 'TOURNAMENT_NOT_FOUND'], 404);
         }
 
-        $state = $this->stateBuilder->build($tournament);
-        $state['canManage'] = $user !== null && $this->isGranted(TournamentVoter::MANAGE, $tournament);
+        $canManage = $user !== null && $this->isGranted(TournamentVoter::MANAGE, $tournament);
+        $state = $this->stateBuilder->build($tournament, $user, $canManage);
+        $state['canManage'] = $canManage;
 
         return $this->json($state);
     }
@@ -75,7 +76,7 @@ final class BracketController extends AbstractController
                 $seedingMode,
                 $teamIds,
             );
-            $state = $this->stateBuilder->build($tournament);
+            $state = $this->stateBuilder->build($tournament, null, true);
             $this->publishBracketUpdate($id, 'bracket_seeding_updated');
             return $this->json($state);
         } catch (\Throwable $e) {
@@ -116,7 +117,7 @@ final class BracketController extends AbstractController
             }
 
             $this->generatorService->generateBracket($tournament, $defaultBestOf, $finalBestOf);
-            $state = $this->stateBuilder->build($tournament);
+            $state = $this->stateBuilder->build($tournament, null, true);
             $this->publishBracketUpdate($id, 'bracket_generated');
             return $this->json($state);
         } catch (\Throwable $e) {
@@ -155,7 +156,7 @@ final class BracketController extends AbstractController
             if ($this->em->getRepository(ChampionDraftSession::class)->findOneBy(['tournamentMatch' => $match]) !== null) {
                 $this->drafterService->getOrCreateForMatch($match);
             }
-            $state = $this->stateBuilder->build($tournament);
+            $state = $this->stateBuilder->build($tournament, null, true);
             $this->publishBracketUpdate($id, 'bracket_match_reported');
             return $this->json($state);
         } catch (\Throwable $e) {
@@ -202,7 +203,7 @@ final class BracketController extends AbstractController
                     $this->drafterService->getOrCreateForMatch($am);
                 }
             }
-            $state = $this->stateBuilder->build($tournament);
+            $state = $this->stateBuilder->build($tournament, null, true);
             $this->publishBracketUpdate($id, 'bracket_match_updated');
             return $this->json($state);
         } catch (\Throwable $e) {
@@ -226,7 +227,7 @@ final class BracketController extends AbstractController
 
         try {
             $this->generatorService->resetBracketToSeeding($tournament);
-            $state = $this->stateBuilder->build($tournament);
+            $state = $this->stateBuilder->build($tournament, null, true);
             $this->publishBracketUpdate($id, 'bracket_reset');
             return $this->json($state);
         } catch (\Throwable $e) {

@@ -1,6 +1,14 @@
 {$SITE_ADDRESS::80} {
 	encode zstd gzip
 
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
 	# Mercure SSE без буферизации для мгновенных событий живого драфта
 	handle /.well-known/mercure* {
 		reverse_proxy mercure:80 {

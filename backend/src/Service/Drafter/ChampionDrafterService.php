@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\Drafter;
 
 use App\Entity\ChampionDraftSession;
+use App\Entity\DraftPick;
 use App\Entity\TournamentMatch;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
@@ -428,9 +429,18 @@ final class ChampionDrafterService
         ?string $viewerToken,
         ?User $user,
         ?string $displayName = null,
+        bool $canManage = false,
     ): array {
         if (!in_array($slot, ['team1', 'team2', 'spectate'], true)) {
             throw new \RuntimeException('INVALID_SEAT_SLOT');
+        }
+
+        $isTournamentSession = $session->getTournamentMatch() !== null;
+        if ($slot !== 'spectate') {
+            $allowedSlots = $this->getAllowedSeatSlots($session, $user, $canManage);
+            if (!in_array($slot, $allowedSlots, true)) {
+                throw new \RuntimeException('DRAFTER_SEAT_FORBIDDEN');
+            }
         }
 
         $this->releaseViewerSeat($session, $viewerToken, $user);
@@ -455,7 +465,10 @@ final class ChampionDrafterService
         $resolvedName = mb_substr($resolvedName, 0, 80);
 
         if ($slot === 'team1') {
-            if ($session->getTeam1SeatToken() !== null && $session->getTeam1SeatToken() !== $token) {
+            $occupied = $isTournamentSession
+                ? ($session->getTeam1UserId() !== null || $session->getTeam1SeatToken() !== null)
+                : ($session->getTeam1SeatToken() !== null && $session->getTeam1SeatToken() !== $token);
+            if ($occupied && !$canManage) {
                 if ($user === null || $session->getTeam1UserId() !== $user->getId()) {
                     throw new \RuntimeException('SEAT_ALREADY_TAKEN');
                 }
@@ -464,7 +477,10 @@ final class ChampionDrafterService
             $session->setTeam1UserId($user?->getId());
             $session->setTeam1SeatName($resolvedName);
         } else {
-            if ($session->getTeam2SeatToken() !== null && $session->getTeam2SeatToken() !== $token) {
+            $occupied = $isTournamentSession
+                ? ($session->getTeam2UserId() !== null || $session->getTeam2SeatToken() !== null)
+                : ($session->getTeam2SeatToken() !== null && $session->getTeam2SeatToken() !== $token);
+            if ($occupied && !$canManage) {
                 if ($user === null || $session->getTeam2UserId() !== $user->getId()) {
                     throw new \RuntimeException('SEAT_ALREADY_TAKEN');
                 }
@@ -786,8 +802,10 @@ final class ChampionDrafterService
         ChampionDraftSession $session,
         ?string $viewerToken = null,
         ?User $viewerUser = null,
+        bool $canManage = false,
     ): array {
         $myTeam = $this->resolveViewerTeam($session, $viewerToken, $viewerUser);
+        $allowedSeats = $this->getAllowedSeatSlots($session, $viewerUser, $canManage);
         $botTeam = $this->getBotTeam($session);
         $rawGames = $session->getGames();
         $enrichedGames = [];
@@ -834,6 +852,9 @@ final class ChampionDrafterService
             'disabledChampions' => $session->getDisabledChampions(),
             'status' => $session->getStatus(),
             'myTeam' => $myTeam,
+            'canManage' => $canManage,
+            'allowedSeats' => $allowedSeats,
+            'isTournamentRestricted' => $match !== null,
             'botTeam' => $botTeam,
             'hasBot' => $botTeam !== null,
             'seats' => [
@@ -925,15 +946,108 @@ final class ChampionDrafterService
         return $changed;
     }
 
+    public function resolveTournamentMemberSlot(TournamentMatch $match, ?User $user): ?string
+    {
+        $uid = $user?->getId();
+        if ($uid === null) {
+            return null;
+        }
+
+        $teamA = $match->getTeamA();
+        $teamB = $match->getTeamB();
+
+        if ($teamA !== null && $teamA->getCaptain()?->getUser()?->getId() === $uid) {
+            return 'team1';
+        }
+        if ($teamB !== null && $teamB->getCaptain()?->getUser()?->getId() === $uid) {
+            return 'team2';
+        }
+
+        $teams = array_values(array_filter([$teamA, $teamB]));
+        if ($teams === []) {
+            return null;
+        }
+
+        $picks = $this->em->getRepository(DraftPick::class)->findBy(['team' => $teams]);
+        foreach ($picks as $pick) {
+            if ($pick->getRegistration()?->getUser()?->getId() !== $uid) {
+                continue;
+            }
+            $pickTeamId = $pick->getTeam()?->getId();
+            if ($teamA !== null && $pickTeamId === $teamA->getId()) {
+                return 'team1';
+            }
+            if ($teamB !== null && $pickTeamId === $teamB->getId()) {
+                return 'team2';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getAllowedSeatSlots(
+        ChampionDraftSession $session,
+        ?User $user,
+        bool $canManage = false,
+    ): array {
+        $match = $session->getTournamentMatch();
+        if ($match === null) {
+            return ['team1', 'team2'];
+        }
+        if ($canManage) {
+            return ['team1', 'team2'];
+        }
+        if ($match->getStatus() === 'completed') {
+            return [];
+        }
+        $memberSlot = $this->resolveTournamentMemberSlot($match, $user);
+        return $memberSlot !== null ? [$memberSlot] : [];
+    }
+
+    public function canViewSession(
+        ChampionDraftSession $session,
+        ?User $user,
+        bool $canManage = false,
+    ): bool {
+        $match = $session->getTournamentMatch();
+        if ($match === null) {
+            return true;
+        }
+        if ($canManage) {
+            return true;
+        }
+        if ($match->getStatus() === 'completed') {
+            return true;
+        }
+        return $this->resolveTournamentMemberSlot($match, $user) !== null;
+    }
+
     public function resolveViewerTeam(
         ChampionDraftSession $session,
         ?string $viewerToken,
         ?User $user,
     ): ?string {
+        $uid = $user?->getId();
+
+        if ($session->getTournamentMatch() !== null) {
+            if ($uid === null) {
+                return null;
+            }
+            if ($session->getTeam1UserId() === $uid) {
+                return 'team1';
+            }
+            if ($session->getTeam2UserId() === $uid) {
+                return 'team2';
+            }
+            return null;
+        }
+
         $token = ($viewerToken !== null && trim($viewerToken) !== '' && trim($viewerToken) !== self::BOT_SEAT_TOKEN)
             ? trim($viewerToken)
             : null;
-        $uid = $user?->getId();
 
         if ($token !== null && $session->getTeam1SeatToken() === $token) {
             return 'team1';

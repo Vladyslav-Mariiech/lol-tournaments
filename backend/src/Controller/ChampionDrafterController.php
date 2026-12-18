@@ -45,7 +45,7 @@ final class ChampionDrafterController extends AbstractController
                 creator: $user,
             );
 
-            return $this->json($this->drafterService->serializeSession($session, null, $user), 201);
+            return $this->json($this->drafterService->serializeSession($session, null, $user, $this->canManageSession($session, $user)), 201);
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], 400);
         }
@@ -74,7 +74,7 @@ final class ChampionDrafterController extends AbstractController
 
         return $this->json([
             'seatToken' => $res['seatToken'],
-            'session' => $this->drafterService->serializeSession($session, $res['seatToken'], $user),
+            'session' => $this->drafterService->serializeSession($session, $res['seatToken'], $user, true),
         ]);
     }
 
@@ -104,7 +104,7 @@ final class ChampionDrafterController extends AbstractController
             $this->drafterService->performBotStep($session, $gameNumber, $candidates);
             $this->publishUpdate($session, 'drafter_step_locked');
 
-            return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user));
+            return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user, true));
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], 400);
         }
@@ -130,10 +130,15 @@ final class ChampionDrafterController extends AbstractController
             return $this->json(['drafter' => null]);
         }
 
+        $canManage = $this->canManageSession($session, $user);
+        if (!$this->drafterService->canViewSession($session, $user, $canManage)) {
+            return $this->accessDeniedResponse($session);
+        }
+
         $viewerToken = $this->extractViewerToken($request);
 
         return $this->json([
-            'drafter' => $this->drafterService->serializeSession($session, $viewerToken, $user),
+            'drafter' => $this->drafterService->serializeSession($session, $viewerToken, $user, $canManage),
         ]);
     }
 
@@ -149,14 +154,40 @@ final class ChampionDrafterController extends AbstractController
             return $this->json(['error' => 'MATCH_NOT_FOUND'], 404);
         }
 
+        $canManage = $this->canManageMatch($match, $user);
+        $isParticipant = $this->drafterService->resolveTournamentMemberSlot($match, $user) !== null;
+        if (!$canManage && !$isParticipant) {
+            if ($match->getStatus() === 'completed') {
+                $existing = $this->em->getRepository(ChampionDraftSession::class)->findOneBy([
+                    'tournamentMatch' => $match,
+                ]);
+                if ($existing === null) {
+                    return $this->json([
+                        'error' => 'DRAFTER_SESSION_NOT_FOUND',
+                        'code' => 'DRAFTER_SESSION_NOT_FOUND',
+                    ], 404);
+                }
+
+                $viewerToken = $this->extractViewerToken($request);
+
+                return $this->json($this->drafterService->serializeSession($existing, $viewerToken, $user, false));
+            }
+
+            return $this->json([
+                'error' => 'DRAFTER_ACCESS_DENIED',
+                'code' => 'DRAFTER_ACCESS_DENIED',
+                'tournamentId' => $match->getTournament()?->getId(),
+            ], 403);
+        }
+
         $payload = json_decode($request->getContent(), true) ?? [];
-        $mode = isset($payload['mode']) && is_string($payload['mode']) ? $payload['mode'] : null;
+        $mode = ($canManage && isset($payload['mode']) && is_string($payload['mode'])) ? $payload['mode'] : null;
 
         $viewerToken = $this->extractViewerToken($request, $payload);
         $session = $this->drafterService->getOrCreateForMatch($match, $user, $mode);
         $this->publishUpdate($session, 'drafter_synced');
 
-        return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user));
+        return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user, $canManage));
     }
 
     #[Route('/api/drafter/sessions/{slug}', name: 'app_drafter_show', methods: ['GET'])]
@@ -170,9 +201,14 @@ final class ChampionDrafterController extends AbstractController
             return $this->json(['error' => 'DRAFTER_SESSION_NOT_FOUND'], 404);
         }
 
+        $canManage = $this->canManageSession($session, $user);
+        if (!$this->drafterService->canViewSession($session, $user, $canManage)) {
+            return $this->accessDeniedResponse($session);
+        }
+
         $viewerToken = $this->extractViewerToken($request);
 
-        return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user));
+        return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user, $canManage));
     }
 
     #[Route('/api/drafter/sessions/{slug}/seat', name: 'app_drafter_seat', methods: ['POST'])]
@@ -186,21 +222,27 @@ final class ChampionDrafterController extends AbstractController
             return $this->json(['error' => 'DRAFTER_SESSION_NOT_FOUND'], 404);
         }
 
+        $canManage = $this->canManageSession($session, $user);
+        if (!$this->drafterService->canViewSession($session, $user, $canManage)) {
+            return $this->accessDeniedResponse($session);
+        }
+
         $payload = json_decode($request->getContent(), true) ?? [];
         $slot = (string) ($payload['slot'] ?? 'spectate');
         $displayName = isset($payload['displayName']) ? (string) $payload['displayName'] : null;
         $viewerToken = $this->extractViewerToken($request, $payload);
 
         try {
-            $res = $this->drafterService->claimSeat($session, $slot, $viewerToken, $user, $displayName);
+            $res = $this->drafterService->claimSeat($session, $slot, $viewerToken, $user, $displayName, $canManage);
             $this->publishUpdate($session, 'drafter_seat_updated');
 
             return $this->json([
                 'seatToken' => $res['seatToken'],
-                'session' => $this->drafterService->serializeSession($session, $res['seatToken'], $user),
+                'session' => $this->drafterService->serializeSession($session, $res['seatToken'], $user, $canManage),
             ]);
         } catch (\Throwable $e) {
-            return $this->json(['error' => $e->getMessage()], 400);
+            $status = $e->getMessage() === 'DRAFTER_SEAT_FORBIDDEN' ? 403 : 400;
+            return $this->json(['error' => $e->getMessage()], $status);
         }
     }
 
@@ -213,6 +255,11 @@ final class ChampionDrafterController extends AbstractController
         $session = $this->em->getRepository(ChampionDraftSession::class)->findOneBy(['slug' => $slug]);
         if (!$session) {
             return $this->json(['error' => 'DRAFTER_SESSION_NOT_FOUND'], 404);
+        }
+
+        $canManage = $this->canManageSession($session, $user);
+        if ($denied = $this->guardMutationAccess($session, $user, $canManage)) {
+            return $denied;
         }
 
         $payload = json_decode($request->getContent(), true) ?? [];
@@ -230,7 +277,7 @@ final class ChampionDrafterController extends AbstractController
 
             $this->publishUpdate($session, 'drafter_side_updated');
 
-            return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user));
+            return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user, $canManage));
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], 400);
         }
@@ -247,6 +294,11 @@ final class ChampionDrafterController extends AbstractController
             return $this->json(['error' => 'DRAFTER_SESSION_NOT_FOUND'], 404);
         }
 
+        $canManage = $this->canManageSession($session, $user);
+        if ($denied = $this->guardMutationAccess($session, $user, $canManage)) {
+            return $denied;
+        }
+
         $payload = json_decode($request->getContent(), true) ?? [];
         $gameNumber = (int) ($payload['gameNumber'] ?? 1);
         $viewerToken = $this->extractViewerToken($request, $payload);
@@ -255,7 +307,7 @@ final class ChampionDrafterController extends AbstractController
             $this->drafterService->toggleReady($session, $gameNumber, $viewerToken, $user);
             $this->publishUpdate($session, 'drafter_ready_updated');
 
-            return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user));
+            return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user, $canManage));
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], 400);
         }
@@ -272,6 +324,11 @@ final class ChampionDrafterController extends AbstractController
             return $this->json(['error' => 'DRAFTER_SESSION_NOT_FOUND'], 404);
         }
 
+        $canManage = $this->canManageSession($session, $user);
+        if ($denied = $this->guardMutationAccess($session, $user, $canManage)) {
+            return $denied;
+        }
+
         $payload = json_decode($request->getContent(), true) ?? [];
         $gameNumber = (int) ($payload['gameNumber'] ?? 1);
         $championId = isset($payload['championId']) ? (string) $payload['championId'] : null;
@@ -281,7 +338,7 @@ final class ChampionDrafterController extends AbstractController
             $this->drafterService->setHover($session, $gameNumber, $championId, $viewerToken, $user);
             $this->publishUpdate($session, 'drafter_hover_updated');
 
-            return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user));
+            return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user, $canManage));
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], 400);
         }
@@ -298,6 +355,11 @@ final class ChampionDrafterController extends AbstractController
             return $this->json(['error' => 'DRAFTER_SESSION_NOT_FOUND'], 404);
         }
 
+        $canManage = $this->canManageSession($session, $user);
+        if ($denied = $this->guardMutationAccess($session, $user, $canManage)) {
+            return $denied;
+        }
+
         $payload = json_decode($request->getContent(), true) ?? [];
         $gameNumber = (int) ($payload['gameNumber'] ?? 1);
         $championId = (string) ($payload['championId'] ?? '');
@@ -308,10 +370,22 @@ final class ChampionDrafterController extends AbstractController
             $this->drafterService->lockChampion($session, $gameNumber, $championId, $viewerToken, $user, $isTimeout);
             $this->publishUpdate($session, 'drafter_step_locked');
 
-            return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user));
+            return $this->json($this->drafterService->serializeSession($session, $viewerToken, $user, $canManage));
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], 400);
         }
+    }
+
+    private function canManageMatch(TournamentMatch $match, ?User $user): bool
+    {
+        if ($user === null) {
+            return false;
+        }
+        if ($this->isGranted('ROLE_ADMIN')) {
+            return true;
+        }
+        $tournament = $match->getTournament();
+        return $tournament !== null && $this->isGranted(TournamentVoter::MANAGE, $tournament);
     }
 
     private function canManageSession(ChampionDraftSession $session, ?User $user): bool
@@ -322,11 +396,40 @@ final class ChampionDrafterController extends AbstractController
         if ($this->isGranted('ROLE_ADMIN')) {
             return true;
         }
-        if ($session->getCreatedBy()?->getId() === $user->getId()) {
-            return true;
+        $match = $session->getTournamentMatch();
+        if ($match !== null) {
+            $tournament = $match->getTournament();
+            return $tournament !== null && $this->isGranted(TournamentVoter::MANAGE, $tournament);
         }
-        $tournament = $session->getTournamentMatch()?->getTournament();
-        return $tournament !== null && $this->isGranted(TournamentVoter::MANAGE, $tournament);
+        return $session->getCreatedBy()?->getId() === $user->getId();
+    }
+
+    private function accessDeniedResponse(ChampionDraftSession $session): JsonResponse
+    {
+        $match = $session->getTournamentMatch();
+        return $this->json([
+            'error' => 'DRAFTER_ACCESS_DENIED',
+            'code' => 'DRAFTER_ACCESS_DENIED',
+            'tournamentId' => $match?->getTournament()?->getId(),
+            'team1Name' => $session->getTeam1Name(),
+            'team2Name' => $session->getTeam2Name(),
+        ], 403);
+    }
+
+    private function guardMutationAccess(ChampionDraftSession $session, ?User $user, bool $canManage): ?JsonResponse
+    {
+        if (!$this->drafterService->canViewSession($session, $user, $canManage)) {
+            return $this->accessDeniedResponse($session);
+        }
+        $match = $session->getTournamentMatch();
+        if (
+            $match !== null
+            && !$canManage
+            && ($match->getStatus() === 'completed' || $this->drafterService->resolveTournamentMemberSlot($match, $user) === null)
+        ) {
+            return $this->json(['error' => 'DRAFTER_SEAT_FORBIDDEN', 'code' => 'DRAFTER_SEAT_FORBIDDEN'], 403);
+        }
+        return null;
     }
 
     /**
