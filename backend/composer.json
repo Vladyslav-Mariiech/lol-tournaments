@@ -7,14 +7,14 @@
         "php": ">=8.2",
         "ext-ctype": "*",
         "ext-iconv": "*",
-        "doctrine/doctrine-bundle": "^3.3",
+        "doctrine/doctrine-bundle": "^3.4.2",
         "doctrine/doctrine-migrations-bundle": "^4.0",
-        "doctrine/orm": "^3.7",
-        "knpuniversity/oauth2-client-bundle": "^2.20",
+        "doctrine/orm": "^3.8",
+        "knpuniversity/oauth2-client-bundle": "^2.20.4",
         "nelmio/cors-bundle": "^2.6",
         "symfony/console": "7.4.*",
         "symfony/dotenv": "7.4.*",
-        "symfony/flex": "^2",
+        "symfony/flex": "^2.12",
         "symfony/framework-bundle": "7.4.*",
         "symfony/http-client": "7.4.*",
         "symfony/mercure-bundle": "^0.7.0",
@@ -81,7 +81,7 @@
         }
     },
     "require-dev": {
-        "phpunit/phpunit": "^13.4",
+        "phpunit/phpunit": "^13.5.4",
         "symfony/maker-bundle": "^1.68"
     }
 }
