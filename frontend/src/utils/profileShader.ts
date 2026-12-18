@@ -85,6 +85,9 @@ const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/
 export function getDefaultProfileShader(themeId?: string): ProfileShaderConfig {
   const targetPresetId = themeId === 'graphite-ice' ? 'graphite-ice' : 'akali-crimson'
   const preset = SHADER_PRESETS.find((p) => p.id === targetPresetId) ?? SHADER_PRESETS[0]
+  if (!preset) {
+    throw new Error('SHADER_PRESETS must not be empty')
+  }
   return {
     enabled: true,
     variant: preset.variant,
