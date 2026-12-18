@@ -45,6 +45,7 @@ export interface BracketMatchDrafterSummary {
   mode: 'normal' | 'fearless' | 'ironman'
   status: 'lobby' | 'in_progress' | 'completed'
   gamesCount: number
+  restricted?: boolean
   games: BracketMatchDrafterGame[]
 }
 

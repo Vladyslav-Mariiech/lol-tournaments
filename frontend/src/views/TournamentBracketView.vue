@@ -71,8 +71,14 @@ async function openMatchDrafter(
   const match = 'match' in payload ? payload.match : payload
   const mode = 'match' in payload ? payload.mode : undefined
 
-  isBusy.value = true
   errorMsg.value = ''
+  if (match.drafter && !match.drafter.restricted && !mode) {
+    workspaceStore.rememberDrafterTournament(match.drafter.slug, tournamentId)
+    await router.push(`/drafter/${match.drafter.slug}`)
+    return
+  }
+
+  isBusy.value = true
   try {
     const res = await fetch(
       `/api/tournaments/${tournamentId}/bracket/matches/${match.id}/drafter`,
@@ -85,7 +91,16 @@ async function openMatchDrafter(
     )
     const data = (await res.json()) as { slug?: string; error?: string }
     if (!res.ok || !data.slug) {
-      errorMsg.value = data.error || 'Failed to open champion drafter'
+      const code = data.error || ''
+      if (code === 'DRAFTER_ACCESS_DENIED') {
+        errorMsg.value = t('bracket.errors.drafterAccessDenied')
+      } else if (code === 'DRAFTER_SESSION_NOT_FOUND') {
+        errorMsg.value = t('bracket.errors.drafterNotFound')
+      } else if (code === 'DRAFTER_SEAT_FORBIDDEN') {
+        errorMsg.value = t('bracket.errors.drafterSeatForbidden')
+      } else {
+        errorMsg.value = code || 'Failed to open champion drafter'
+      }
       return
     }
     workspaceStore.rememberDrafterTournament(data.slug, tournamentId)

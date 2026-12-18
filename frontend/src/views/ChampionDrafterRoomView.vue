@@ -42,6 +42,11 @@ const botActionStepKey = ref<string>('')
 const botRetryCount = ref<number>(0)
 const botTurnFailed = ref<boolean>(false)
 const actionError = ref<string>('')
+const accessDenied = ref<{
+  tournamentId: number | null
+  team1Name?: string
+  team2Name?: string
+} | null>(null)
 let catalogRequestId = 0
 
 const ERROR_MESSAGE_MAP: Record<string, Record<'ru' | 'en', string>> = {
@@ -64,6 +69,14 @@ const ERROR_MESSAGE_MAP: Record<string, Record<'ru' | 'en', string>> = {
   CANNOT_SWAP_STARTED_GAME: {
     ru: 'Нельзя менять стороны после старта игры.',
     en: 'Cannot swap sides after the game has started.',
+  },
+  DRAFTER_ACCESS_DENIED: {
+    ru: 'Драфт скрыт до завершения матча и доступен только участникам серии и организаторам.',
+    en: 'This draft is hidden until the match concludes and is only open to participants and staff.',
+  },
+  DRAFTER_SEAT_FORBIDDEN: {
+    ru: 'Занять эту сторону могут только игроки соответствующей команды или организаторы.',
+    en: 'Only players from that team or tournament staff can claim this side.',
   },
 }
 
@@ -320,8 +333,28 @@ async function fetchSession() {
       credentials: 'include',
       headers: buildHeaders(false),
     })
+    if (res.status === 403) {
+      try {
+        const errData = (await res.json()) as {
+          tournamentId?: number | null
+          team1Name?: string
+          team2Name?: string
+        }
+        accessDenied.value = {
+          tournamentId: errData.tournamentId ?? null,
+          team1Name: errData.team1Name,
+          team2Name: errData.team2Name,
+        }
+      } catch {
+        accessDenied.value = { tournamentId: null }
+      }
+      session.value = null
+      isJoinModalOpen.value = false
+      return
+    }
     if (!res.ok) return
     const data = (await res.json()) as DrafterSession
+    accessDenied.value = null
     session.value = data
 
     if (!hasPromptedJoin.value) {
@@ -330,7 +363,8 @@ async function fetchSession() {
       if (inProgressGame) {
         activeGameNumber.value = inProgressGame.gameNumber
       }
-      if (!data.myTeam && data.status !== 'completed') {
+      const canClaimAnySeat = (data.allowedSeats?.length ?? 2) > 0
+      if (!data.myTeam && data.status !== 'completed' && canClaimAnySeat) {
         isJoinModalOpen.value = true
       }
     }
@@ -1415,6 +1449,38 @@ onUnmounted(() => {
           </div>
         </div>
       </footer>
+    </div>
+
+    <div v-else-if="accessDenied" class="dr-restricted-state">
+      <div class="dr-restricted-card">
+        <div class="dr-restricted-icon" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+            <rect x="3.2" y="7.2" width="9.6" height="6.6" rx="1.6" stroke="currentColor" stroke-width="1.4" />
+            <path d="M5.2 7.2V5.2C5.2 3.65 6.45 2.4 8 2.4C9.55 2.4 10.8 3.65 10.8 5.2V7.2" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" />
+          </svg>
+        </div>
+        <span v-if="accessDenied.team1Name && accessDenied.team2Name" class="dr-restricted-match">
+          {{ accessDenied.team1Name }} vs {{ accessDenied.team2Name }}
+        </span>
+        <h2>{{ t('championDrafter.room.restrictedTitle') }}</h2>
+        <p>{{ t('championDrafter.room.restrictedDesc') }}</p>
+        <div class="dr-restricted-actions">
+          <router-link
+            v-if="accessDenied.tournamentId"
+            :to="`/tournaments/${accessDenied.tournamentId}/bracket`"
+            class="dr-restricted-btn"
+          >
+            ← {{ t('championDrafter.room.restrictedBackBracket') }}
+          </router-link>
+          <router-link
+            v-else
+            to="/tournaments"
+            class="dr-restricted-btn"
+          >
+            ← {{ t('championDrafter.room.restrictedBackTournaments') }}
+          </router-link>
+        </div>
+      </div>
     </div>
 
     <DrafterJoinModal
@@ -2539,5 +2605,84 @@ onUnmounted(() => {
   .dr-champ-grid {
     max-height: 420px;
   }
+}
+
+.dr-restricted-state {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 20px;
+}
+
+.dr-restricted-card {
+  width: min(460px, 100%);
+  padding: 28px 26px;
+  border-radius: 14px;
+  background: rgba(var(--bg-deep-rgb), 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.dr-restricted-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(var(--accent-primary-rgb), 0.14);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.34);
+  color: var(--accent-primary);
+  margin-bottom: 4px;
+}
+
+.dr-restricted-match {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-secondary);
+}
+
+.dr-restricted-card h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--text-primary);
+}
+
+.dr-restricted-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.dr-restricted-actions {
+  margin-top: 8px;
+}
+
+.dr-restricted-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.dr-restricted-btn:hover {
+  border-color: rgba(var(--accent-primary-rgb), 0.55);
+  background: rgba(var(--accent-primary-rgb), 0.14);
 }
 </style>

@@ -238,7 +238,7 @@
       "rollPhase": {
         "eyebrow": "STAGE 03 · PICK ORDER TIE-BREAKER",
         "title": "Dice Roll (1–100) for Tied Ranks",
-        "desc": "Pick priority goes from lowest rank to highest. Captains sharing the same rank roll 1–100.",
+        "desc": "Pick priority goes from lowest cost/rank to highest. Captains tied on price (Budget Draft) or rank roll 1–100.",
         "rollAllBtn": "Roll All Pending",
         "exactTieAlert": "Group {group} rolled identical numbers — reroll required!",
         "rerollGroupBtn": "Reroll Tie",
@@ -699,7 +699,11 @@
       "badgeStandby": "Standby",
       "cancelMyBtn": "Undo Check-in",
       "adminResetBtn": "Cancel Check-in (Reset to Registration)",
-      "adminResetConfirm": "Cancel Check-in and return the tournament to registration? All confirmed and standby statuses will be reset."
+      "adminResetConfirm": "Cancel Check-in and return the tournament to registration? All confirmed and standby statuses will be reset.",
+      "adminConfirmAllBtn": "Confirm All Pending ({count})",
+      "adminConfirmAllConfirm": "Mark all {count} pending players as checked in?",
+      "adminRestoreStandbyBtn": "Confirm Pending & Standby ({count})",
+      "adminRestoreStandbyConfirm": "Restore and confirm all {count} pending/standby players into the draft pool?"
     },
     "staffBadge": "STAFF",
     "rules": {
@@ -719,6 +723,71 @@
       "prevChapter": "Previous",
       "nextChapter": "Next",
       "escHint": "Shortcuts: ← → between chapters · Esc or click outside to close"
+    },
+    "flow": {
+      "btnHint": "Tournament workflow (stages & guide)",
+      "openDraftSetupBtn": "Open Draft Setup",
+      "eyebrow": "WORKFLOW GUIDE",
+      "title": "Tournament Lifecycle",
+      "subtitle": "The active stage is highlighted so you can see who acts next and where to go.",
+      "closeBtn": "Close",
+      "openRulesBtn": "Open Rulebook",
+      "openDraftBtn": "Open Draft",
+      "openBracketBtn": "Open Bracket",
+      "statusDone": "Done",
+      "statusActive": "Active",
+      "statusPending": "Next",
+      "devTitle": "Dev CLI commands (visible only in dev)",
+      "devNote": "Shortcuts to step through multi-user stages without logging into test accounts:",
+      "actionLabel": "Next",
+      "summaryConfirmed": "confirmed",
+      "summaryPending": "pending",
+      "summaryStandby": "standby",
+      "summaryCaptains": "captains",
+      "steps": {
+        "registration": {
+          "title": "Registration & Pool Collection",
+          "actor": "Players / Organizer",
+          "desc": "Players register, toggle captain willingness, and can confirm early check-in.",
+          "action": "Open the Check-in window, or confirm all pending players and close registration."
+        },
+        "checkin": {
+          "title": "Check-in Confirmation",
+          "actor": "Players / Organizer",
+          "desc": "Unconfirmed players move to Standby when the window closes and stay out of the draft pool.",
+          "action": "Close Check-in (status changes to Closed)."
+        },
+        "init": {
+          "title": "Draft Setup & Team Init",
+          "actor": "Organizer",
+          "desc": "Pick team count (4 / 8 / 12 / 16), mode (budget / free), salary cap, rank costs, and captains.",
+          "action": "Go to Draft Setup (/draft) and initialize teams."
+        },
+        "rank_check": {
+          "title": "Rank Check & Tie-Breaker Rolls",
+          "actor": "Captains / Organizer",
+          "desc": "Captain tiers and costs are locked; tied captains roll dice to settle pick order.",
+          "action": "Advance rank check and roll tie-breakers if needed."
+        },
+        "ready_check": {
+          "title": "Captain Ready Check",
+          "actor": "Captains / Organizer",
+          "desc": "All captains mark themselves ready (organizers can toggle readiness or force-launch).",
+          "action": "Mark captains ready and launch the live draft."
+        },
+        "live_draft": {
+          "title": "Live Draft & Role Assignment",
+          "actor": "Captains",
+          "desc": "Captains draft from the confirmed pool and assign player roles.",
+          "action": "Complete all picks (or auto-pick in tests) and assign roles."
+        },
+        "bracket": {
+          "title": "Bracket & Matches (Champion Drafter)",
+          "actor": "Organizer / Teams",
+          "desc": "Generate the bracket, open Champion Drafter rooms for matches, and record results.",
+          "action": "Open Bracket (/bracket) and finish matches through the final."
+        }
+      }
     }
   },
   "adminRegistrations": {
@@ -774,7 +843,9 @@
       "setCaptain": "Set Captains",
       "unsetCaptain": "Remove Captain",
       "resetCost": "Reset Price",
-      "deleteSelected": "Delete Selected ({count})"
+      "deleteSelected": "Delete Selected ({count})",
+      "confirmCheckin": "✓ Confirm Check-in",
+      "moveStandby": "Move to Standby"
     },
     "bulk": {
       "selected": "Selected participants: {count}",
@@ -804,7 +875,11 @@
       "clickRankHint": "Click to change rank",
       "clickCostHint": "Click to edit cost",
       "inspectHint": "Open player inspection drawer",
-      "customCostBadge": "custom"
+      "customCostBadge": "custom",
+      "checkinConfirmed": "Checked in",
+      "checkinPending": "Pending",
+      "checkinStandby": "Standby",
+      "cycleCheckinHint": "Click to cycle check-in status (Pending → Checked in → Standby)"
     },
     "states": {
       "loading": "Loading participants...",
@@ -963,6 +1038,11 @@
       "draftBansLabel": "Bans",
       "draftPicksLabel": "Picks",
       "draftNoPicksYet": "Draft room created — no picks locked yet"
+    },
+    "errors": {
+      "drafterAccessDenied": "This draft is hidden until the match concludes and is only open to participants and staff.",
+      "drafterNotFound": "No Champion Drafter session was recorded for this match.",
+      "drafterSeatForbidden": "Only players from that team or tournament staff can claim this side."
     }
   },
   "championDrafter": {
@@ -1021,7 +1101,8 @@
       "orWatch": "Or watch",
       "spectateTitle": "Spectate",
       "spectateDesc": "Open to everyone. No team or side needed.",
-      "displayNamePlaceholder": "Your display name (optional)"
+      "displayNamePlaceholder": "Your display name (optional)",
+      "seatRestricted": "Restricted to this team's roster"
     },
     "room": {
       "gameTab": "Game {num}",
@@ -1072,7 +1153,11 @@
       "lockedDisabled": "Disabled for match",
       "lockedUsed": "Already picked/banned",
       "addBotBtn": "+ Bot Opponent",
-      "botActiveBadge": "Bot Active"
+      "botActiveBadge": "Bot Active",
+      "restrictedTitle": "Draft hidden until match concludes",
+      "restrictedDesc": "While the series is active, only players from the two competing teams and tournament staff can enter. Once the match finishes, the draft opens for everyone to view.",
+      "restrictedBackBracket": "Back to Tournament Bracket",
+      "restrictedBackTournaments": "Back to Tournaments"
     },
     "createBotDraftBtn": "Test vs Bot (Admin)"
   },

@@ -93,10 +93,15 @@ const bracketFormatLabel = computed(() => {
     : 'Single Elimination'
 })
 
+const canManageTournament = computed(() =>
+  Boolean(entry.value.hub?.canManage || entry.value.draftState?.canManage),
+)
+
 const isDraftUnlocked = computed(
   () =>
     ['draft', 'drafting', 'active', 'completed'].includes(heroHub.value.status) ||
-    Boolean(entry.value.draftState?.initialized),
+    Boolean(entry.value.draftState?.initialized) ||
+    (canManageTournament.value && heroHub.value.status === 'closed'),
 )
 
 const isDraftCurrent = computed(() => ['draft', 'drafting'].includes(heroHub.value.status))

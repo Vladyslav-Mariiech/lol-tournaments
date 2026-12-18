@@ -69,6 +69,8 @@ interface Registration {
   secondaryAccounts?: SecondaryAccount[] | null
   accountConflicts?: AccountConflict[]
   isCaptainWilling: boolean
+  checkinStatus?: 'pending' | 'confirmed' | 'standby'
+  checkedInAt?: string | null
   cost: number
   customCost: number | null
   stats?: PlayerStats | null
@@ -90,6 +92,12 @@ interface TournamentInfo {
   draftMode?: 'budget' | 'free'
   teamBudget?: number
   rankCosts?: Record<string, number>
+  checkinStats?: {
+    total: number
+    confirmed: number
+    pending: number
+    standby: number
+  }
 }
 
 const heroHub = computed(() => ({
@@ -715,6 +723,7 @@ async function patchRegistration(
   patch: {
     lolRank?: string | null
     isCaptainWilling?: boolean
+    checkinStatus?: 'pending' | 'confirmed' | 'standby'
     username?: string
     customCost?: number | null
   },
@@ -729,6 +738,12 @@ async function patchRegistration(
     const updated = await res.json()
     reg.lolRank = updated.lolRank
     reg.isCaptainWilling = updated.isCaptainWilling
+    if (typeof updated.checkinStatus === 'string') {
+      reg.checkinStatus = updated.checkinStatus
+    }
+    if ('checkedInAt' in updated) {
+      reg.checkedInAt = updated.checkedInAt ?? null
+    }
     reg.customCost = updated.customCost ?? null
     if (typeof updated.cost === 'number') {
       reg.cost = updated.cost
@@ -822,7 +837,20 @@ async function resolveAccountConflict(conflict: AccountConflict, removeOtherRegi
   }
 }
 
-async function runBulkAction(action: 'delete' | 'set_captain' | 'unset_captain' | 'reset_cost') {
+function cycleCheckinStatus(reg: Registration) {
+  const current = reg.checkinStatus ?? 'pending'
+  const next: 'pending' | 'confirmed' | 'standby' =
+    current === 'pending'
+      ? 'confirmed'
+      : current === 'confirmed'
+        ? 'standby'
+        : 'pending'
+  patchRegistration(reg, { checkinStatus: next })
+}
+
+async function runBulkAction(
+  action: 'delete' | 'set_captain' | 'unset_captain' | 'reset_cost' | 'confirm_checkin' | 'move_standby',
+) {
   if (selectedIds.value.length === 0) return
   try {
     isMutating.value = true
@@ -1183,6 +1211,22 @@ onUnmounted(() => {
           </button>
           <button
             type="button"
+            class="tool-btn compact checkin-ok"
+            :disabled="isMutating"
+            @click="runBulkAction('confirm_checkin')"
+          >
+            {{ t('adminRegistrations.actions.confirmCheckin') }}
+          </button>
+          <button
+            type="button"
+            class="tool-btn compact checkin-standby"
+            :disabled="isMutating"
+            @click="runBulkAction('move_standby')"
+          >
+            {{ t('adminRegistrations.actions.moveStandby') }}
+          </button>
+          <button
+            type="button"
             class="tool-btn compact danger"
             :disabled="isMutating"
             @click="runBulkAction('delete')"
@@ -1405,17 +1449,33 @@ onUnmounted(() => {
               </td>
 
               <td @click.stop>
-                <button
-                  type="button"
-                  :class="['captain-toggle', reg.isCaptainWilling ? 'is-willing' : 'not-willing']"
-                  @click="patchRegistration(reg, { isCaptainWilling: !reg.isCaptainWilling })"
-                >
-                  {{
-                    reg.isCaptainWilling
-                      ? t('adminRegistrations.table.captainActive')
-                      : t('adminRegistrations.table.playerRegular')
-                  }}
-                </button>
+                <div class="status-pills-cell">
+                  <button
+                    type="button"
+                    :class="['captain-toggle', reg.isCaptainWilling ? 'is-willing' : 'not-willing']"
+                    @click="patchRegistration(reg, { isCaptainWilling: !reg.isCaptainWilling })"
+                  >
+                    {{
+                      reg.isCaptainWilling
+                        ? t('adminRegistrations.table.captainActive')
+                        : t('adminRegistrations.table.playerRegular')
+                    }}
+                  </button>
+                  <button
+                    type="button"
+                    :class="['checkin-toggle', `ci-${reg.checkinStatus ?? 'pending'}`]"
+                    :title="t('adminRegistrations.table.cycleCheckinHint')"
+                    @click="cycleCheckinStatus(reg)"
+                  >
+                    {{
+                      reg.checkinStatus === 'confirmed'
+                        ? t('adminRegistrations.table.checkinConfirmed')
+                        : reg.checkinStatus === 'standby'
+                          ? t('adminRegistrations.table.checkinStandby')
+                          : t('adminRegistrations.table.checkinPending')
+                    }}
+                  </button>
+                </div>
               </td>
 
               <td class="col-actions" @click.stop>
@@ -3275,5 +3335,60 @@ onUnmounted(() => {
 .drawer-fade-enter-from,
 .drawer-fade-leave-to {
   opacity: 0;
+}
+
+.status-pills-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+}
+
+.checkin-toggle {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary);
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.checkin-toggle.ci-confirmed {
+  border-color: rgba(16, 185, 129, 0.4);
+  background: rgba(16, 185, 129, 0.14);
+  color: #6ee7b7;
+}
+
+.checkin-toggle.ci-pending {
+  border-color: rgba(245, 158, 11, 0.34);
+  background: rgba(245, 158, 11, 0.1);
+  color: #fcd34d;
+}
+
+.checkin-toggle.ci-standby {
+  border-color: rgba(239, 68, 68, 0.36);
+  background: rgba(239, 68, 68, 0.12);
+  color: #fca5a5;
+}
+
+.tool-btn.compact.checkin-ok {
+  border-color: rgba(16, 185, 129, 0.38);
+  color: #6ee7b7;
+}
+
+.tool-btn.compact.checkin-ok:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.tool-btn.compact.checkin-standby {
+  border-color: rgba(245, 158, 11, 0.34);
+  color: #fcd34d;
+}
+
+.tool-btn.compact.checkin-standby:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.12);
 }
 </style>

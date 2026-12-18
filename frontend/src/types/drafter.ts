@@ -63,6 +63,9 @@ export interface DrafterSession {
   disabledChampions: string[]
   status: DrafterSessionStatus
   myTeam: DrafterTeamSlot | null
+  canManage?: boolean
+  allowedSeats?: DrafterTeamSlot[]
+  isTournamentRestricted?: boolean
   botTeam?: DrafterTeamSlot | null
   hasBot?: boolean
   seats: {

@@ -106,7 +106,13 @@ function getChamp(id: string | null | undefined): ChampionCatalogItem | null {
           {{ match.drafter.mode.toUpperCase() }}
         </span>
         <button
-          v-if="hasBothTeams"
+          v-if="
+            hasBothTeams &&
+            (canReport ||
+              (match.status === 'completed'
+                ? Boolean(match.drafter)
+                : myTeamId !== null && (match.teamA?.id === myTeamId || match.teamB?.id === myTeamId)))
+          "
           type="button"
           class="bm-draft-btn"
           :class="{ live: match.drafter?.status === 'in_progress' }"
