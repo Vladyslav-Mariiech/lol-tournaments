@@ -169,7 +169,19 @@ export const DEFAULT_ACE_RULES_RU = `## 0. Регистрация и чек-ин
 
 ### Заключительные положения
 Все организационные сообщения, инструкции в Discord и решения организатора являются дополнением к настоящему регламенту. При расхождении приоритет имеет последняя опубликованная организатором редакция регламента.
-Нарушение любого из требований регламента может повлечь предупреждение, замену игрока, техническое поражение, исключение из турнира либо запрет на участие в последующих турнирах ACE.`
+Нарушение любого из требований регламента может повлечь предупреждение, замену игрока, техническое поражение, исключение из турнира либо запрет на участие в последующих турнирах ACE.
+
+## Как проходит турнир (этапы)
+
+Турнир проходит последовательно в 7 этапов:
+
+1. **Регистрация:** игроки подают заявки, выбирают готовность быть капитаном и при желании заранее подтверждают явку.
+2. **Check-in:** организатор открывает окно подтверждения явки. После закрытия все неподтверждённые заявки переносятся в резерв (Standby) и не попадают в основной пул драфта.
+3. **Настройка драфта:** организатор задаёт число команд (4 / 8 / 12 / 16), режим драфта (бюджетный или свободный), стоимость рангов и утверждает капитанов.
+4. **Проверка рангов и жеребьёвка:** фиксируются тиры и стоимость капитанов. При совпадении веса или тира капитаны бросают кубик для определения очерёдности пиков.
+5. **Готовность капитанов:** все капитаны подтверждают готовность перед стартом live-драфта.
+6. **Live-драфт и роли:** капитаны по очереди выбирают игроков из подтверждённого пула и распределяют роли в командах.
+7. **Сетка и матчи:** формируется турнирная сетка, для каждого матча открывается комната драфта чемпионов и фиксируются результаты.`
 
 export const DEFAULT_ACE_RULES_EN = `## 0. Registration & Check-in
 By submitting a registration for the tournament, you automatically confirm that you have read, understood, and fully agree to abide by all provisions of this rulebook. Ignorance of the rules does not exempt participants from accountability.
@@ -297,7 +309,19 @@ In all disputed matters, the tournament organizer makes the final and binding de
 ### 11. Rank Confirmation & Lock
 - 11.1–11.2. The organizer publishes all rated players before the draft. Rank appeals must be submitted prior to the draft; no rank disputes are accepted once drafting begins.
 - 11.3. A captain commission reviews borderline ratings one day before the draft using current/peak rank, server, games played, inactivity, stats, main role, and competitive history.
-- 11.4. Once the draft starts, all player ratings and point costs are permanently locked. Violation of these rules may result in a warning, forced substitution, map/match forfeit, disqualification, or ban from future ACE tournaments.`
+- 11.4. Once the draft starts, all player ratings and point costs are permanently locked. Violation of these rules may result in a warning, forced substitution, map/match forfeit, disqualification, or ban from future ACE tournaments.
+
+## Tournament Flow (Stages)
+
+Every tournament moves sequentially through 7 stages:
+
+1. **Registration:** players submit entries, toggle captain willingness, and may confirm early check-in.
+2. **Check-in:** the organizer opens the confirmation window. Once closed, any unconfirmed entries move to Standby and are excluded from the main draft pool.
+3. **Draft Setup:** the organizer chooses team count (4 / 8 / 12 / 16), draft mode (budget or free), rank costs, and confirms captains.
+4. **Rank Check & Rolls:** captain tiers and prices are locked. Tied captains roll dice to settle pick order.
+5. **Ready Check:** all captains confirm readiness before the live draft begins.
+6. **Live Draft & Roles:** captains take turns drafting from the confirmed pool and assigning team roles.
+7. **Bracket & Matches:** the tournament bracket is generated, Champion Drafter rooms open per match, and results are recorded.`
 
 export function parseRulesIntoChapters(rawText: string): RuleChapter[] {
   const normalized = (rawText || '').replace(/\r\n/g, '\n').trim()

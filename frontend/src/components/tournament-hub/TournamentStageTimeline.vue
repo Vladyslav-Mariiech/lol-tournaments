@@ -17,7 +17,7 @@ const { t, locale } = useI18n({ useScope: 'global' })
 
 const currentStageIndex = computed(() => {
   const st = props.hub.status
-  if (st === 'draft' || st === 'drafting') return 1
+  if (st === 'closed' || st === 'draft' || st === 'drafting') return 1
   if (st === 'active' || st === 'completed') return 2
   return 0
 })

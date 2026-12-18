@@ -14,6 +14,7 @@ import TournamentLobbyTab from '@/components/tournament-hub/TournamentLobbyTab.v
 import TournamentTeamsTab from '@/components/tournament-hub/TournamentTeamsTab.vue'
 import TournamentRulesCard from '@/components/tournament-hub/TournamentRulesCard.vue'
 import TournamentRulesModal from '@/components/tournament-hub/TournamentRulesModal.vue'
+import TournamentFlowModal from '@/components/tournament-hub/TournamentFlowModal.vue'
 import type {
   BriefTournamentStaff,
   DraftTeamSummary,
@@ -50,6 +51,7 @@ const isMutating = ref(false)
 const errorMsg = ref('')
 const registerTarget = ref<Tournament | null>(null)
 const showRulesModal = ref(false)
+const showFlowModal = ref(false)
 const rulesInitialChapter = ref(0)
 const rightHubTab = ref<'staff' | 'rules'>('staff')
 
@@ -57,6 +59,29 @@ function openRulesModal(chapterIndex = 0) {
   rulesInitialChapter.value = chapterIndex
   showRulesModal.value = true
 }
+
+function openRulesFromFlow() {
+  showFlowModal.value = false
+  openRulesModal(0)
+}
+
+const draftInitialized = computed(() => Boolean(wsEntry.value.draftState?.initialized))
+const draftLobbyPhase = computed(
+  () =>
+    wsEntry.value.draftState?.lobbyPhase ??
+    wsEntry.value.draftState?.tournament?.draftLobbyPhase ??
+    hub.value?.draftLobbyPhase ??
+    null,
+)
+const draftFinished = computed(
+  () =>
+    draftInitialized.value &&
+    wsEntry.value.draftState?.currentPick === null &&
+    draftTeams.value.length >= 2,
+)
+const willingCaptainsCount = computed(
+  () => participants.value.filter((p) => p.isCaptainWilling).length,
+)
 
 const canManageTournament = computed(() => Boolean(hub.value?.canManage))
 const coOrgQuery = ref('')
@@ -322,6 +347,36 @@ async function resetTournamentCheckin() {
   }
 }
 
+async function confirmAllTournamentCheckin(includeStandby = false) {
+  const pendingCount = hub.value?.checkinStats?.pending ?? 0
+  const standbyCount = hub.value?.checkinStats?.standby ?? 0
+  const count = includeStandby ? pendingCount + standbyCount : pendingCount
+  if (count <= 0) return
+
+  const confirmKey = includeStandby
+    ? 'tournamentHub.checkin.adminRestoreStandbyConfirm'
+    : 'tournamentHub.checkin.adminConfirmAllConfirm'
+  if (!window.confirm(t(confirmKey, { count }))) return
+
+  try {
+    isMutating.value = true
+    const res = await fetch(`/api/tournaments/${tournamentId}/checkin/confirm-all`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ includeStandby }),
+    })
+    if (res.ok) {
+      await loadAll(true)
+    } else {
+      const errData = await res.json().catch(() => null)
+      alert(resolveApiError(errData, t, te, t('errors.ACTION_FAILED')))
+    }
+  } finally {
+    isMutating.value = false
+  }
+}
+
 async function closeTournamentCheckin() {
   if (!window.confirm(t('tournamentHub.checkin.adminCloseConfirm'))) return
   try {
@@ -465,7 +520,8 @@ onMounted(async () => {
                 </span>
               </div>
 
-              <div class="right-slot-switcher">
+              <div class="admin-head-controls">
+                <div class="right-slot-switcher">
                 <button
                   type="button"
                   class="slot-switch-btn"
@@ -481,6 +537,16 @@ onMounted(async () => {
                   @click="rightHubTab = 'rules'"
                 >
                   {{ t('tournamentHub.rules.rulesTab') }}
+                </button>
+              </div>
+                <button
+                  type="button"
+                  class="flow-help-btn"
+                  :title="t('tournamentHub.flow.btnHint')"
+                  :aria-label="t('tournamentHub.flow.btnHint')"
+                  @click="showFlowModal = true"
+                >
+                  ?
                 </button>
               </div>
             </div>
@@ -521,6 +587,33 @@ onMounted(async () => {
                     </div>
 
                     <div class="checkin-admin-actions">
+                      <router-link
+                        v-if="hub.status === 'closed'"
+                        :to="`/tournaments/${tournamentId}/draft`"
+                        class="ci-admin-btn next-stage"
+                        @mouseenter="workspaceStore.prefetch(tournamentId, { draft: true })"
+                        @focusin="workspaceStore.prefetch(tournamentId, { draft: true })"
+                      >
+                        {{ t('tournamentHub.flow.openDraftSetupBtn') }} →
+                      </router-link>
+                      <button
+                        v-if="['registration', 'checkin'].includes(hub.status) && (hub.checkinStats?.pending ?? 0) > 0"
+                        type="button"
+                        class="ci-admin-btn confirm-all"
+                        :disabled="isMutating"
+                        @click="confirmAllTournamentCheckin(false)"
+                      >
+                        {{ t('tournamentHub.checkin.adminConfirmAllBtn', { count: hub.checkinStats?.pending ?? 0 }) }}
+                      </button>
+                      <button
+                        v-else-if="hub.status === 'closed' && ((hub.checkinStats?.pending ?? 0) > 0 || (hub.checkinStats?.standby ?? 0) > 0)"
+                        type="button"
+                        class="ci-admin-btn confirm-all"
+                        :disabled="isMutating"
+                        @click="confirmAllTournamentCheckin(true)"
+                      >
+                        {{ t('tournamentHub.checkin.adminRestoreStandbyBtn', { count: (hub.checkinStats?.pending ?? 0) + (hub.checkinStats?.standby ?? 0) }) }}
+                      </button>
                       <button
                         v-if="hub.status !== 'checkin'"
                         type="button"
@@ -707,6 +800,24 @@ onMounted(async () => {
       :draft-mode="hub.draftMode"
       :initial-chapter="rulesInitialChapter"
       @close="showRulesModal = false"
+    />
+
+    <TournamentFlowModal
+      v-if="hub"
+      :show="showFlowModal"
+      :tournament-id="tournamentId"
+      :status="hub.status"
+      :draft-lobby-phase="draftLobbyPhase"
+      :draft-initialized="draftInitialized"
+      :draft-finished="draftFinished"
+      :confirmed-count="hub.checkinStats?.confirmed ?? 0"
+      :pending-count="hub.checkinStats?.pending ?? 0"
+      :standby-count="hub.checkinStats?.standby ?? 0"
+      :captains-count="willingCaptainsCount"
+      :max-teams="hub.maxTeams"
+      :can-manage="canManageTournament"
+      @close="showFlowModal = false"
+      @open-rules="openRulesFromFlow"
     />
   </div>
 </template>
@@ -1286,6 +1397,17 @@ onMounted(async () => {
   border-color: rgba(var(--accent-secondary-rgb), 0.55);
 }
 
+.ci-admin-btn.confirm-all {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.36);
+  color: #6ee7b7;
+}
+
+.ci-admin-btn.confirm-all:hover:not(:disabled) {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(16, 185, 129, 0.56);
+}
+
 .ci-admin-btn.reset {
   background: transparent;
   border-color: rgba(255, 255, 255, 0.14);
@@ -1331,5 +1453,47 @@ onMounted(async () => {
 .slot-switch-btn.active {
   background: rgba(var(--accent-primary-rgb), 0.22);
   color: var(--text-primary);
+}
+
+.admin-head-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.flow-help-btn {
+  width: 26px;
+  height: 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(var(--bg-deep-rgb), 0.75);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: color 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.flow-help-btn:hover {
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.55);
+  background: rgba(var(--accent-secondary-rgb), 0.12);
+}
+
+.ci-admin-btn.next-stage {
+  display: block;
+  text-align: center;
+  text-decoration: none;
+  background: rgba(var(--accent-primary-rgb), 0.16);
+  border-color: rgba(var(--accent-primary-rgb), 0.48);
+  color: #fff;
+}
+
+.ci-admin-btn.next-stage:hover {
+  background: rgba(var(--accent-primary-rgb), 0.26);
+  border-color: rgba(var(--accent-primary-rgb), 0.68);
 }
 </style>

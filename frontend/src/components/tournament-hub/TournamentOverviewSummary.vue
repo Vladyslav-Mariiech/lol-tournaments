@@ -227,7 +227,9 @@ const hasOverviewContent = computed(
               {{ item.team.captain.username }}
             </span>
             <span
-              v-for="member in item.team.roster"
+              v-for="member in item.team.roster.filter(
+                (m) => !m.isCaptain && m.registrationId !== item.team.captain?.registrationId,
+              )"
               :key="member.registrationId"
               class="roster-pill"
             >

@@ -21,6 +21,12 @@ const customName = ref(props.defaultName || '')
 
 const game1 = computed(() => props.session.games[0] ?? null)
 
+const allowedSeats = computed<DrafterTeamSlot[]>(
+  () => props.session.allowedSeats ?? ['team1', 'team2'],
+)
+const canClaimTeam1 = computed(() => allowedSeats.value.includes('team1'))
+const canClaimTeam2 = computed(() => allowedSeats.value.includes('team2'))
+
 const team1SideLabel = computed(() => {
   if (!game1.value) return ''
   return game1.value.blueTeam === 'team1'
@@ -69,10 +75,15 @@ function selectSlot(slot: DrafterTeamSlot | 'spectate') {
             type="button"
             class="dj-seat-card"
             :class="{
-              occupied: session.seats.team1.occupied && !session.seats.team1.isMe,
+              occupied:
+                !canClaimTeam1 || (session.seats.team1.occupied && !session.seats.team1.isMe && !session.canManage),
               mine: session.seats.team1.isMe,
             }"
-            :disabled="isBusy || (session.seats.team1.occupied && !session.seats.team1.isMe)"
+            :disabled="
+              isBusy ||
+              !canClaimTeam1 ||
+              (session.seats.team1.occupied && !session.seats.team1.isMe && !session.canManage)
+            "
             @click="selectSlot('team1')"
           >
             <div class="dj-seat-main">
@@ -80,6 +91,9 @@ function selectSlot(slot: DrafterTeamSlot | 'spectate') {
               <span>
                 <template v-if="session.seats.team1.isMe">
                   {{ t('championDrafter.joinModal.seatYou') }}
+                </template>
+                <template v-else-if="!canClaimTeam1">
+                  {{ t('championDrafter.joinModal.seatRestricted') }}
                 </template>
                 <template v-else-if="session.seats.team1.occupied">
                   {{
@@ -105,10 +119,15 @@ function selectSlot(slot: DrafterTeamSlot | 'spectate') {
             type="button"
             class="dj-seat-card"
             :class="{
-              occupied: session.seats.team2.occupied && !session.seats.team2.isMe,
+              occupied:
+                !canClaimTeam2 || (session.seats.team2.occupied && !session.seats.team2.isMe && !session.canManage),
               mine: session.seats.team2.isMe,
             }"
-            :disabled="isBusy || (session.seats.team2.occupied && !session.seats.team2.isMe)"
+            :disabled="
+              isBusy ||
+              !canClaimTeam2 ||
+              (session.seats.team2.occupied && !session.seats.team2.isMe && !session.canManage)
+            "
             @click="selectSlot('team2')"
           >
             <div class="dj-seat-main">
@@ -116,6 +135,9 @@ function selectSlot(slot: DrafterTeamSlot | 'spectate') {
               <span>
                 <template v-if="session.seats.team2.isMe">
                   {{ t('championDrafter.joinModal.seatYou') }}
+                </template>
+                <template v-else-if="!canClaimTeam2">
+                  {{ t('championDrafter.joinModal.seatRestricted') }}
                 </template>
                 <template v-else-if="session.seats.team2.occupied">
                   {{
