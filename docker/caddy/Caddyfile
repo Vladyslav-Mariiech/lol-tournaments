@@ -1,3 +1,8 @@
+{
+        servers {
+                trusted_proxies static private_ranges
+        }
+}
 {$SITE_ADDRESS::80} {
 	encode zstd gzip
 

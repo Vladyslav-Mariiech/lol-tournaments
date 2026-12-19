@@ -5,7 +5,7 @@ services:
       dockerfile: docker/caddy/Dockerfile.prod
     restart: unless-stopped
     ports:
-      - "${HTTP_PORT:-8080}:80"
+      - "127.0.0.1:${HTTP_PORT:-8080}:80"
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
     depends_on:
