@@ -16,13 +16,12 @@ final class Version20261217133000 extends AbstractMigration
 
     public function up(Schema $schema): void
     {
-        $this->addSql('ALTER TABLE app_user ADD profile_shader JSONB DEFAULT NULL');
-        $this->addSql('ALTER TABLE app_user DROP profile_background');
+        $this->addSql('ALTER TABLE app_user ADD COLUMN IF NOT EXISTS profile_shader JSONB DEFAULT NULL');
+        $this->addSql('ALTER TABLE app_user DROP COLUMN IF EXISTS profile_background');
     }
 
     public function down(Schema $schema): void
     {
-        $this->addSql('ALTER TABLE app_user ADD profile_background VARCHAR(255) DEFAULT NULL');
-        $this->addSql('ALTER TABLE app_user DROP profile_shader');
+        $this->addSql('ALTER TABLE app_user DROP COLUMN IF EXISTS profile_shader');
     }
 }
