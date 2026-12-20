@@ -42,6 +42,18 @@
     "goToApply": "REGISTER NOW →",
     "noEventsTicker": "SEASON 2026 • AWAITING NEW TOURNAMENT ANNOUNCEMENTS"
   },
+  "pageTitles": {
+    "tournaments": "Tournaments",
+    "tournament": "Tournament",
+    "tournamentDraft": "Draft",
+    "tournamentBracket": "Bracket",
+    "tournamentWithSection": "{section} — {name}",
+    "admin": "Admin Panel",
+    "adminRegistrations": "Registrations",
+    "drafter": "Champion Drafter",
+    "drafterRoom": "Draft Room",
+    "profile": "Profile"
+  },
   "tournaments": {
     "eyebrow": "SCHEDULE & REGISTRATION",
     "title": "Current & Upcoming Tournaments",
