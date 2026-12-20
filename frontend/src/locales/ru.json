@@ -42,6 +42,18 @@
     "goToApply": "ПЕРЕЙТИ К ЗАЯВКЕ →",
     "noEventsTicker": "SEASON 2026 • ОЖИДАНИЕ АНОНСА НОВЫХ ТУРНИРОВ"
   },
+  "pageTitles": {
+    "tournaments": "Турниры",
+    "tournament": "Турнир",
+    "tournamentDraft": "Драфт",
+    "tournamentBracket": "Сетка",
+    "tournamentWithSection": "{section} — {name}",
+    "admin": "Админ-панель",
+    "adminRegistrations": "Заявки",
+    "drafter": "Драфтер чемпионов",
+    "drafterRoom": "Комната драфта",
+    "profile": "Профиль"
+  },
   "tournaments": {
     "eyebrow": "РАСПИСАНИЕ И РЕГИСТРАЦИЯ",
     "title": "Текущие и предстоящие турниры",
