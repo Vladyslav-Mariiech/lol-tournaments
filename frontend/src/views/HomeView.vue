@@ -385,9 +385,12 @@ onMounted(async () => {
 }
 
 .ticker-name {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 18px;
+  font-family: inherit;
+  font-size: 13px;
   font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  font-variant-numeric: lining-nums;
   color: var(--pearl);
 }
 
