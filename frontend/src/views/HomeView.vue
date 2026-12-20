@@ -125,15 +125,6 @@ onMounted(async () => {
 
         <div class="ticker-right">
           <span>{{ formatDate(nearestTournament.startDate) }}</span>
-          <span class="ticker-sep">•</span>
-          <span>
-            {{
-              $t('portal.slots', {
-                registered: nearestTournament.registeredTeams ?? 0,
-                max: nearestTournament.maxTeams,
-              })
-            }}
-          </span>
           <router-link
             :to="
               nearestTournament.status === 'draft'
@@ -408,9 +399,6 @@ onMounted(async () => {
   color: var(--muted);
 }
 
-.ticker-sep {
-  opacity: 0.4;
-}
 
 .ticker-link {
   display: inline-flex;
