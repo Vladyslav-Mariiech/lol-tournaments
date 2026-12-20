@@ -32,6 +32,8 @@ const nearestTournament = computed<Tournament | null>(() => {
   return sorted[0] ?? null
 })
 
+const tickerApplyLabel = computed(() => t('portal.goToApply').replace(/\s*→\s*$/, ''))
+
 function handleHeroMouseMove(e: MouseEvent) {
   const x = (e.clientX / window.innerWidth - 0.5) * -8
   const y = (e.clientY / window.innerHeight - 0.5) * -6
@@ -139,12 +141,40 @@ onMounted(async () => {
                 : `/tournaments/${nearestTournament.id}`
             "
             class="ticker-link"
+            :class="{ 'ticker-link--live': nearestTournament.status === 'draft' }"
           >
-            {{
-              nearestTournament.status === 'draft'
-                ? '🔴 СМОТРЕТЬ ДРАФТ LIVE →'
-                : $t('portal.goToApply')
-            }}
+            <template v-if="nearestTournament.status === 'draft'">
+              <svg
+                class="ticker-live-icon"
+                width="10"
+                height="10"
+                viewBox="0 0 10 10"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle cx="5" cy="5" r="4" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.2" />
+                <circle cx="5" cy="5" r="2.2" fill="currentColor" />
+              </svg>
+              <span>{{ $t('portal.watchDraftLive') }}</span>
+            </template>
+            <span v-else>{{ tickerApplyLabel }}</span>
+
+            <svg
+              class="ticker-arrow"
+              width="13"
+              height="13"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M3 8h10m0 0L9.25 4.25M13 8l-3.75 3.75"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
           </router-link>
         </div>
       </template>
@@ -380,6 +410,9 @@ onMounted(async () => {
 }
 
 .ticker-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-left: 12px;
   color: var(--champagne);
   text-decoration: none;
@@ -391,6 +424,34 @@ onMounted(async () => {
 
 .ticker-link:hover {
   color: #fb7185;
+}
+
+.ticker-link--live {
+  color: #fb7185;
+}
+
+.ticker-live-icon {
+  flex-shrink: 0;
+  animation: ticker-live-pulse 1.8s ease-in-out infinite;
+}
+
+.ticker-arrow {
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.ticker-link:hover .ticker-arrow {
+  transform: translateX(3px);
+}
+
+@keyframes ticker-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
 }
 
 @media (max-width: 768px) {
