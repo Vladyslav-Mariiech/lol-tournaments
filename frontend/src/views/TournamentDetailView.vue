@@ -1496,4 +1496,57 @@ onMounted(async () => {
   background: rgba(var(--accent-primary-rgb), 0.26);
   border-color: rgba(var(--accent-primary-rgb), 0.68);
 }
+
+/* mobile-responsive: hub moderation */
+@media (max-width: 680px) {
+  .sidebar-card {
+    padding: 16px;
+  }
+
+  .admin-mod-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .staff-title-group {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+
+  .staff-only-badge {
+    white-space: nowrap;
+  }
+
+  .admin-head-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .right-slot-switcher {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .slot-switch-btn {
+    flex: 1;
+    white-space: nowrap;
+    padding: 5px 8px;
+    text-align: center;
+  }
+
+  .flow-help-btn {
+    flex-shrink: 0;
+  }
+
+  .coorg-head {
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
+
+  .coorg-owner-tag {
+    overflow-wrap: anywhere;
+  }
+}
 </style>

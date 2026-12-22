@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import {
   parseRulesIntoChapters,
@@ -24,6 +24,33 @@ const { locale, t } = useI18n({ useScope: 'global' })
 
 const activeLang = ref<'ru' | 'en'>(locale.value === 'en' ? 'en' : 'ru')
 const activeChapterIdx = ref(0)
+const tocNavRef = ref<HTMLElement | null>(null)
+
+async function scrollActiveChapterIntoView(smooth = true) {
+  await nextTick()
+  const nav = tocNavRef.value
+  if (!nav || nav.scrollWidth <= nav.clientWidth) return
+  const activeBtn = nav.querySelector<HTMLElement>('.toc-item.active')
+  if (!activeBtn) return
+  const navRect = nav.getBoundingClientRect()
+  const btnRect = activeBtn.getBoundingClientRect()
+  const targetLeft =
+    nav.scrollLeft + (btnRect.left - navRect.left) - (navRect.width - btnRect.width) / 2
+  nav.scrollTo({
+    left: Math.max(0, targetLeft),
+    behavior: smooth ? 'smooth' : 'auto',
+  })
+}
+
+watch(
+  () => [props.show, activeChapterIdx.value, activeLang.value] as const,
+  ([isOpen], prev) => {
+    if (!isOpen) return
+    const justOpened = !prev?.[0]
+    void scrollActiveChapterIntoView(!justOpened)
+  },
+  { immediate: true },
+)
 
 watch(
   () => [props.show, props.initialChapter, locale.value] as const,
@@ -220,7 +247,7 @@ onBeforeUnmount(() => {
 
         <!-- Основная рабочая зона: оглавление слева + страница главы справа -->
         <div class="rules-body-grid">
-          <nav class="rules-toc" aria-label="Rulebook chapters">
+          <nav ref="tocNavRef" class="rules-toc" aria-label="Rulebook chapters">
             <button
               v-for="(chap, idx) in chapters"
               :key="chap.index"
@@ -666,6 +693,78 @@ onBeforeUnmount(() => {
 
   .rules-hint {
     display: none;
+  }
+}
+
+/* mobile-responsive: rules modal table & toc */
+@media (max-width: 680px) {
+  .rules-toc {
+    scroll-padding-inline: 14px;
+  }
+
+  .rule-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .rule-table {
+    width: 100%;
+    min-width: 320px;
+  }
+
+  .rule-table th,
+  .rule-table td {
+    padding: 7px 10px;
+    font-size: 12px;
+  }
+}
+
+/* mobile-responsive: rules modal header */
+@media (max-width: 680px) {
+  .rules-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'eyebrow controls'
+      'title title';
+    align-items: start;
+    gap: 8px 10px;
+    padding: 14px 16px 12px;
+  }
+
+  .rules-header > div:first-of-type {
+    display: contents;
+  }
+
+  .rules-eyebrow-row {
+    grid-area: eyebrow;
+    min-width: 0;
+    gap: 6px 8px;
+  }
+
+  .rules-eyebrow {
+    font-size: 9.5px;
+    letter-spacing: 0.12em;
+    line-height: 1.3;
+  }
+
+  .rules-budget-pill {
+    white-space: nowrap;
+  }
+
+  .rules-header-controls {
+    grid-area: controls;
+    gap: 8px;
+    flex-shrink: 0;
+  }
+
+  .rules-tournament-title {
+    grid-area: title;
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
   }
 }
 </style>

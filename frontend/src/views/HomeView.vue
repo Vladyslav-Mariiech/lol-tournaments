@@ -337,6 +337,15 @@ onMounted(async () => {
   margin: 0;
 }
 
+@media (max-width: 680px) {
+  .eyebrow {
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+}
+
 .editorial-title {
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: clamp(44px, 7.2vw, 90px);

@@ -851,4 +851,22 @@ function handleWithdraw(reg: MyRegistration) {
   min-height: 40px;
   margin-top: auto;
 }
+
+/* mobile-responsive: reg specs */
+@media (max-width: 680px) {
+  .status-card {
+    padding: 16px;
+  }
+
+  .reg-spec-pill {
+    padding: 8px 9px;
+  }
+
+  .reg-spec-val {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    line-height: 1.3;
+  }
+}
 </style>
