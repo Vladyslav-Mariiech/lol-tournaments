@@ -558,6 +558,19 @@ onMounted(async () => {
   );
 }
 
+.portal-page--dark .grain-overlay {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.portal-center .eyebrow,
+.portal-center .editorial-title,
+.portal-center .hero-subtitle {
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
 .hero-artwork {
   transition:
     transform 0.25s ease-out,
