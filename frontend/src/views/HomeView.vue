@@ -119,17 +119,8 @@ onMounted(async () => {
           {{ $t('portal.openTournaments') }}
         </router-link>
 
-        <button
-          v-if="!authStore.isAuthenticated"
-          type="button"
-          class="ghost-outline-btn"
-          @click="authStore.login"
-        >
-          {{ $t('header.loginDiscord') }}
-        </button>
-
         <router-link
-          v-else-if="authStore.canCreateTournament"
+          v-if="authStore.canCreateTournament"
           :to="{ path: '/tournaments', query: { create: '1' } }"
           class="ghost-outline-btn"
         >
@@ -556,6 +547,15 @@ onMounted(async () => {
     #0a0612 52%,
     #050308 100%
   );
+}
+
+.portal-page--lilac .crimson-btn {
+  background: linear-gradient(135deg, #8b5cf6 0%, #5b21b6 100%);
+  box-shadow: 0 8px 28px rgba(124, 58, 237, 0.48);
+}
+
+.portal-page--lilac .crimson-btn:hover {
+  box-shadow: 0 12px 34px rgba(139, 92, 246, 0.65);
 }
 
 .portal-page--dark .grain-overlay {

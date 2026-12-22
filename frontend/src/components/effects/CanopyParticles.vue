@@ -125,13 +125,13 @@ const VERTEX_SHADER = `
       vec2 diff = ndc - uMouse;
       diff.x *= uAspect;
       float d = length(diff);
-      float influence = smoothstep(0.36, 0.0, d) * uMouseEnergy;
-      hover = influence;
+      float falloff = smoothstep(0.68, 0.0, d);
+      hover = falloff * falloff * uMouseEnergy;
 
-      if (d > 0.0005 && influence > 0.001 && aKind < 3.5) {
-        vec2 push = normalize(diff) * influence * (0.18 + aSeed * 0.16);
-        pos.x += push.x;
-        pos.y += push.y;
+      // Subtle breathing flutter under the cursor without pushing particles away
+      if (hover > 0.001 && aKind < 3.5) {
+        pos.y += sin(uTime * 1.9 + aSeed * 12.566) * 0.03 * hover;
+        pos.x += cos(uTime * 1.4 + aSeed * 9.4248) * 0.02 * hover;
         mvPos = modelViewMatrix * vec4(pos, 1.0);
         clipPos = projectionMatrix * mvPos;
       }
@@ -155,19 +155,19 @@ const VERTEX_SHADER = `
     float alpha = 0.28;
     if (aKind > 3.5) {
       // Soft haze blobs
-      alpha = 0.048 + 0.028 * aSeed;
+      alpha = 0.075 + 0.042 * aSeed;
     } else if (aKind > 2.5) {
       // Gentle pollen motes
-      alpha = 0.46 * twinkle;
+      alpha = 0.66 * twinkle;
     } else if (aKind > 1.5) {
       // Falling petals
-      alpha = 0.42;
+      alpha = 0.62;
     } else if (aKind > 0.5) {
       // Creamy bokeh orbs
-      alpha = 0.11 + 0.07 * aSeed;
+      alpha = 0.17 + 0.10 * aSeed;
     } else {
       // Hanging cluster petals
-      alpha = (0.22 + 0.16 * aSeed) * twinkle;
+      alpha = (0.36 + 0.23 * aSeed) * twinkle;
     }
 
     alpha *= centerFade;
@@ -190,7 +190,7 @@ const VERTEX_SHADER = `
       bokehExpand = 1.0 + blur * 1.1;
     }
 
-    float hoverExpand = aKind > 3.5 ? 1.0 + hover * 0.15 : 1.0 + hover * 0.32;
+    float hoverExpand = aKind > 3.5 ? 1.0 + hover * 0.12 : 1.0 + hover * 0.22;
     gl_PointSize = clamp(basePx * bokehExpand * hoverExpand, 2.0, maxCap);
 
     vColor = col;
@@ -251,7 +251,7 @@ const FRAGMENT_SHADER = `
       shape = mix(petalShape, bokehShape, smoothstep(0.14, 0.68, vBlur));
     }
 
-    vec3 finalColor = mix(vColor, uColHover, clamp(vHover * 0.52, 0.0, 0.62));
+    vec3 finalColor = mix(vColor, uColHover, clamp(vHover * 0.42, 0.0, 0.48));
     float intensity = aGlowBoost(vKind, vHover);
     float blurAtten = vKind > 3.5 ? 1.0 : mix(1.0, 0.5, vBlur * 0.8);
     float alpha = clamp(shape * vAlpha * blurAtten * intensity, 0.0, 0.85);
@@ -265,7 +265,7 @@ const FRAGMENT_SHADER = `
 const FRAGMENT_SHADER_FULL = FRAGMENT_SHADER.replace(
   '  void main() {',
   `  float aGlowBoost(float kind, float hover) {
-    float mult = kind > 3.5 ? 0.45 : 0.85;
+    float mult = kind > 3.5 ? 0.28 : 0.48;
     return 1.0 + hover * mult;
   }
 
@@ -282,6 +282,7 @@ let geometry: THREE.BufferGeometry | null = null
 let material: THREE.ShaderMaterial | null = null
 let points: THREE.Points | null = null
 let resizeObserver: ResizeObserver | null = null
+let intersectionObserver: IntersectionObserver | null = null
 let hwMaxPointSize = 128
 let rafId = 0
 let lastTime = 0
@@ -289,6 +290,10 @@ let elapsed = 0
 let flyCurrent = 0
 let mouseEnergy = 0
 let mouseEnergyTarget = 0
+let isInViewport = true
+let isPageVisible = true
+let isContextLost = false
+let reducedMotion = false
 
 const mouseTarget = new THREE.Vector2(-2, -2)
 const mouseSmooth = new THREE.Vector2(-2, -2)
@@ -519,7 +524,7 @@ function handleResize() {
 }
 
 function handlePointerMove(e: PointerEvent) {
-  if (!containerRef.value) return
+  if (!containerRef.value || !canRender()) return
   const rect = containerRef.value.getBoundingClientRect()
   if (rect.width <= 0 || rect.height <= 0) return
   mouseTarget.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
@@ -529,6 +534,94 @@ function handlePointerMove(e: PointerEvent) {
 
 function handlePointerLeave() {
   mouseEnergyTarget = 0
+}
+
+function canRender(): boolean {
+  return Boolean(
+    renderer &&
+      scene &&
+      camera &&
+      material &&
+      isInViewport &&
+      isPageVisible &&
+      !isContextLost,
+  )
+}
+
+function tick(now: number) {
+  rafId = 0
+  if (!canRender() || !renderer || !scene || !camera || !material) return
+
+  const dt = lastTime === 0 ? 0 : Math.min(0.05, (now - lastTime) / 1000)
+  lastTime = now
+  elapsed += reducedMotion ? dt * 0.15 : dt
+
+  const flyTarget = props.fly ? 1 : 0
+  flyCurrent += (flyTarget - flyCurrent) * Math.min(1, dt * 2.1)
+
+  mouseSmooth.x += (mouseTarget.x - mouseSmooth.x) * Math.min(1, dt * 4.5)
+  mouseSmooth.y += (mouseTarget.y - mouseSmooth.y) * Math.min(1, dt * 4.5)
+  mouseEnergy += (mouseEnergyTarget - mouseEnergy) * Math.min(1, dt * 3.0)
+
+  const parallaxScale = reducedMotion ? 0 : 1
+  const mx = mouseEnergy > 0.01 ? mouseSmooth.x : 0
+  const my = mouseEnergy > 0.01 ? mouseSmooth.y : 0
+
+  camera.position.x = mx * 0.38 * parallaxScale
+  camera.position.y = 0.15 + my * 0.22 * parallaxScale
+  camera.position.z = 7.6 - flyCurrent * 1.15
+  camera.lookAt(mx * 0.1 * parallaxScale, -0.05 + my * 0.07 * parallaxScale, 0)
+
+  material.uniforms.uTime.value = elapsed
+  material.uniforms.uFly.value = flyCurrent
+  material.uniforms.uMouse.value.copy(mouseSmooth)
+  material.uniforms.uMouseEnergy.value = mouseEnergy
+
+  renderer.render(scene, camera)
+
+  if (canRender()) {
+    rafId = window.requestAnimationFrame(tick)
+  }
+}
+
+function startLoop() {
+  if (rafId !== 0 || !canRender()) return
+  lastTime = 0
+  rafId = window.requestAnimationFrame(tick)
+}
+
+function stopLoop() {
+  if (rafId === 0) return
+  window.cancelAnimationFrame(rafId)
+  rafId = 0
+}
+
+function syncLoopState() {
+  if (canRender()) {
+    startLoop()
+  } else {
+    stopLoop()
+  }
+}
+
+function handleVisibilityChange() {
+  isPageVisible = !document.hidden
+  if (!isPageVisible) {
+    mouseEnergyTarget = 0
+  }
+  syncLoopState()
+}
+
+function handleContextLost(e: Event) {
+  e.preventDefault()
+  isContextLost = true
+  stopLoop()
+}
+
+function handleContextRestored() {
+  isContextLost = false
+  handleResize()
+  syncLoopState()
 }
 
 watch(
@@ -618,47 +711,36 @@ onMounted(() => {
   window.addEventListener('pointermove', handlePointerMove, { passive: true })
   window.addEventListener('pointerleave', handlePointerLeave)
 
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  lastTime = performance.now()
+  reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  isPageVisible = !document.hidden
+  isInViewport = true
+  isContextLost = false
 
-  const tick = (now: number) => {
-    rafId = window.requestAnimationFrame(tick)
-    const dt = Math.min(0.05, (now - lastTime) / 1000)
-    lastTime = now
-    elapsed += reducedMotion ? dt * 0.15 : dt
-
-    if (!renderer || !scene || !camera || !material) return
-
-    const flyTarget = props.fly ? 1 : 0
-    flyCurrent += (flyTarget - flyCurrent) * Math.min(1, dt * 2.1)
-
-    mouseSmooth.x += (mouseTarget.x - mouseSmooth.x) * Math.min(1, dt * 5.2)
-    mouseSmooth.y += (mouseTarget.y - mouseSmooth.y) * Math.min(1, dt * 5.2)
-    mouseEnergy += (mouseEnergyTarget - mouseEnergy) * Math.min(1, dt * 3.6)
-
-    const parallaxScale = reducedMotion ? 0 : 1
-    const mx = mouseEnergy > 0.01 ? mouseSmooth.x : 0
-    const my = mouseEnergy > 0.01 ? mouseSmooth.y : 0
-
-    camera.position.x = mx * 0.38 * parallaxScale
-    camera.position.y = 0.15 + my * 0.22 * parallaxScale
-    camera.position.z = 7.6 - flyCurrent * 1.15
-    camera.lookAt(mx * 0.1 * parallaxScale, -0.05 + my * 0.07 * parallaxScale, 0)
-
-    material.uniforms.uTime.value = elapsed
-    material.uniforms.uFly.value = flyCurrent
-    material.uniforms.uMouse.value.copy(mouseSmooth)
-    material.uniforms.uMouseEnergy.value = mouseEnergy
-
-    renderer.render(scene, camera)
+  if (typeof IntersectionObserver !== 'undefined') {
+    intersectionObserver = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0]
+        if (!entry) return
+        isInViewport = entry.isIntersecting
+        syncLoopState()
+      },
+      { threshold: 0 },
+    )
+    intersectionObserver.observe(el)
   }
 
-  rafId = window.requestAnimationFrame(tick)
+  document.addEventListener('visibilitychange', handleVisibilityChange)
+  renderer.domElement.addEventListener('webglcontextlost', handleContextLost)
+  renderer.domElement.addEventListener('webglcontextrestored', handleContextRestored)
+
+  syncLoopState()
 })
 
 onBeforeUnmount(() => {
-  window.cancelAnimationFrame(rafId)
+  stopLoop()
   resizeObserver?.disconnect()
+  intersectionObserver?.disconnect()
+  document.removeEventListener('visibilitychange', handleVisibilityChange)
   window.removeEventListener('resize', handleResize)
   window.removeEventListener('pointermove', handlePointerMove)
   window.removeEventListener('pointerleave', handlePointerLeave)
@@ -667,10 +749,14 @@ onBeforeUnmount(() => {
   geometry?.dispose()
   material?.dispose()
   if (renderer) {
+    renderer.domElement.removeEventListener('webglcontextlost', handleContextLost)
+    renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored)
     renderer.domElement.remove()
     renderer.dispose()
   }
 
+  intersectionObserver = null
+  resizeObserver = null
   renderer = null
   scene = null
   camera = null
