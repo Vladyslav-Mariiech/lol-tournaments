@@ -13,6 +13,24 @@ interface PaletteColors {
   hover: string
 }
 
+type CanopyUniforms = {
+  uTime: THREE.IUniform<number>
+  uPixelRatio: THREE.IUniform<number>
+  uMaxPointSize: THREE.IUniform<number>
+  uFocusDist: THREE.IUniform<number>
+  uAspect: THREE.IUniform<number>
+  uFly: THREE.IUniform<number>
+  uCenterMinAlpha: THREE.IUniform<number>
+  uMouse: THREE.IUniform<THREE.Vector2>
+  uMouseEnergy: THREE.IUniform<number>
+  uColBase: THREE.IUniform<THREE.Color>
+  uColMid: THREE.IUniform<THREE.Color>
+  uColBright: THREE.IUniform<THREE.Color>
+  uColWarm: THREE.IUniform<THREE.Color>
+  uColAccent: THREE.IUniform<THREE.Color>
+  uColHover: THREE.IUniform<THREE.Color>
+}
+
 const props = withDefaults(
   defineProps<{
     palette?: CanopyPalette
@@ -280,6 +298,7 @@ let scene: THREE.Scene | null = null
 let camera: THREE.PerspectiveCamera | null = null
 let geometry: THREE.BufferGeometry | null = null
 let material: THREE.ShaderMaterial | null = null
+let uniforms: CanopyUniforms | null = null
 let points: THREE.Points | null = null
 let resizeObserver: ResizeObserver | null = null
 let intersectionObserver: IntersectionObserver | null = null
@@ -429,6 +448,7 @@ function buildGeometry(isCompact: boolean): THREE.BufferGeometry {
   const hazeCount = Math.round(88 * density)
   for (let i = 0; i < hazeCount; i++) {
     const pocket = warmPockets[i % warmPockets.length]
+    if (!pocket) continue
     const theta = Math.random() * Math.PI * 2
     const rad = Math.random() * pocket.r * 1.15
     const x = pocket.x + Math.cos(theta) * rad
@@ -457,6 +477,7 @@ function buildGeometry(isCompact: boolean): THREE.BufferGeometry {
   const sparkCount = Math.round(110 * density)
   for (let i = 0; i < sparkCount; i++) {
     const pocket = warmPockets[i % warmPockets.length]
+    if (!pocket) continue
     const theta = Math.random() * Math.PI * 2
     const rad = Math.pow(Math.random(), 0.75) * pocket.r
     const x = pocket.x + Math.cos(theta) * rad
@@ -495,18 +516,18 @@ function buildGeometry(isCompact: boolean): THREE.BufferGeometry {
 }
 
 function applyPalette(palette: CanopyPalette) {
-  if (!material) return
+  if (!uniforms) return
   const colors = PALETTES[palette]
-  material.uniforms.uColBase.value.set(colors.base)
-  material.uniforms.uColMid.value.set(colors.mid)
-  material.uniforms.uColBright.value.set(colors.bright)
-  material.uniforms.uColWarm.value.set(colors.warm)
-  material.uniforms.uColAccent.value.set(colors.accent)
-  material.uniforms.uColHover.value.set(colors.hover)
+  uniforms.uColBase.value.set(colors.base)
+  uniforms.uColMid.value.set(colors.mid)
+  uniforms.uColBright.value.set(colors.bright)
+  uniforms.uColWarm.value.set(colors.warm)
+  uniforms.uColAccent.value.set(colors.accent)
+  uniforms.uColHover.value.set(colors.hover)
 }
 
 function handleResize() {
-  if (!containerRef.value || !renderer || !camera || !material) return
+  if (!containerRef.value || !renderer || !camera || !uniforms) return
   const rect = containerRef.value.getBoundingClientRect()
   const width = Math.max(1, Math.floor(rect.width))
   const height = Math.max(1, Math.floor(rect.height))
@@ -518,9 +539,9 @@ function handleResize() {
   camera.aspect = width / height
   camera.updateProjectionMatrix()
 
-  material.uniforms.uAspect.value = width / height
-  material.uniforms.uPixelRatio.value = dpr
-  material.uniforms.uMaxPointSize.value = Math.min(hwMaxPointSize, 220 * dpr)
+  uniforms.uAspect.value = width / height
+  uniforms.uPixelRatio.value = dpr
+  uniforms.uMaxPointSize.value = Math.min(hwMaxPointSize, 220 * dpr)
 }
 
 function handlePointerMove(e: PointerEvent) {
@@ -542,6 +563,7 @@ function canRender(): boolean {
       scene &&
       camera &&
       material &&
+      uniforms &&
       isInViewport &&
       isPageVisible &&
       !isContextLost,
@@ -550,7 +572,7 @@ function canRender(): boolean {
 
 function tick(now: number) {
   rafId = 0
-  if (!canRender() || !renderer || !scene || !camera || !material) return
+  if (!canRender() || !renderer || !scene || !camera || !uniforms) return
 
   const dt = lastTime === 0 ? 0 : Math.min(0.05, (now - lastTime) / 1000)
   lastTime = now
@@ -572,10 +594,10 @@ function tick(now: number) {
   camera.position.z = 7.6 - flyCurrent * 1.15
   camera.lookAt(mx * 0.1 * parallaxScale, -0.05 + my * 0.07 * parallaxScale, 0)
 
-  material.uniforms.uTime.value = elapsed
-  material.uniforms.uFly.value = flyCurrent
-  material.uniforms.uMouse.value.copy(mouseSmooth)
-  material.uniforms.uMouseEnergy.value = mouseEnergy
+  uniforms.uTime.value = elapsed
+  uniforms.uFly.value = flyCurrent
+  uniforms.uMouse.value.copy(mouseSmooth)
+  uniforms.uMouseEnergy.value = mouseEnergy
 
   renderer.render(scene, camera)
 
@@ -634,8 +656,8 @@ watch(
 watch(
   () => props.overText,
   (front) => {
-    if (material) {
-      material.uniforms.uCenterMinAlpha.value = front ? 0.28 : 0.14
+    if (uniforms) {
+      uniforms.uCenterMinAlpha.value = front ? 0.28 : 0.14
     }
   },
 )
@@ -672,29 +694,32 @@ onMounted(() => {
   const dpr = Math.min(window.devicePixelRatio || 1, 2)
   geometry = buildGeometry(isCompact)
 
+  const nextUniforms: CanopyUniforms = {
+    uTime: { value: 0 },
+    uPixelRatio: { value: dpr },
+    uMaxPointSize: { value: Math.min(hwMaxPointSize, 220 * dpr) },
+    uFocusDist: { value: 7.7 },
+    uAspect: { value: 16 / 9 },
+    uFly: { value: props.fly ? 1 : 0 },
+    uCenterMinAlpha: { value: props.overText ? 0.28 : 0.14 },
+    uMouse: { value: new THREE.Vector2(-2, -2) },
+    uMouseEnergy: { value: 0 },
+    uColBase: { value: new THREE.Color(initialColors.base) },
+    uColMid: { value: new THREE.Color(initialColors.mid) },
+    uColBright: { value: new THREE.Color(initialColors.bright) },
+    uColWarm: { value: new THREE.Color(initialColors.warm) },
+    uColAccent: { value: new THREE.Color(initialColors.accent) },
+    uColHover: { value: new THREE.Color(initialColors.hover) },
+  }
+  uniforms = nextUniforms
+
   material = new THREE.ShaderMaterial({
     vertexShader: VERTEX_SHADER,
     fragmentShader: FRAGMENT_SHADER_FULL,
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    uniforms: {
-      uTime: { value: 0 },
-      uPixelRatio: { value: dpr },
-      uMaxPointSize: { value: Math.min(hwMaxPointSize, 220 * dpr) },
-      uFocusDist: { value: 7.7 },
-      uAspect: { value: 16 / 9 },
-      uFly: { value: props.fly ? 1 : 0 },
-      uCenterMinAlpha: { value: props.overText ? 0.28 : 0.14 },
-      uMouse: { value: new THREE.Vector2(-2, -2) },
-      uMouseEnergy: { value: 0 },
-      uColBase: { value: new THREE.Color(initialColors.base) },
-      uColMid: { value: new THREE.Color(initialColors.mid) },
-      uColBright: { value: new THREE.Color(initialColors.bright) },
-      uColWarm: { value: new THREE.Color(initialColors.warm) },
-      uColAccent: { value: new THREE.Color(initialColors.accent) },
-      uColHover: { value: new THREE.Color(initialColors.hover) },
-    },
+    uniforms: nextUniforms,
   })
 
   points = new THREE.Points(geometry, material)
@@ -762,6 +787,7 @@ onBeforeUnmount(() => {
   camera = null
   geometry = null
   material = null
+  uniforms = null
   points = null
 })
 </script>
