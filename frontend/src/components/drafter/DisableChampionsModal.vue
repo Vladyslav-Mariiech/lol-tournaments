@@ -355,4 +355,25 @@ function resetSelection() {
   border: 0;
   color: #110f19;
 }
+
+/* mobile-responsive: disable modal GPU perf */
+@media (max-width: 860px) {
+  .dc-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(5, 4, 10, 0.92);
+  }
+
+  .dc-modal {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  }
+}
+
+@media (max-width: 640px) {
+  .dc-backdrop {
+    padding: 12px;
+  }
+}
 </style>

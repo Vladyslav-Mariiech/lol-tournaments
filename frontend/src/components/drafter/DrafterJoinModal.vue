@@ -351,4 +351,27 @@ function selectSlot(slot: DrafterTeamSlot | 'spectate') {
   border-color: var(--accent-secondary);
   background: var(--accent-secondary);
 }
+
+/* mobile-responsive: join modal GPU perf */
+@media (max-width: 860px) {
+  .dj-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(5, 4, 10, 0.92);
+  }
+
+  .dj-modal {
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  }
+}
+
+@media (max-width: 640px) {
+  .dj-backdrop {
+    padding: 12px;
+  }
+
+  .dj-modal {
+    padding: 18px 16px;
+  }
+}
 </style>
