@@ -140,19 +140,7 @@ const VERTEX_SHADER = `
       float fadeTarget = mix(uCenterMinAlpha, 1.0, hole);
       centerFade = mix(fadeTarget, 1.0, flyEase);
 
-      vec2 diff = ndc - uMouse;
-      diff.x *= uAspect;
-      float d = length(diff);
-      float falloff = smoothstep(0.68, 0.0, d);
-      hover = falloff * falloff * uMouseEnergy;
-
-      // Subtle breathing flutter under the cursor without pushing particles away
-      if (hover > 0.001 && aKind < 3.5) {
-        pos.y += sin(uTime * 1.9 + aSeed * 12.566) * 0.03 * hover;
-        pos.x += cos(uTime * 1.4 + aSeed * 9.4248) * 0.02 * hover;
-        mvPos = modelViewMatrix * vec4(pos, 1.0);
-        clipPos = projectionMatrix * mvPos;
-      }
+      hover = 0.0;
     }
 
     float dist = max(-mvPos.z, 0.9);
@@ -208,7 +196,7 @@ const VERTEX_SHADER = `
       bokehExpand = 1.0 + blur * 1.1;
     }
 
-    float hoverExpand = aKind > 3.5 ? 1.0 + hover * 0.12 : 1.0 + hover * 0.22;
+    float hoverExpand = 1.0;
     gl_PointSize = clamp(basePx * bokehExpand * hoverExpand, 2.0, maxCap);
 
     vColor = col;
@@ -269,10 +257,10 @@ const FRAGMENT_SHADER = `
       shape = mix(petalShape, bokehShape, smoothstep(0.14, 0.68, vBlur));
     }
 
-    vec3 finalColor = mix(vColor, uColHover, clamp(vHover * 0.42, 0.0, 0.48));
+    vec3 finalColor = mix(vColor, uColHover, clamp(vHover * 0.04, 0.0, 0.05));
     float intensity = aGlowBoost(vKind, vHover);
     float blurAtten = vKind > 3.5 ? 1.0 : mix(1.0, 0.5, vBlur * 0.8);
-    float alpha = clamp(shape * vAlpha * blurAtten * intensity, 0.0, 0.85);
+    float alpha = clamp(shape * vAlpha * blurAtten * intensity, 0.0, 0.72);
 
     if (alpha < 0.003) discard;
     gl_FragColor = vec4(finalColor * alpha, 1.0);
@@ -283,7 +271,7 @@ const FRAGMENT_SHADER = `
 const FRAGMENT_SHADER_FULL = FRAGMENT_SHADER.replace(
   '  void main() {',
   `  float aGlowBoost(float kind, float hover) {
-    float mult = kind > 3.5 ? 0.28 : 0.48;
+    float mult = kind > 3.5 ? 0.0 : 0.04;
     return 1.0 + hover * mult;
   }
 
@@ -314,8 +302,8 @@ let isPageVisible = true
 let isContextLost = false
 let reducedMotion = false
 
-const mouseTarget = new THREE.Vector2(-2, -2)
-const mouseSmooth = new THREE.Vector2(-2, -2)
+const mouseTarget = new THREE.Vector2(0, 0)
+const mouseSmooth = new THREE.Vector2(0, 0)
 
 function buildGeometry(isCompact: boolean): THREE.BufferGeometry {
   const positions: number[] = []
@@ -550,6 +538,9 @@ function handlePointerMove(e: PointerEvent) {
   if (rect.width <= 0 || rect.height <= 0) return
   mouseTarget.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
   mouseTarget.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
+  if (mouseEnergy < 0.02) {
+    mouseSmooth.copy(mouseTarget)
+  }
   mouseEnergyTarget = 1
 }
 
@@ -581,23 +572,22 @@ function tick(now: number) {
   const flyTarget = props.fly ? 1 : 0
   flyCurrent += (flyTarget - flyCurrent) * Math.min(1, dt * 2.1)
 
-  mouseSmooth.x += (mouseTarget.x - mouseSmooth.x) * Math.min(1, dt * 4.5)
-  mouseSmooth.y += (mouseTarget.y - mouseSmooth.y) * Math.min(1, dt * 4.5)
-  mouseEnergy += (mouseEnergyTarget - mouseEnergy) * Math.min(1, dt * 3.0)
+  const pointerFollow = 1 - Math.exp(-5.0 * dt)
+  const energyFollow = 1 - Math.exp(-3.2 * dt)
+  mouseSmooth.x += (mouseTarget.x - mouseSmooth.x) * pointerFollow
+  mouseSmooth.y += (mouseTarget.y - mouseSmooth.y) * pointerFollow
+  mouseEnergy += (mouseEnergyTarget - mouseEnergy) * energyFollow
 
-  const parallaxScale = reducedMotion ? 0 : 1
-  const mx = mouseEnergy > 0.01 ? mouseSmooth.x : 0
-  const my = mouseEnergy > 0.01 ? mouseSmooth.y : 0
-
-  camera.position.x = mx * 0.38 * parallaxScale
-  camera.position.y = 0.15 + my * 0.22 * parallaxScale
+  // test: lock camera & disable cursor-driven parallax/glow
+  camera.position.x = 0
+  camera.position.y = 0.15
   camera.position.z = 7.6 - flyCurrent * 1.15
-  camera.lookAt(mx * 0.1 * parallaxScale, -0.05 + my * 0.07 * parallaxScale, 0)
+  camera.lookAt(0, -0.05, 0)
 
   uniforms.uTime.value = elapsed
   uniforms.uFly.value = flyCurrent
   uniforms.uMouse.value.copy(mouseSmooth)
-  uniforms.uMouseEnergy.value = mouseEnergy
+  uniforms.uMouseEnergy.value = 0
 
   renderer.render(scene, camera)
 
@@ -702,7 +692,7 @@ onMounted(() => {
     uAspect: { value: 16 / 9 },
     uFly: { value: props.fly ? 1 : 0 },
     uCenterMinAlpha: { value: props.overText ? 0.28 : 0.14 },
-    uMouse: { value: new THREE.Vector2(-2, -2) },
+    uMouse: { value: new THREE.Vector2(0, 0) },
     uMouseEnergy: { value: 0 },
     uColBase: { value: new THREE.Color(initialColors.base) },
     uColMid: { value: new THREE.Color(initialColors.mid) },
