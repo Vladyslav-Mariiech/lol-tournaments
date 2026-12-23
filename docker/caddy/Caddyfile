@@ -1,7 +1,7 @@
 {
-        servers {
-                trusted_proxies static private_ranges
-        }
+	servers {
+		trusted_proxies static private_ranges
+	}
 }
 {$SITE_ADDRESS::80} {
 	encode zstd gzip
@@ -12,6 +12,7 @@
 		Referrer-Policy "strict-origin-when-cross-origin"
 		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		-Server
+		-X-Powered-By
 	}
 
 	# Mercure SSE без буферизации для мгновенных событий живого драфта

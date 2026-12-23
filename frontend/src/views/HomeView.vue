@@ -4,17 +4,18 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import akaliHero from '@/assets/akali_hero_firestarter.jpg'
-import type { CanopyPalette } from '@/components/effects/CanopyParticles.vue'
+import type { CanopyCursorEffect, CanopyPalette } from '@/components/effects/CanopyParticles.vue'
+import { fetchHomeEffects, getCachedHomeEffects } from '@/utils/homeEffects'
 
 const CanopyParticles = defineAsyncComponent(
   () => import('@/components/effects/CanopyParticles.vue'),
 )
-const isDev = import.meta.env.DEV
-const canopyPalette = ref<CanopyPalette>('crimson')
-const canopyShowArt = ref(false)
-const canopyOverText = ref(false)
-const canopyFly = ref(false)
-const canopyPanelOpen = ref(true)
+const initialEffects = getCachedHomeEffects()
+const canopyPalette = ref<CanopyPalette>(initialEffects.palette)
+const canopyShowArt = ref(initialEffects.showArt)
+const canopyOverText = ref(initialEffects.overText)
+const canopyFly = ref(initialEffects.fly)
+const canopyCursorEffect = ref<CanopyCursorEffect>(initialEffects.cursorEffect)
 
 interface Tournament {
   id: number
@@ -65,10 +66,20 @@ function formatDate(dateStr: string | null): string {
 }
 
 onMounted(async () => {
+  const effectsPromise = fetchHomeEffects().then((cfg) => {
+    canopyPalette.value = cfg.palette
+    canopyShowArt.value = cfg.showArt
+    canopyOverText.value = cfg.overText
+    canopyFly.value = cfg.fly
+    canopyCursorEffect.value = cfg.cursorEffect
+  })
   if (!authStore.isInitialized && !authStore.isLoading) {
     await authStore.fetchUser()
   }
-  await workspaceStore.fetchTournamentsList(workspaceStore.tournamentsListLoaded)
+  await Promise.all([
+    effectsPromise,
+    workspaceStore.fetchTournamentsList(workspaceStore.tournamentsListLoaded),
+  ])
 })
 </script>
 
@@ -95,6 +106,7 @@ onMounted(async () => {
       :palette="canopyPalette"
       :fly="canopyFly"
       :over-text="canopyOverText"
+      :cursor-effect="canopyCursorEffect"
     />
 
     <main class="portal-center">
@@ -191,69 +203,6 @@ onMounted(async () => {
         </div>
       </template>
     </footer>
-
-    <aside v-if="isDev" class="canopy-dev">
-      <button
-        v-if="!canopyPanelOpen"
-        type="button"
-        class="canopy-dev-pill"
-        @click="canopyPanelOpen = true"
-      >
-        Частицы (DEV)
-      </button>
-
-      <div v-else class="canopy-dev-bar">
-        <button
-          type="button"
-          class="canopy-dev-btn"
-          :class="{ active: canopyPalette === 'crimson' }"
-          @click="canopyPalette = 'crimson'"
-        >
-          Crimson
-        </button>
-        <button
-          type="button"
-          class="canopy-dev-btn"
-          :class="{ active: canopyPalette === 'lilac' }"
-          @click="canopyPalette = 'lilac'"
-        >
-          Lilac
-        </button>
-        <span class="canopy-dev-sep"></span>
-        <button
-          type="button"
-          class="canopy-dev-btn"
-          :class="{ active: canopyShowArt }"
-          @click="canopyShowArt = !canopyShowArt"
-        >
-          Арт: {{ canopyShowArt ? 'вкл' : 'выкл' }}
-        </button>
-        <button
-          type="button"
-          class="canopy-dev-btn"
-          :class="{ active: canopyOverText }"
-          @click="canopyOverText = !canopyOverText"
-        >
-          {{ canopyOverText ? 'Поверх текста' : 'За текстом' }}
-        </button>
-        <button
-          type="button"
-          class="canopy-dev-btn"
-          :class="{ active: canopyFly }"
-          @click="canopyFly = !canopyFly"
-        >
-          {{ canopyFly ? 'Вернуть' : 'Пролёт' }}
-        </button>
-        <button
-          type="button"
-          class="canopy-dev-close"
-          title="Свернуть"
-          @click="canopyPanelOpen = false"
-        >
-          ×
-        </button>
-      </div>
-    </aside>
   </div>
 </template>
 
@@ -597,96 +546,5 @@ onMounted(async () => {
     rgba(6, 4, 10, 0.2) 56%,
     rgba(6, 4, 10, 0.72) 100%
   );
-}
-
-.canopy-dev {
-  position: fixed;
-  right: 18px;
-  bottom: 70px;
-  z-index: 60;
-}
-
-.canopy-dev-pill,
-.canopy-dev-bar {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: rgba(12, 11, 18, 0.86);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(12px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  color: #e5e7eb;
-  font-size: 11px;
-}
-
-.canopy-dev-btn {
-  padding: 5px 10px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  background: transparent;
-  color: #b7b5c4;
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    color 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.canopy-dev-btn:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.canopy-dev-btn.active {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.14);
-  border-color: rgba(255, 255, 255, 0.3);
-}
-
-.canopy-dev-sep {
-  width: 1px;
-  height: 16px;
-  background: rgba(255, 255, 255, 0.14);
-}
-
-.canopy-dev-close {
-  width: 24px;
-  height: 24px;
-  border-radius: 999px;
-  border: none;
-  background: transparent;
-  color: #9ca3af;
-  font-size: 15px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.canopy-dev-close:hover {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.1);
-}
-
-@media (max-width: 768px) {
-  .canopy-dev {
-    left: 12px;
-    right: 12px;
-    bottom: 84px;
-    display: flex;
-    justify-content: center;
-  }
-
-  .canopy-dev-bar {
-    flex-wrap: wrap;
-    justify-content: center;
-    border-radius: 12px;
-  }
-
-  .canopy-dev-sep {
-    display: none;
-  }
 }
 </style>

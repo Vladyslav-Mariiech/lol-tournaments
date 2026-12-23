@@ -3,6 +3,7 @@ import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import * as THREE from 'three'
 
 export type CanopyPalette = 'crimson' | 'lilac'
+export type CanopyCursorEffect = 'off' | 'sakura' | 'pollen' | 'wind' | 'glow'
 
 interface PaletteColors {
   base: string
@@ -21,7 +22,9 @@ type CanopyUniforms = {
   uAspect: THREE.IUniform<number>
   uFly: THREE.IUniform<number>
   uCenterMinAlpha: THREE.IUniform<number>
+  uCursorMode: THREE.IUniform<number>
   uMouse: THREE.IUniform<THREE.Vector2>
+  uMouseVel: THREE.IUniform<THREE.Vector2>
   uMouseEnergy: THREE.IUniform<number>
   uColBase: THREE.IUniform<THREE.Color>
   uColMid: THREE.IUniform<THREE.Color>
@@ -31,16 +34,49 @@ type CanopyUniforms = {
   uColHover: THREE.IUniform<THREE.Color>
 }
 
+type TrailUniforms = {
+  uPixelRatio: THREE.IUniform<number>
+  uMaxPointSize: THREE.IUniform<number>
+  uCenterMinAlpha: THREE.IUniform<number>
+  uColMid: THREE.IUniform<THREE.Color>
+  uColBright: THREE.IUniform<THREE.Color>
+  uColWarm: THREE.IUniform<THREE.Color>
+  uColAccent: THREE.IUniform<THREE.Color>
+}
+
+interface TrailParticle {
+  active: boolean
+  x: number
+  y: number
+  z: number
+  vx: number
+  vy: number
+  gravity: number
+  swayAmp: number
+  swayFreq: number
+  angle: number
+  spin: number
+  size: number
+  peakAlpha: number
+  age: number
+  maxLife: number
+  seed: number
+  kind: number
+  cMix: number
+}
+
 const props = withDefaults(
   defineProps<{
     palette?: CanopyPalette
     fly?: boolean
     overText?: boolean
+    cursorEffect?: CanopyCursorEffect
   }>(),
   {
     palette: 'crimson',
     fly: false,
     overText: false,
+    cursorEffect: 'off',
   },
 )
 
@@ -63,6 +99,14 @@ const PALETTES: Record<CanopyPalette, PaletteColors> = {
   },
 }
 
+const TRAIL_COUNT = 72
+
+function cursorModeValue(effect: CanopyCursorEffect): number {
+  if (effect === 'wind') return 1.0
+  if (effect === 'glow') return 2.0
+  return 0.0
+}
+
 const VERTEX_SHADER = `
   uniform float uTime;
   uniform float uPixelRatio;
@@ -71,7 +115,9 @@ const VERTEX_SHADER = `
   uniform float uAspect;
   uniform float uFly;
   uniform float uCenterMinAlpha;
+  uniform float uCursorMode;
   uniform vec2 uMouse;
+  uniform vec2 uMouseVel;
   uniform float uMouseEnergy;
   uniform vec3 uColBase;
   uniform vec3 uColMid;
@@ -140,18 +186,37 @@ const VERTEX_SHADER = `
       float fadeTarget = mix(uCenterMinAlpha, 1.0, hole);
       centerFade = mix(fadeTarget, 1.0, flyEase);
 
-      vec2 diff = ndc - uMouse;
-      diff.x *= uAspect;
-      float d = length(diff);
-      float falloff = smoothstep(0.68, 0.0, d);
-      hover = falloff * falloff * uMouseEnergy;
+      if (uCursorMode > 0.5) {
+        vec2 diff = ndc - uMouse;
+        diff.x *= uAspect;
+        float d = length(diff);
 
-      // Subtle breathing flutter under the cursor without pushing particles away
-      if (hover > 0.001 && aKind < 3.5) {
-        pos.y += sin(uTime * 1.9 + aSeed * 12.566) * 0.03 * hover;
-        pos.x += cos(uTime * 1.4 + aSeed * 9.4248) * 0.02 * hover;
-        mvPos = modelViewMatrix * vec4(pos, 1.0);
-        clipPos = projectionMatrix * mvPos;
+        if (uCursorMode < 1.5) {
+          // Gentle wind stream pushing tips & falling petals along cursor velocity
+          float falloff = 1.0 - smoothstep(0.0, 0.65, d);
+          float wind = falloff * falloff * uMouseEnergy;
+          if (wind > 0.001) {
+            float windWeight = 0.25 + hangFactor * 0.85;
+            if (aKind > 3.5) {
+              windWeight = 0.22;
+            } else if (aKind > 2.5) {
+              windWeight = 0.75;
+            } else if (aKind > 1.5) {
+              windWeight = 1.0;
+            } else if (aKind > 0.5) {
+              windWeight = 0.35;
+            }
+            vec2 radial = d > 0.001 ? diff / d : vec2(0.0);
+            pos.x += (uMouseVel.x * 0.42 + radial.x * 0.14 * uMouseEnergy) * wind * windWeight;
+            pos.y += (uMouseVel.y * 0.32 + radial.y * 0.10 * uMouseEnergy) * wind * windWeight;
+            mvPos = modelViewMatrix * vec4(pos, 1.0);
+            clipPos = projectionMatrix * mvPos;
+          }
+        } else {
+          // Calm soft hover glow (no high-frequency flutter)
+          float falloff = 1.0 - smoothstep(0.0, 0.72, d);
+          hover = falloff * falloff * uMouseEnergy;
+        }
       }
     }
 
@@ -172,19 +237,14 @@ const VERTEX_SHADER = `
     float twinkle = 0.9 + 0.1 * sin(uTime * (0.9 + aSeed * 1.8) + aSeed * 31.0);
     float alpha = 0.28;
     if (aKind > 3.5) {
-      // Soft haze blobs
       alpha = 0.075 + 0.042 * aSeed;
     } else if (aKind > 2.5) {
-      // Gentle pollen motes
       alpha = 0.66 * twinkle;
     } else if (aKind > 1.5) {
-      // Falling petals
       alpha = 0.62;
     } else if (aKind > 0.5) {
-      // Creamy bokeh orbs
       alpha = 0.17 + 0.10 * aSeed;
     } else {
-      // Hanging cluster petals
       alpha = (0.36 + 0.23 * aSeed) * twinkle;
     }
 
@@ -208,7 +268,7 @@ const VERTEX_SHADER = `
       bokehExpand = 1.0 + blur * 1.1;
     }
 
-    float hoverExpand = aKind > 3.5 ? 1.0 + hover * 0.12 : 1.0 + hover * 0.22;
+    float hoverExpand = aKind > 3.5 ? 1.0 + hover * 0.04 : 1.0 + hover * 0.06;
     gl_PointSize = clamp(basePx * bokehExpand * hoverExpand, 2.0, maxCap);
 
     vColor = col;
@@ -222,7 +282,7 @@ const VERTEX_SHADER = `
   }
 `
 
-const FRAGMENT_SHADER = `
+const FRAGMENT_SHADER_FULL = `
   precision mediump float;
 
   uniform vec3 uColHover;
@@ -234,6 +294,11 @@ const FRAGMENT_SHADER = `
   varying float vAngle;
   varying float vAlpha;
 
+  float aGlowBoost(float kind, float hover) {
+    float mult = kind > 3.5 ? 0.05 : 0.20;
+    return 1.0 + hover * mult;
+  }
+
   void main() {
     vec2 uv = gl_PointCoord - 0.5;
     float discDist = length(uv);
@@ -242,53 +307,136 @@ const FRAGMENT_SHADER = `
     float shape = 0.0;
 
     if (vKind > 3.5) {
-      // Smooth volumetric haze cloud
-      float h = smoothstep(0.5, 0.0, discDist);
+      float h = 1.0 - smoothstep(0.0, 0.5, discDist);
       shape = h * h * h;
     } else if (vKind > 2.5) {
-      // Subtle glowing pollen mote (no harsh pinprick)
       float core = exp(-discDist * discDist * 10.5);
-      float halo = smoothstep(0.5, 0.0, discDist);
+      float halo = 1.0 - smoothstep(0.0, 0.5, discDist);
       shape = core * 0.7 + halo * halo * 0.3;
     } else {
       float s = sin(vAngle);
       float c = cos(vAngle);
       vec2 ruv = vec2(c * uv.x - s * uv.y, s * uv.x + c * uv.y);
 
-      // Soft tapered petal shape
       vec2 puv = vec2(ruv.x * (1.42 + 0.32 * ruv.y), ruv.y);
       float petalDist = length(puv);
-      float petalEdge = smoothstep(0.47, 0.11, petalDist);
-      float petalCore = smoothstep(0.47, 0.0, petalDist);
+      float petalEdge = 1.0 - smoothstep(0.11, 0.47, petalDist);
+      float petalCore = 1.0 - smoothstep(0.0, 0.47, petalDist);
       float petalShape = mix(petalEdge * 0.72, petalCore, 0.45);
 
-      // Smooth ringless bokeh disc
-      float d = smoothstep(0.5, 0.0, discDist);
+      float d = 1.0 - smoothstep(0.0, 0.5, discDist);
       float bokehShape = d * d * (1.2 - 0.2 * d);
 
       shape = mix(petalShape, bokehShape, smoothstep(0.14, 0.68, vBlur));
     }
 
-    vec3 finalColor = mix(vColor, uColHover, clamp(vHover * 0.42, 0.0, 0.48));
+    vec3 finalColor = mix(vColor, uColHover, clamp(vHover * 0.18, 0.0, 0.22));
     float intensity = aGlowBoost(vKind, vHover);
     float blurAtten = vKind > 3.5 ? 1.0 : mix(1.0, 0.5, vBlur * 0.8);
-    float alpha = clamp(shape * vAlpha * blurAtten * intensity, 0.0, 0.85);
+    float alpha = clamp(shape * vAlpha * blurAtten * intensity, 0.0, 0.72);
 
     if (alpha < 0.003) discard;
     gl_FragColor = vec4(finalColor * alpha, 1.0);
   }
 `
 
-// Helper inserted cleanly right above main() so GLSL stays readable
-const FRAGMENT_SHADER_FULL = FRAGMENT_SHADER.replace(
-  '  void main() {',
-  `  float aGlowBoost(float kind, float hover) {
-    float mult = kind > 3.5 ? 0.28 : 0.48;
-    return 1.0 + hover * mult;
-  }
+const TRAIL_VERTEX_SHADER = `
+  uniform float uPixelRatio;
+  uniform float uMaxPointSize;
+  uniform float uCenterMinAlpha;
+  uniform vec3 uColMid;
+  uniform vec3 uColBright;
+  uniform vec3 uColWarm;
+  uniform vec3 uColAccent;
 
-  void main() {`,
-)
+  attribute float aSize;
+  attribute float aAlpha;
+  attribute float aAngle;
+  attribute float aKind;
+  attribute float aColorMix;
+
+  varying vec3 vColor;
+  varying float vAlpha;
+  varying float vAngle;
+  varying float vKind;
+
+  void main() {
+    if (aAlpha < 0.003 || aSize < 0.001) {
+      gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+      gl_PointSize = 0.0;
+      vColor = vec3(0.0);
+      vAlpha = 0.0;
+      vAngle = 0.0;
+      vKind = 0.0;
+      return;
+    }
+
+    vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+    vec4 clipPos = projectionMatrix * mvPos;
+
+    float centerFade = 1.0;
+    if (clipPos.w > 0.1) {
+      vec2 ndc = clipPos.xy / clipPos.w;
+      vec2 oval = ndc / vec2(0.46, 0.44);
+      float hole = smoothstep(0.42, 1.18, length(oval));
+      centerFade = mix(uCenterMinAlpha, 1.0, hole);
+    }
+
+    float dist = max(-mvPos.z, 0.9);
+    float px = aSize * (340.0 / dist) * uPixelRatio;
+    gl_PointSize = clamp(px, 2.0, min(uMaxPointSize, 64.0 * uPixelRatio));
+
+    vec3 col = mix(uColMid, uColBright, smoothstep(0.0, 0.45, aColorMix));
+    col = mix(col, uColWarm, smoothstep(0.42, 0.78, aColorMix));
+    col = mix(col, uColAccent, smoothstep(0.75, 1.0, aColorMix));
+
+    vColor = col;
+    vAlpha = aAlpha * centerFade;
+    vAngle = aAngle;
+    vKind = aKind;
+
+    gl_Position = clipPos;
+  }
+`
+
+const TRAIL_FRAGMENT_SHADER = `
+  precision mediump float;
+
+  varying vec3 vColor;
+  varying float vAlpha;
+  varying float vAngle;
+  varying float vKind;
+
+  void main() {
+    if (vAlpha < 0.004) discard;
+    vec2 uv = gl_PointCoord - 0.5;
+    float discDist = length(uv);
+    if (discDist > 0.5) discard;
+
+    float shape = 0.0;
+    if (vKind > 0.5) {
+      float core = exp(-discDist * discDist * 14.0);
+      float halo = 1.0 - smoothstep(0.0, 0.5, discDist);
+      shape = core * 0.78 + halo * halo * 0.22;
+    } else {
+      float s = sin(vAngle);
+      float c = cos(vAngle);
+      vec2 ruv = vec2(c * uv.x - s * uv.y, s * uv.x + c * uv.y);
+      vec2 puv = vec2(ruv.x * (1.45 + 0.35 * ruv.y), ruv.y);
+      float petalDist = length(puv);
+      float notchX = 1.0 - smoothstep(0.0, 0.11, abs(ruv.x));
+      float notchY = smoothstep(0.18, 0.42, -ruv.y);
+      float outerEdge = max(0.13, 0.46 - notchX * notchY * 0.14);
+      float petal = 1.0 - smoothstep(0.12, outerEdge, petalDist);
+      float core = 1.0 - smoothstep(0.0, 0.46, petalDist);
+      shape = mix(petal * 0.82, core, 0.38);
+    }
+
+    float alpha = clamp(shape * vAlpha, 0.0, 0.82);
+    if (alpha < 0.004) discard;
+    gl_FragColor = vec4(vColor, alpha);
+  }
+`
 
 const containerRef = ref<HTMLElement | null>(null)
 const isSupported = ref(true)
@@ -300,6 +448,18 @@ let geometry: THREE.BufferGeometry | null = null
 let material: THREE.ShaderMaterial | null = null
 let uniforms: CanopyUniforms | null = null
 let points: THREE.Points | null = null
+
+let trailGeometry: THREE.BufferGeometry | null = null
+let trailMaterial: THREE.ShaderMaterial | null = null
+let trailUniforms: TrailUniforms | null = null
+let trailPoints: THREE.Points | null = null
+let trailPosAttr: THREE.BufferAttribute | null = null
+let trailSizeAttr: THREE.BufferAttribute | null = null
+let trailAlphaAttr: THREE.BufferAttribute | null = null
+let trailAngleAttr: THREE.BufferAttribute | null = null
+let trailKindAttr: THREE.BufferAttribute | null = null
+let trailColorMixAttr: THREE.BufferAttribute | null = null
+
 let resizeObserver: ResizeObserver | null = null
 let intersectionObserver: IntersectionObserver | null = null
 let hwMaxPointSize = 128
@@ -309,13 +469,212 @@ let elapsed = 0
 let flyCurrent = 0
 let mouseEnergy = 0
 let mouseEnergyTarget = 0
+let didSnapPointer = false
 let isInViewport = true
 let isPageVisible = true
 let isContextLost = false
 let reducedMotion = false
 
-const mouseTarget = new THREE.Vector2(-2, -2)
-const mouseSmooth = new THREE.Vector2(-2, -2)
+const mouseTarget = new THREE.Vector2(0, 0)
+const mouseSmooth = new THREE.Vector2(0, 0)
+const mouseVel = new THREE.Vector2(0, 0)
+const zeroVel = new THREE.Vector2(0, 0)
+const rayVec = new THREE.Vector3()
+const spawnWorld = new THREE.Vector3()
+
+const trailPositions = new Float32Array(TRAIL_COUNT * 3)
+const trailSizes = new Float32Array(TRAIL_COUNT)
+const trailAlphas = new Float32Array(TRAIL_COUNT)
+const trailAngles = new Float32Array(TRAIL_COUNT)
+const trailKinds = new Float32Array(TRAIL_COUNT)
+const trailColorMix = new Float32Array(TRAIL_COUNT)
+
+const trailParticles: TrailParticle[] = Array.from({ length: TRAIL_COUNT }, () => ({
+  active: false,
+  x: 0,
+  y: 0,
+  z: 2.4,
+  vx: 0,
+  vy: 0,
+  gravity: 0.6,
+  swayAmp: 0.25,
+  swayFreq: 2.0,
+  angle: 0,
+  spin: 1.0,
+  size: 0,
+  peakAlpha: 0,
+  age: 0,
+  maxLife: 1.4,
+  seed: 0,
+  kind: 0,
+  cMix: 0.5,
+}))
+
+let trailCursor = 0
+let activeTrailCount = 0
+let hasSpawnOrigin = false
+let lastSpawnX = 0
+let lastSpawnY = 0
+let lastSpawnTime = 0
+let trailSpawnDist = 0
+
+function resetTrail() {
+  for (let i = 0; i < TRAIL_COUNT; i++) {
+    const p = trailParticles[i]
+    if (p) p.active = false
+    trailAlphas[i] = 0
+    trailSizes[i] = 0
+  }
+  activeTrailCount = 0
+  hasSpawnOrigin = false
+  trailSpawnDist = 0
+  if (trailAlphaAttr) trailAlphaAttr.needsUpdate = true
+  if (trailSizeAttr) trailSizeAttr.needsUpdate = true
+}
+
+function projectPointerToWorld(
+  ndcX: number,
+  ndcY: number,
+  targetZ: number,
+  out: THREE.Vector3,
+): boolean {
+  if (!camera) return false
+  camera.updateMatrixWorld()
+  rayVec.set(ndcX, ndcY, 0.5).unproject(camera)
+  rayVec.sub(camera.position).normalize()
+  if (Math.abs(rayVec.z) < 1e-4) return false
+  const dist = (targetZ - camera.position.z) / rayVec.z
+  if (dist <= 0) return false
+  out.set(camera.position.x + rayVec.x * dist, camera.position.y + rayVec.y * dist, targetZ)
+  return true
+}
+
+function spawnTrailParticle(
+  x: number,
+  y: number,
+  z: number,
+  vx: number,
+  vy: number,
+  mode: 'sakura' | 'pollen',
+) {
+  const idx = trailCursor
+  trailCursor = (trailCursor + 1) % TRAIL_COUNT
+  const p = trailParticles[idx]
+  if (!p) return
+
+  const wasActive = p.active
+  p.active = true
+  p.x = x
+  p.y = y
+  p.z = z
+  p.age = 0
+  p.seed = Math.random()
+  p.angle = Math.random() * Math.PI * 2
+
+  if (mode === 'sakura') {
+    const isSpeck = Math.random() < 0.22
+    p.kind = isSpeck ? 1.0 : 0.0
+    if (isSpeck) {
+      p.size = 0.09 + Math.random() * 0.08
+      p.maxLife = 0.8 + Math.random() * 0.55
+      p.peakAlpha = 0.46 + Math.random() * 0.22
+      p.gravity = 0.16 + Math.random() * 0.16
+      p.vx = vx * 0.14 + (Math.random() - 0.5) * 0.3
+      p.vy = vy * 0.1 + (Math.random() - 0.25) * 0.22
+      p.swayAmp = 0.12 + Math.random() * 0.16
+      p.swayFreq = 2.1 + Math.random() * 1.4
+      p.spin = 0
+      p.cMix = 0.58 + Math.random() * 0.4
+    } else {
+      p.size = 0.17 + Math.random() * 0.13
+      p.maxLife = 1.25 + Math.random() * 0.7
+      p.peakAlpha = 0.42 + Math.random() * 0.22
+      p.gravity = 0.54 + Math.random() * 0.42
+      p.vx = vx * 0.18 + (Math.random() - 0.5) * 0.32
+      p.vy = vy * 0.12 + 0.08 + Math.random() * 0.18
+      p.swayAmp = 0.22 + Math.random() * 0.32
+      p.swayFreq = 1.6 + Math.random() * 1.4
+      p.spin = (Math.random() - 0.5) * 2.8
+      p.cMix = 0.24 + Math.random() * 0.72
+    }
+  } else {
+    p.kind = 1.0
+    p.size = 0.085 + Math.random() * 0.085
+    p.maxLife = 0.65 + Math.random() * 0.5
+    p.peakAlpha = 0.44 + Math.random() * 0.24
+    p.gravity = -(0.12 + Math.random() * 0.22)
+    p.vx = vx * 0.1 + (Math.random() - 0.5) * 0.28
+    p.vy = vy * 0.1 + 0.08 + Math.random() * 0.22
+    p.swayAmp = 0.12 + Math.random() * 0.18
+    p.swayFreq = 2.0 + Math.random() * 1.6
+    p.spin = 0
+    p.cMix = 0.55 + Math.random() * 0.43
+  }
+
+  trailPositions[idx * 3] = p.x
+  trailPositions[idx * 3 + 1] = p.y
+  trailPositions[idx * 3 + 2] = p.z
+  trailSizes[idx] = p.size * 0.82
+  trailAlphas[idx] = 0.01
+  trailAngles[idx] = p.angle
+  trailKinds[idx] = p.kind
+  trailColorMix[idx] = p.cMix
+
+  if (!wasActive) activeTrailCount++
+  if (trailPosAttr) trailPosAttr.needsUpdate = true
+  if (trailSizeAttr) trailSizeAttr.needsUpdate = true
+  if (trailAlphaAttr) trailAlphaAttr.needsUpdate = true
+  if (trailAngleAttr) trailAngleAttr.needsUpdate = true
+  if (trailKindAttr) trailKindAttr.needsUpdate = true
+  if (trailColorMixAttr) trailColorMixAttr.needsUpdate = true
+}
+
+function updateTrail(dt: number) {
+  if (activeTrailCount === 0) return
+
+  let alive = 0
+  const drag = Math.exp(-1.15 * dt)
+
+  for (let i = 0; i < TRAIL_COUNT; i++) {
+    const p = trailParticles[i]
+    if (!p || !p.active) continue
+
+    p.age += dt
+    if (p.age >= p.maxLife) {
+      p.active = false
+      trailAlphas[i] = 0
+      trailSizes[i] = 0
+      continue
+    }
+
+    const norm = p.age / p.maxLife
+    p.vx *= drag
+    p.vy *= drag
+    p.x += (p.vx + Math.sin(p.age * p.swayFreq + p.seed * 6.2831) * p.swayAmp) * dt
+    p.y += (p.vy - p.gravity) * dt
+    p.angle += p.spin * dt
+
+    const fadeIn = Math.min(1, norm / 0.12)
+    const fadeOut = Math.pow(Math.max(0, 1 - norm), 1.45)
+    const twinkle = p.kind > 0.5 ? 0.85 + 0.15 * Math.sin(p.age * 7.5 + p.seed * 20.0) : 1.0
+    const alpha = p.peakAlpha * fadeIn * fadeOut * twinkle
+    const scale = p.kind > 0.5 ? 0.72 + 0.28 * (1 - norm * 0.5) : 0.82 + 0.25 * fadeIn - norm * 0.16
+
+    trailPositions[i * 3] = p.x
+    trailPositions[i * 3 + 1] = p.y
+    trailPositions[i * 3 + 2] = p.z
+    trailSizes[i] = p.size * scale
+    trailAlphas[i] = alpha
+    trailAngles[i] = p.angle
+    alive++
+  }
+
+  activeTrailCount = alive
+  if (trailPosAttr) trailPosAttr.needsUpdate = true
+  if (trailSizeAttr) trailSizeAttr.needsUpdate = true
+  if (trailAlphaAttr) trailAlphaAttr.needsUpdate = true
+  if (trailAngleAttr) trailAngleAttr.needsUpdate = true
+}
 
 function buildGeometry(isCompact: boolean): THREE.BufferGeometry {
   const positions: number[] = []
@@ -391,7 +750,6 @@ function buildGeometry(isCompact: boolean): THREE.BufferGeometry {
 
     for (let i = 0; i < count; i++) {
       const t = i / (count - 1)
-      // Sculpted tapering raceme silhouette with organic S-curve
       const taper = Math.pow(1 - t, 0.85)
       const spread = (0.06 + taper * 0.22) * (0.55 + Math.random() * 0.7)
       const theta = Math.random() * Math.PI * 2
@@ -459,7 +817,7 @@ function buildGeometry(isCompact: boolean): THREE.BufferGeometry {
     pushParticle(x, y, z, size, cMix, 4.0, 0.05, 3.6)
   }
 
-  // Creamy peripheral bokeh orbs (no rings)
+  // Creamy peripheral bokeh orbs
   const bokehCount = Math.round(160 * density)
   for (let i = 0; i < bokehCount; i++) {
     const angle = Math.random() * Math.PI * 2
@@ -473,7 +831,7 @@ function buildGeometry(isCompact: boolean): THREE.BufferGeometry {
     pushParticle(x, y, z, size, cMix, 1.0, 0.16, 4.2)
   }
 
-  // Soft glowing pollen motes (fewer, calmer)
+  // Soft glowing pollen motes
   const sparkCount = Math.round(110 * density)
   for (let i = 0; i < sparkCount; i++) {
     const pocket = warmPockets[i % warmPockets.length]
@@ -516,14 +874,21 @@ function buildGeometry(isCompact: boolean): THREE.BufferGeometry {
 }
 
 function applyPalette(palette: CanopyPalette) {
-  if (!uniforms) return
   const colors = PALETTES[palette]
-  uniforms.uColBase.value.set(colors.base)
-  uniforms.uColMid.value.set(colors.mid)
-  uniforms.uColBright.value.set(colors.bright)
-  uniforms.uColWarm.value.set(colors.warm)
-  uniforms.uColAccent.value.set(colors.accent)
-  uniforms.uColHover.value.set(colors.hover)
+  if (uniforms) {
+    uniforms.uColBase.value.set(colors.base)
+    uniforms.uColMid.value.set(colors.mid)
+    uniforms.uColBright.value.set(colors.bright)
+    uniforms.uColWarm.value.set(colors.warm)
+    uniforms.uColAccent.value.set(colors.accent)
+    uniforms.uColHover.value.set(colors.hover)
+  }
+  if (trailUniforms) {
+    trailUniforms.uColMid.value.set(colors.mid)
+    trailUniforms.uColBright.value.set(colors.bright)
+    trailUniforms.uColWarm.value.set(colors.warm)
+    trailUniforms.uColAccent.value.set(colors.accent)
+  }
 }
 
 function handleResize() {
@@ -539,22 +904,98 @@ function handleResize() {
   camera.aspect = width / height
   camera.updateProjectionMatrix()
 
+  const maxPt = Math.min(hwMaxPointSize, 220 * dpr)
   uniforms.uAspect.value = width / height
   uniforms.uPixelRatio.value = dpr
-  uniforms.uMaxPointSize.value = Math.min(hwMaxPointSize, 220 * dpr)
+  uniforms.uMaxPointSize.value = maxPt
+
+  if (trailUniforms) {
+    trailUniforms.uPixelRatio.value = dpr
+    trailUniforms.uMaxPointSize.value = maxPt
+  }
 }
 
 function handlePointerMove(e: PointerEvent) {
   if (!containerRef.value || !canRender()) return
   const rect = containerRef.value.getBoundingClientRect()
   if (rect.width <= 0 || rect.height <= 0) return
-  mouseTarget.x = ((e.clientX - rect.left) / rect.width) * 2 - 1
-  mouseTarget.y = -((e.clientY - rect.top) / rect.height) * 2 + 1
+
+  const ndcX = ((e.clientX - rect.left) / rect.width) * 2 - 1
+  const ndcY = -((e.clientY - rect.top) / rect.height) * 2 + 1
+  mouseTarget.x = ndcX
+  mouseTarget.y = ndcY
+  if (mouseEnergy < 0.02) {
+    mouseSmooth.copy(mouseTarget)
+    didSnapPointer = true
+  }
   mouseEnergyTarget = 1
+
+  const mode = props.cursorEffect
+  if ((mode !== 'sakura' && mode !== 'pollen') || reducedMotion || e.pointerType === 'touch') {
+    return
+  }
+
+  const nowMs = performance.now()
+  if (!hasSpawnOrigin) {
+    lastSpawnX = e.clientX
+    lastSpawnY = e.clientY
+    lastSpawnTime = nowMs
+    trailSpawnDist = 0
+    hasSpawnOrigin = true
+    return
+  }
+
+  const dx = e.clientX - lastSpawnX
+  const dy = e.clientY - lastSpawnY
+  const segDist = Math.hypot(dx, dy)
+  if (segDist > 420) {
+    lastSpawnX = e.clientX
+    lastSpawnY = e.clientY
+    lastSpawnTime = nowMs
+    trailSpawnDist = 0
+    return
+  }
+
+  const stepPx = mode === 'sakura' ? 34 : 20
+  trailSpawnDist += segDist
+  const spawns = Math.min(4, Math.floor(trailSpawnDist / stepPx))
+
+  if (spawns > 0) {
+    trailSpawnDist = trailSpawnDist % stepPx
+    const segDt = Math.max(0.016, Math.min(0.12, (nowMs - lastSpawnTime) / 1000))
+    const prevNdcX = ((lastSpawnX - rect.left) / rect.width) * 2 - 1
+    const prevNdcY = -((lastSpawnY - rect.top) / rect.height) * 2 + 1
+    const worldVx = Math.max(-3.5, Math.min(3.5, ((ndcX - prevNdcX) * 2.8) / segDt))
+    const worldVy = Math.max(-3.0, Math.min(3.0, ((ndcY - prevNdcY) * 1.9) / segDt))
+    const scatter = mode === 'sakura' ? 0.08 : 0.14
+
+    for (let s = 1; s <= spawns; s++) {
+      const frac = s / spawns
+      const sampleNdcX = prevNdcX + (ndcX - prevNdcX) * frac
+      const sampleNdcY = prevNdcY + (ndcY - prevNdcY) * frac
+      const targetZ = 2.0 + Math.random() * 0.9
+      if (projectPointerToWorld(sampleNdcX, sampleNdcY, targetZ, spawnWorld)) {
+        spawnTrailParticle(
+          spawnWorld.x + (Math.random() - 0.5) * scatter,
+          spawnWorld.y + (Math.random() - 0.5) * scatter,
+          targetZ,
+          worldVx,
+          worldVy,
+          mode,
+        )
+      }
+    }
+  }
+
+  lastSpawnX = e.clientX
+  lastSpawnY = e.clientY
+  lastSpawnTime = nowMs
 }
 
 function handlePointerLeave() {
   mouseEnergyTarget = 0
+  hasSpawnOrigin = false
+  trailSpawnDist = 0
 }
 
 function canRender(): boolean {
@@ -581,23 +1022,42 @@ function tick(now: number) {
   const flyTarget = props.fly ? 1 : 0
   flyCurrent += (flyTarget - flyCurrent) * Math.min(1, dt * 2.1)
 
-  mouseSmooth.x += (mouseTarget.x - mouseSmooth.x) * Math.min(1, dt * 4.5)
-  mouseSmooth.y += (mouseTarget.y - mouseSmooth.y) * Math.min(1, dt * 4.5)
-  mouseEnergy += (mouseEnergyTarget - mouseEnergy) * Math.min(1, dt * 3.0)
+  const prevSmoothX = mouseSmooth.x
+  const prevSmoothY = mouseSmooth.y
+  const pointerFollow = 1 - Math.exp(-5.5 * dt)
+  const energyFollow = 1 - Math.exp(-3.4 * dt)
+  mouseSmooth.x += (mouseTarget.x - mouseSmooth.x) * pointerFollow
+  mouseSmooth.y += (mouseTarget.y - mouseSmooth.y) * pointerFollow
+  mouseEnergy += (mouseEnergyTarget - mouseEnergy) * energyFollow
 
-  const parallaxScale = reducedMotion ? 0 : 1
-  const mx = mouseEnergy > 0.01 ? mouseSmooth.x : 0
-  const my = mouseEnergy > 0.01 ? mouseSmooth.y : 0
+  if (didSnapPointer) {
+    mouseVel.set(0, 0)
+    didSnapPointer = false
+  } else if (dt > 0.001) {
+    const rawVx = Math.max(-2.4, Math.min(2.4, ((mouseSmooth.x - prevSmoothX) / dt) * mouseEnergy))
+    const rawVy = Math.max(-2.4, Math.min(2.4, ((mouseSmooth.y - prevSmoothY) / dt) * mouseEnergy))
+    const velFollow = 1 - Math.exp(-6.5 * dt)
+    mouseVel.x += (rawVx - mouseVel.x) * velFollow
+    mouseVel.y += (rawVy - mouseVel.y) * velFollow
+  }
 
-  camera.position.x = mx * 0.38 * parallaxScale
-  camera.position.y = 0.15 + my * 0.22 * parallaxScale
+  // Camera stays locked for all cursor modes to avoid fishbowl motion
+  camera.position.x = 0
+  camera.position.y = 0.15
   camera.position.z = 7.6 - flyCurrent * 1.15
-  camera.lookAt(mx * 0.1 * parallaxScale, -0.05 + my * 0.07 * parallaxScale, 0)
+  camera.lookAt(0, -0.05, 0)
+
+  const mode = props.cursorEffect
+  const activeCanopyCursor = !reducedMotion && (mode === 'wind' || mode === 'glow')
 
   uniforms.uTime.value = elapsed
   uniforms.uFly.value = flyCurrent
+  uniforms.uCursorMode.value = reducedMotion ? 0 : cursorModeValue(mode)
   uniforms.uMouse.value.copy(mouseSmooth)
-  uniforms.uMouseEnergy.value = mouseEnergy
+  uniforms.uMouseVel.value.copy(mode === 'wind' && !reducedMotion ? mouseVel : zeroVel)
+  uniforms.uMouseEnergy.value = activeCanopyCursor ? mouseEnergy : 0
+
+  updateTrail(dt)
 
   renderer.render(scene, camera)
 
@@ -630,6 +1090,8 @@ function handleVisibilityChange() {
   isPageVisible = !document.hidden
   if (!isPageVisible) {
     mouseEnergyTarget = 0
+    hasSpawnOrigin = false
+    trailSpawnDist = 0
   }
   syncLoopState()
 }
@@ -659,6 +1121,20 @@ watch(
     if (uniforms) {
       uniforms.uCenterMinAlpha.value = front ? 0.28 : 0.14
     }
+    if (trailUniforms) {
+      trailUniforms.uCenterMinAlpha.value = front ? 0.52 : 0.34
+    }
+  },
+)
+
+watch(
+  () => props.cursorEffect,
+  (next) => {
+    if (uniforms) {
+      uniforms.uCursorMode.value = reducedMotion ? 0 : cursorModeValue(next)
+    }
+    mouseVel.set(0, 0)
+    resetTrail()
   },
 )
 
@@ -702,7 +1178,9 @@ onMounted(() => {
     uAspect: { value: 16 / 9 },
     uFly: { value: props.fly ? 1 : 0 },
     uCenterMinAlpha: { value: props.overText ? 0.28 : 0.14 },
-    uMouse: { value: new THREE.Vector2(-2, -2) },
+    uCursorMode: { value: cursorModeValue(props.cursorEffect) },
+    uMouse: { value: new THREE.Vector2(0, 0) },
+    uMouseVel: { value: new THREE.Vector2(0, 0) },
     uMouseEnergy: { value: 0 },
     uColBase: { value: new THREE.Color(initialColors.base) },
     uColMid: { value: new THREE.Color(initialColors.mid) },
@@ -723,7 +1201,50 @@ onMounted(() => {
   })
 
   points = new THREE.Points(geometry, material)
+  points.renderOrder = 1
   scene.add(points)
+
+  // Dedicated cursor trail layer (sakura petals & pollen specks)
+  trailGeometry = new THREE.BufferGeometry()
+  trailPosAttr = new THREE.BufferAttribute(trailPositions, 3).setUsage(THREE.DynamicDrawUsage)
+  trailSizeAttr = new THREE.BufferAttribute(trailSizes, 1).setUsage(THREE.DynamicDrawUsage)
+  trailAlphaAttr = new THREE.BufferAttribute(trailAlphas, 1).setUsage(THREE.DynamicDrawUsage)
+  trailAngleAttr = new THREE.BufferAttribute(trailAngles, 1).setUsage(THREE.DynamicDrawUsage)
+  trailKindAttr = new THREE.BufferAttribute(trailKinds, 1).setUsage(THREE.DynamicDrawUsage)
+  trailColorMixAttr = new THREE.BufferAttribute(trailColorMix, 1).setUsage(THREE.DynamicDrawUsage)
+
+  trailGeometry.setAttribute('position', trailPosAttr)
+  trailGeometry.setAttribute('aSize', trailSizeAttr)
+  trailGeometry.setAttribute('aAlpha', trailAlphaAttr)
+  trailGeometry.setAttribute('aAngle', trailAngleAttr)
+  trailGeometry.setAttribute('aKind', trailKindAttr)
+  trailGeometry.setAttribute('aColorMix', trailColorMixAttr)
+
+  const nextTrailUniforms: TrailUniforms = {
+    uPixelRatio: { value: dpr },
+    uMaxPointSize: { value: Math.min(hwMaxPointSize, 220 * dpr) },
+    uCenterMinAlpha: { value: props.overText ? 0.52 : 0.34 },
+    uColMid: { value: new THREE.Color(initialColors.mid) },
+    uColBright: { value: new THREE.Color(initialColors.bright) },
+    uColWarm: { value: new THREE.Color(initialColors.warm) },
+    uColAccent: { value: new THREE.Color(initialColors.accent) },
+  }
+  trailUniforms = nextTrailUniforms
+
+  trailMaterial = new THREE.ShaderMaterial({
+    vertexShader: TRAIL_VERTEX_SHADER,
+    fragmentShader: TRAIL_FRAGMENT_SHADER,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: THREE.NormalBlending,
+    uniforms: nextTrailUniforms,
+  })
+
+  trailPoints = new THREE.Points(trailGeometry, trailMaterial)
+  trailPoints.frustumCulled = false
+  trailPoints.renderOrder = 2
+  scene.add(trailPoints)
 
   handleResize()
   if (typeof ResizeObserver !== 'undefined') {
@@ -737,6 +1258,9 @@ onMounted(() => {
   window.addEventListener('pointerleave', handlePointerLeave)
 
   reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  if (reducedMotion && uniforms) {
+    uniforms.uCursorMode.value = 0
+  }
   isPageVisible = !document.hidden
   isInViewport = true
   isContextLost = false
@@ -771,8 +1295,12 @@ onBeforeUnmount(() => {
   window.removeEventListener('pointerleave', handlePointerLeave)
 
   if (points && scene) scene.remove(points)
+  if (trailPoints && scene) scene.remove(trailPoints)
   geometry?.dispose()
   material?.dispose()
+  trailGeometry?.dispose()
+  trailMaterial?.dispose()
+
   if (renderer) {
     renderer.domElement.removeEventListener('webglcontextlost', handleContextLost)
     renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored)
@@ -789,6 +1317,16 @@ onBeforeUnmount(() => {
   material = null
   uniforms = null
   points = null
+  trailGeometry = null
+  trailMaterial = null
+  trailUniforms = null
+  trailPoints = null
+  trailPosAttr = null
+  trailSizeAttr = null
+  trailAlphaAttr = null
+  trailAngleAttr = null
+  trailKindAttr = null
+  trailColorMixAttr = null
 })
 </script>
 

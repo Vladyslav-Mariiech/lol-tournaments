@@ -7,8 +7,15 @@ import { useNotificationsStore } from '@/stores/notifications'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import { resolveApiError } from '@/utils/apiError'
 import AdminTournamentModal, { type AdminTournamentItem } from '@/components/admin/AdminTournamentModal.vue'
+import type { CanopyCursorEffect, CanopyPalette } from '@/components/effects/CanopyParticles.vue'
+import {
+  DEFAULT_HOME_EFFECTS,
+  fetchHomeEffects,
+  updateHomeEffects,
+  type HomeEffectsSettings,
+} from '@/utils/homeEffects'
 
-type AdminTab = 'tournaments' | 'users' | 'audit'
+type AdminTab = 'tournaments' | 'users' | 'audit' | 'appearance'
 type AuditCategory = 'all' | 'tournaments' | 'roles' | 'accounts'
 type UserPrimaryRole = 'ROLE_OWNER' | 'ROLE_ADMIN' | 'ROLE_ORGANIZER' | 'ROLE_USER'
 
@@ -85,6 +92,57 @@ const editingTournament = ref<AdminTournament | null>(null)
 // Delete confirmation modal
 const deleteTarget = ref<AdminTournament | null>(null)
 const isDeletingTournament = ref(false)
+
+// Home appearance settings (OWNER only)
+const homeEffects = ref<HomeEffectsSettings>({ ...DEFAULT_HOME_EFFECTS })
+const isLoadingEffects = ref(false)
+const isSavingEffects = ref(false)
+
+const CURSOR_EFFECT_OPTIONS: Array<{ value: CanopyCursorEffect; label: string }> = [
+  { value: 'off', label: 'Выкл' },
+  { value: 'sakura', label: 'Сакура' },
+  { value: 'pollen', label: 'Пыльца' },
+  { value: 'wind', label: 'Ветер' },
+  { value: 'glow', label: 'Свечение' },
+]
+
+const PALETTE_OPTIONS: Array<{ value: CanopyPalette; label: string }> = [
+  { value: 'crimson', label: 'Crimson' },
+  { value: 'lilac', label: 'Lilac' },
+]
+
+async function fetchAppearanceSettings() {
+  isLoadingEffects.value = true
+  try {
+    homeEffects.value = await fetchHomeEffects()
+  } finally {
+    isLoadingEffects.value = false
+  }
+}
+
+async function saveAppearanceSettings() {
+  isSavingEffects.value = true
+  try {
+    homeEffects.value = await updateHomeEffects(homeEffects.value)
+    showToast('success', 'Оформление главной обновлено для всех пользователей')
+  } catch (e) {
+    showToast('error', e instanceof Error ? e.message : t('adminPanel.errors.saveFailed'))
+  } finally {
+    isSavingEffects.value = false
+  }
+}
+
+async function resetAppearanceSettings() {
+  isSavingEffects.value = true
+  try {
+    homeEffects.value = await updateHomeEffects({ reset: true })
+    showToast('success', 'Настройки главной сброшены на дефолт')
+  } catch (e) {
+    showToast('error', e instanceof Error ? e.message : t('adminPanel.errors.saveFailed'))
+  } finally {
+    isSavingEffects.value = false
+  }
+}
 
 function showToast(type: 'success' | 'error', text: string) {
   if (type === 'success') notifications.success(text)
@@ -174,6 +232,7 @@ function switchTab(tab: AdminTab) {
   if (tab === 'tournaments') fetchTournaments()
   else if (tab === 'users') fetchUsers()
   else if (tab === 'audit') fetchAuditLogs()
+  else if (tab === 'appearance') fetchAppearanceSettings()
 }
 
 watch(hideBots, () => {
@@ -388,6 +447,8 @@ function formatAuditDetails(log: AuditLogEntry): string {
       const rank = d.rank ? ` • ${String(d.rank)}` : ''
       return `${riotId}${region}${rank}`.trim() || '—'
     }
+    case 'SITE_HOME_EFFECTS_UPDATE':
+      return `Курсор: ${String(d.cursorEffect ?? 'off')} • Палитра: ${String(d.palette ?? 'crimson')} • Арт: ${d.showArt ? 'вкл' : 'выкл'}`
     default:
       return JSON.stringify(d)
   }
@@ -460,6 +521,17 @@ onMounted(async () => {
             @click="switchTab('audit')"
           >
             <span>{{ $t('adminPanel.tabs.audit') }}</span>
+          </button>
+
+          <button
+            v-if="authStore.isOwner"
+            type="button"
+            class="sidebar-item"
+            :class="{ active: activeTab === 'appearance' }"
+            @click="switchTab('appearance')"
+          >
+            <span>Оформление главной</span>
+            <span class="sidebar-count">OWNER</span>
           </button>
         </nav>
       </aside>
@@ -830,6 +902,106 @@ onMounted(async () => {
                 </tr>
               </tbody>
             </table>
+          </div>
+        </section>
+        <!-- TAB 4: HOME APPEARANCE (OWNER ONLY) -->
+        <section
+          v-if="activeTab === 'appearance' && authStore.isOwner"
+          class="panel-card appearance-card"
+        >
+          <div class="toolbar">
+            <div>
+              <div class="cell-title">Эффекты и фон главной страницы</div>
+              <div class="cell-sub">
+                Изменения сохраняются в базе и применяются для всех посетителей сайта.
+              </div>
+            </div>
+            <router-link to="/" class="btn-ghost">Открыть главную ↗</router-link>
+          </div>
+
+          <div v-if="isLoadingEffects" class="empty-state">Загрузка настроек...</div>
+
+          <div v-else class="appearance-body">
+            <div class="appearance-group">
+              <div class="appearance-label">Эффект курсора</div>
+              <div class="appearance-options">
+                <button
+                  v-for="opt in CURSOR_EFFECT_OPTIONS"
+                  :key="opt.value"
+                  type="button"
+                  class="filter-pill"
+                  :class="{ active: homeEffects.cursorEffect === opt.value }"
+                  @click="homeEffects.cursorEffect = opt.value"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
+
+            <div class="appearance-group">
+              <div class="appearance-label">Палитра частиц и фона</div>
+              <div class="appearance-options">
+                <button
+                  v-for="opt in PALETTE_OPTIONS"
+                  :key="opt.value"
+                  type="button"
+                  class="filter-pill"
+                  :class="{ active: homeEffects.palette === opt.value }"
+                  @click="homeEffects.palette = opt.value"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
+
+            <div class="appearance-group">
+              <div class="appearance-label">Параметры сцены</div>
+              <div class="appearance-options">
+                <button
+                  type="button"
+                  class="filter-pill"
+                  :class="{ active: homeEffects.showArt }"
+                  @click="homeEffects.showArt = !homeEffects.showArt"
+                >
+                  Фоновый арт: {{ homeEffects.showArt ? 'вкл' : 'выкл' }}
+                </button>
+                <button
+                  type="button"
+                  class="filter-pill"
+                  :class="{ active: homeEffects.overText }"
+                  @click="homeEffects.overText = !homeEffects.overText"
+                >
+                  Слой частиц: {{ homeEffects.overText ? 'поверх текста' : 'за текстом' }}
+                </button>
+                <button
+                  type="button"
+                  class="filter-pill"
+                  :class="{ active: homeEffects.fly }"
+                  @click="homeEffects.fly = !homeEffects.fly"
+                >
+                  Режим: {{ homeEffects.fly ? 'пролёт' : 'обычный' }}
+                </button>
+              </div>
+            </div>
+
+            <div class="appearance-actions">
+              <button
+                type="button"
+                class="btn-primary"
+                :disabled="isSavingEffects"
+                @click="saveAppearanceSettings"
+              >
+                {{ isSavingEffects ? 'Сохранение...' : 'Сохранить для всех' }}
+              </button>
+              <button
+                type="button"
+                class="btn-ghost"
+                :disabled="isSavingEffects"
+                @click="resetAppearanceSettings"
+              >
+                Сбросить на дефолт
+              </button>
+            </div>
           </div>
         </section>
       </main>
@@ -2007,5 +2179,40 @@ onMounted(async () => {
   .audit-wrap .audit-badge {
     white-space: normal;
   }
+}
+
+.appearance-body {
+  padding: 20px 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.appearance-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.appearance-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #9ca3af;
+}
+
+.appearance-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.appearance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 </style>
