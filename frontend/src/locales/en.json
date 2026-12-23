@@ -217,7 +217,7 @@
       "checkinPoolActive": "Check-in active: {confirmed} of {total} registrations in main draft pool",
       "checkinStandbyCount": "Standby: {count}",
       "resetAutoCaptains": "Auto-pick",
-      "manualCaptainHint": "Click any player in the pool on the right to manually assign or swap captains.",
+      "manualCaptainHint": "Click any player in the pool in the roster to manually assign or swap captains.",
       "removeCaptainHint": "Remove captain",
       "assignedCaptainChip": "Assigned Captain",
       "standbySectionTitle": "Outside Main Pool / Standby ({count})",

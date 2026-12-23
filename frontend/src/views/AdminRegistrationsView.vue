@@ -1287,7 +1287,7 @@ onUnmounted(() => {
                 />
               </td>
 
-              <td>
+              <td class="col-player">
                 <div class="player-cell-inner">
                   <div v-if="isBot(reg)" class="bot-avatar">BOT</div>
                   <img
@@ -1331,7 +1331,7 @@ onUnmounted(() => {
                 </div>
               </td>
 
-              <td>
+              <td class="col-flags">
                 <div v-if="getAuditFlags(reg).length > 0" class="flags-cluster">
                   <span
                     v-for="flag in getAuditFlags(reg)"
@@ -1348,7 +1348,7 @@ onUnmounted(() => {
                 </span>
               </td>
 
-              <td>
+              <td class="col-roles">
                 <div v-if="reg.stats?.mainRoles?.length" class="role-pair">
                   <span
                     v-for="(role, idx) in reg.stats.mainRoles.slice(0, 2)"
@@ -1369,7 +1369,7 @@ onUnmounted(() => {
                 <span v-else class="muted-dash">—</span>
               </td>
 
-              <td @click.stop>
+              <td class="col-rank" @click.stop>
                 <select
                   v-if="editingRankRowId === reg.id"
                   class="rank-select"
@@ -1401,7 +1401,7 @@ onUnmounted(() => {
                 </button>
               </td>
 
-              <td v-if="isBudgetMode" @click.stop>
+              <td v-if="isBudgetMode" class="col-cost" @click.stop>
                 <div v-if="editingCostRowId === reg.id" class="cost-inline-editor">
                   <button
                     type="button"
@@ -1448,7 +1448,7 @@ onUnmounted(() => {
                 </button>
               </td>
 
-              <td @click.stop>
+              <td class="col-status" @click.stop>
                 <div class="status-pills-cell">
                   <button
                     type="button"
@@ -3390,5 +3390,195 @@ onUnmounted(() => {
 
 .tool-btn.compact.checkin-standby:hover:not(:disabled) {
   background: rgba(245, 158, 11, 0.12);
+}
+
+/* mobile-responsive: admin registrations */
+@media (max-width: 680px) {
+  /* Pool role balance header */
+  .health-head {
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 10px;
+  }
+
+  .health-hint {
+    flex: 0 0 100%;
+    text-align: left;
+  }
+
+  /* Filter toolbar & full-width search */
+  .filter-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .toolbar-right {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .search-input {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 100%;
+    box-sizing: border-box;
+    font-size: 12.5px;
+  }
+
+  /* Registrations table -> compact cards */
+  .table-wrapper {
+    overflow-x: visible;
+  }
+
+  .registrations-table,
+  .registrations-table tbody {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .registrations-table thead {
+    display: none;
+  }
+
+  .registrations-table tbody tr.roster-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .registrations-table tbody tr.roster-row:last-child {
+    border-bottom: 0;
+  }
+
+  .registrations-table tbody tr.roster-row td {
+    padding: 0;
+    border: 0;
+    width: auto;
+    min-width: 0;
+    height: auto;
+    text-align: left;
+  }
+
+  .registrations-table tbody tr.roster-row td.col-check {
+    order: 1;
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+  }
+
+  .registrations-table tbody tr.roster-row td.col-player {
+    order: 2;
+    flex: 1 1 calc(100% - 34px);
+    min-width: 0;
+  }
+
+  .registrations-table tbody tr.roster-row .player-cell-inner {
+    min-width: 0;
+    gap: 9px;
+  }
+
+  .registrations-table tbody tr.roster-row .user-info {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .registrations-table tbody tr.roster-row .name-row {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .registrations-table tbody tr.roster-row .riot-id-copy-btn {
+    max-width: 100%;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .registrations-table tbody tr.roster-row td.col-flags {
+    order: 3;
+    flex: 0 0 auto;
+    max-width: 100%;
+  }
+
+  .registrations-table tbody tr.roster-row td.col-flags:has(.flags-cluster) {
+    flex: 0 0 100%;
+  }
+
+  .registrations-table tbody tr.roster-row td.col-flags:not(:has(.flags-cluster)) {
+    display: none;
+  }
+
+  .registrations-table tbody tr.roster-row .flags-cluster {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .registrations-table tbody tr.roster-row .audit-pill {
+    white-space: normal;
+    max-width: 100%;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+
+  .registrations-table tbody tr.roster-row td.col-roles {
+    order: 4;
+    flex: 0 0 auto;
+  }
+
+  .registrations-table tbody tr.roster-row td.col-rank {
+    order: 5;
+    flex: 0 1 auto;
+  }
+
+  .registrations-table tbody tr.roster-row td.col-cost {
+    order: 6;
+    flex: 0 0 auto;
+  }
+
+  .registrations-table tbody tr.roster-row td.col-status {
+    order: 7;
+    flex: 1 1 180px;
+  }
+
+  .registrations-table tbody tr.roster-row .status-pills-cell {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .registrations-table tbody tr.roster-row td.col-actions {
+    order: 8;
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
+  .registrations-table tbody tr.roster-row .row-actions-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  /* Touch devices have no hover — keep row actions and rank caret visible */
+  .registrations-table tbody tr.roster-row .hover-action-btn,
+  .registrations-table tbody tr.roster-row .hover-action-pill,
+  .registrations-table tbody tr.roster-row .inspect-btn {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+  }
+
+  .registrations-table tbody tr.roster-row .edit-caret {
+    opacity: 0.7;
+    visibility: visible;
+  }
 }
 </style>

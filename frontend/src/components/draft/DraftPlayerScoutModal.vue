@@ -262,6 +262,7 @@ function formatQueueRank(
             alt=""
             class="dossier-splash-bg"
             aria-hidden="true"
+            decoding="async"
             @error="handleSplashError"
           />
           <div class="dossier-splash-vignette" aria-hidden="true"></div>
@@ -302,7 +303,7 @@ function formatQueueRank(
                 </h3>
                 <div class="banner-tag-row">
                   <span v-if="parsedName.tag" class="banner-tag">{{ parsedName.tag }}</span>
-                  <span v-if="player.region" class="banner-region">{{ player.region }}</span>
+                  <span v-if="player.region" class="banner-region">{{ player.region.toUpperCase().replace(/^EUN1$/, 'EUNE').replace(/^([A-Z]+)1$/, '$1') }}</span>
                 </div>
 
                 <div class="banner-rank-title" :class="`r-${player.tierSlug}`">
@@ -1187,8 +1188,29 @@ function formatQueueRank(
   opacity: 0;
 }
 
+/* mobile-responsive: scrollable dossier modal */
 @media (max-width: 860px) {
+  .lol-dossier-backdrop {
+    padding: 12px;
+  }
+  .lol-dossier-window {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+  }
+  .dossier-close-btn {
+    top: 12px;
+    right: 12px;
+  }
   .dossier-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     grid-template-columns: 1fr;
   }
   .dossier-left-banner {
@@ -1196,10 +1218,147 @@ function formatQueueRank(
     border-bottom: 1px solid rgba(200, 170, 110, 0.25);
   }
   .stage-hero-header {
-    min-height: 36px;
+    min-height: 0;
+    padding-right: 0;
   }
   .dossier-top-panels {
     grid-template-columns: 1fr;
+  }
+}
+
+/* mobile-responsive: scout layout & emblems */
+@media (max-width: 680px) {
+  .dossier-left-banner {
+    padding: 20px 16px 16px;
+  }
+
+  .banner-avatar-wrap {
+    margin: 12px 0 8px;
+  }
+
+  .dossier-right-stage {
+    padding: 14px 14px 18px;
+    gap: 12px;
+  }
+
+  .emblems-shelf {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 10px;
+    padding: 6px 2px 2px;
+  }
+
+  .emblem-slot {
+    justify-content: flex-start;
+  }
+
+  .emblem-head {
+    min-height: 20px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    line-height: 1.2;
+  }
+
+  .emblem-sub,
+  .emblem-big-num {
+    min-height: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.2;
+  }
+
+  .emblem-crest,
+  .mastery-emblem-crest {
+    margin-top: 6px;
+  }
+
+  .emblems-shelf > .emblem-slot:last-child {
+    grid-column: 1 / -1;
+    padding-top: 4px;
+  }
+
+  .emblems-shelf > .emblem-slot:last-child .emblem-head {
+    min-height: 0;
+  }
+
+  .dossier-actions-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .external-scouts {
+    width: 100%;
+    gap: 6px;
+  }
+
+  .scout-link-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 8px 10px;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .draft-cta-wrap {
+    width: 100%;
+    text-align: center;
+  }
+
+  .dossier-pick-btn {
+    width: 100%;
+    justify-content: center;
+  }
+}
+
+/* mobile-responsive: scout modal GPU perf */
+@media (max-width: 860px) {
+  .lol-dossier-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(4, 4, 9, 0.92);
+  }
+
+  .lol-dossier-window {
+    box-shadow:
+      0 12px 32px rgba(0, 0, 0, 0.72),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    contain: layout paint;
+  }
+
+  .dossier-splash-bg {
+    filter: none;
+    transform: translateZ(0);
+  }
+
+  .dossier-left-banner {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: linear-gradient(180deg, rgba(11, 14, 26, 0.92) 0%, rgba(8, 10, 19, 0.96) 100%);
+  }
+
+  .dossier-close-btn {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(10, 12, 22, 0.94);
+  }
+
+  .emblem-crest {
+    filter: none;
+  }
+
+  /* mobile-responsive: scout panels blur off */
+  .featured-splash-tag {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(10, 12, 22, 0.9);
+  }
+
+  .hex-panel {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(11, 13, 23, 0.9);
   }
 }
 </style>
