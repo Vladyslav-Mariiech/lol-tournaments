@@ -901,4 +901,29 @@ onBeforeUnmount(revokeObjectPreview)
 .rules-textarea:focus {
   border-color: var(--accent-primary);
 }
+
+/* mobile-responsive: tournament modal GPU perf */
+@media (max-width: 860px) {
+  .modal-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(5, 4, 10, 0.92);
+  }
+
+  .modal-box {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  }
+}
+
+@media (max-width: 600px) {
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal-box {
+    padding: 16px;
+  }
+}
 </style>

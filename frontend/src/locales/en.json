@@ -412,7 +412,10 @@
       "closed": "Closed",
       "drafting": "Drafting",
       "completed": "Completed",
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "active": "Active",
+      "draft": "Draft",
+      "checkin": "Check-in"
     },
     "users": {
       "searchPlaceholder": "Search by Discord name, ID, or Riot ID...",

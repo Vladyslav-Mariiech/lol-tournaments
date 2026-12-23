@@ -412,7 +412,10 @@
       "closed": "Закрыта",
       "drafting": "Драфт",
       "completed": "Завершён",
-      "cancelled": "Отменён"
+      "cancelled": "Отменён",
+      "active": "Идёт",
+      "draft": "Драфт",
+      "checkin": "Чек-ин"
     },
     "users": {
       "searchPlaceholder": "Поиск по Discord нику, ID или Riot ID...",

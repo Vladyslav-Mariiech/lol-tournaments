@@ -299,7 +299,10 @@ async function unlinkAccount(targetUser: AdminUser, account: UserRiotAccount) {
 function statusBadgeClass(status: string): string {
   switch (status) {
     case 'registration':
+    case 'active':
       return 'status-open'
+    case 'checkin':
+    case 'draft':
     case 'drafting':
       return 'status-draft'
     case 'completed':
@@ -554,7 +557,7 @@ onMounted(async () => {
             {{ $t('adminPanel.tournaments.empty') }}
           </div>
 
-          <div v-else class="table-wrap">
+          <div v-else class="table-wrap tournaments-wrap">
             <table class="admin-table">
               <thead>
                 <tr>
@@ -595,11 +598,11 @@ onMounted(async () => {
                   </td>
                   <td>
                     <span class="status-pill" :class="statusBadgeClass(item.status)">
-                      {{ $t(`adminPanel.statuses.${item.status}`) }}
+                      {{ $te(`adminPanel.statuses.${item.status}`) ? $t(`adminPanel.statuses.${item.status}`) : item.status }}
                     </span>
                   </td>
-                  <td class="mono">{{ item.registeredTeams }} / {{ item.maxTeams }}</td>
-                  <td class="muted">{{ item.startDateDisplay || '—' }}</td>
+                  <td class="mono" :data-label="$t('adminPanel.tournaments.colSlots')">{{ item.registeredTeams }} / {{ item.maxTeams }}</td>
+                  <td class="muted" :data-label="$t('adminPanel.tournaments.colStart')">{{ item.startDateDisplay || '—' }}</td>
                   <td>
                     <div class="row-actions">
                       <button type="button" class="btn-ghost" @click="openEditModal(item)">
@@ -675,7 +678,7 @@ onMounted(async () => {
             {{ $t('adminPanel.users.empty') }}
           </div>
 
-          <div v-else class="table-wrap">
+          <div v-else class="table-wrap users-wrap">
             <table class="admin-table">
               <thead>
                 <tr>
@@ -723,7 +726,7 @@ onMounted(async () => {
                       </div>
                     </div>
                   </td>
-                  <td class="mono">{{ u.registrationsCount }}</td>
+                  <td class="mono" :data-label="$t('adminPanel.users.colRegs')">{{ u.registrationsCount }}</td>
                   <td>
                     <span v-if="getUserPrimaryRole(u) === 'ROLE_OWNER'" class="role-badge owner">OWNER</span>
                     <span v-else-if="getUserPrimaryRole(u) === 'ROLE_ADMIN'" class="role-badge admin">ADMIN</span>
@@ -799,7 +802,7 @@ onMounted(async () => {
             {{ $t('adminPanel.audit.empty') }}
           </div>
 
-          <div v-else class="table-wrap">
+          <div v-else class="table-wrap audit-wrap">
             <table class="admin-table">
               <thead>
                 <tr>
@@ -1683,6 +1686,326 @@ onMounted(async () => {
 @media (max-width: 640px) {
   .field-row {
     grid-template-columns: 1fr;
+  }
+}
+
+/* mobile-responsive: admin panel cards & layout */
+@media (max-width: 860px) {
+  .modal-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(5, 4, 10, 0.9);
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-shell {
+    padding: 12px 12px 36px;
+    gap: 12px;
+  }
+
+  .admin-main,
+  .panel-card {
+    min-width: 0;
+  }
+
+  .sidebar-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px;
+  }
+
+  .sidebar-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sidebar-item {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+
+  .admin-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .page-title {
+    font-size: 24px;
+  }
+
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .kpi-card {
+    padding: 12px;
+    min-width: 0;
+  }
+
+  .kpi-value {
+    font-size: 22px;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+  }
+
+  .kpi-sub {
+    font-size: 11px;
+  }
+
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .search-input {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+    box-sizing: border-box;
+  }
+
+  .filter-pills {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .filter-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-pill {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .tournaments-wrap,
+  .users-wrap,
+  .audit-wrap {
+    overflow-x: visible;
+  }
+
+  .tournaments-wrap .admin-table,
+  .tournaments-wrap .admin-table tbody,
+  .users-wrap .admin-table,
+  .users-wrap .admin-table tbody,
+  .audit-wrap .admin-table,
+  .audit-wrap .admin-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .tournaments-wrap .admin-table thead,
+  .users-wrap .admin-table thead,
+  .audit-wrap .admin-table thead {
+    display: none;
+  }
+
+  .tournaments-wrap .admin-table td,
+  .users-wrap .admin-table td,
+  .audit-wrap .admin-table td {
+    display: block;
+    padding: 0;
+    border-bottom: none;
+    min-width: 0;
+  }
+
+  .tournaments-wrap .admin-table td[data-label]::before,
+  .users-wrap .admin-table td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: #7c8392;
+    font-family: inherit;
+    font-weight: 500;
+  }
+
+  /* Tournaments cards */
+  .tournaments-wrap .admin-table tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 14px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .tournaments-wrap .admin-table tbody tr:last-child,
+  .users-wrap .admin-table tbody tr:last-child,
+  .audit-wrap .admin-table tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(2) {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(1) {
+    order: 2;
+    font-size: 12px;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(3) {
+    order: 3;
+    justify-self: start;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(4) {
+    order: 4;
+    justify-self: end;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(5) {
+    order: 5;
+    grid-column: 1 / 3;
+    font-size: 12.5px;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(6) {
+    order: 6;
+    justify-self: end;
+    text-align: right;
+    font-size: 12px;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(7) {
+    order: 7;
+    grid-column: 1 / -1;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .tournaments-wrap .tournament-name-cell > div {
+    min-width: 0;
+  }
+
+  .tournaments-wrap .cell-title {
+    overflow-wrap: anywhere;
+  }
+
+  .tournaments-wrap .row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tournaments-wrap .row-actions .btn-ghost,
+  .tournaments-wrap .row-actions .btn-danger-ghost {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  /* Users cards */
+  .users-wrap .admin-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .users-wrap .admin-table td:nth-child(1) {
+    order: 1;
+  }
+
+  .users-wrap .admin-table td:nth-child(4) {
+    order: 2;
+    justify-self: end;
+  }
+
+  .users-wrap .admin-table td:nth-child(2) {
+    order: 3;
+    grid-column: 1 / -1;
+  }
+
+  .users-wrap .admin-table td:nth-child(3) {
+    order: 4;
+    font-size: 12.5px;
+  }
+
+  .users-wrap .admin-table td:nth-child(5) {
+    order: 5;
+    justify-self: end;
+    max-width: 100%;
+  }
+
+  .users-wrap .user-cell > div {
+    min-width: 0;
+  }
+
+  .users-wrap .cell-sub.mono {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .users-wrap .accounts-list {
+    width: 100%;
+  }
+
+  .users-wrap .account-chip {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 6px 8px;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+  }
+
+  .users-wrap .chip-unlink {
+    margin-left: auto;
+    padding: 2px 6px;
+  }
+
+  .users-wrap .role-select {
+    max-width: 100%;
+    font-size: 12px;
+  }
+
+  /* Audit cards */
+  .audit-wrap .admin-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .audit-wrap .admin-table td:nth-child(2) {
+    order: 1;
+    overflow-wrap: anywhere;
+  }
+
+  .audit-wrap .admin-table td:nth-child(1) {
+    order: 2;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .audit-wrap .admin-table td:nth-child(3) {
+    order: 3;
+    grid-column: 1 / -1;
+  }
+
+  .audit-wrap .admin-table td:nth-child(4) {
+    order: 4;
+    grid-column: 1 / -1;
+    max-width: none;
+    overflow-wrap: anywhere;
+  }
+
+  .audit-wrap .audit-badge {
+    white-space: normal;
   }
 }
 </style>
