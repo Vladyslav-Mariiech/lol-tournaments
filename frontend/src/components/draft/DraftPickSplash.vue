@@ -454,4 +454,61 @@ function dismiss() {
   opacity: 0;
   transform: translateY(18px) scale(0.97);
 }
+
+/* mobile-responsive: pick splash toast */
+@media (max-width: 680px) {
+  .broadcast-dock,
+  .broadcast-dock.with-pool {
+    padding: 0 12px;
+    bottom: 12px;
+  }
+
+  .broadcast-pill {
+    width: 100%;
+    max-width: 100%;
+    gap: 10px;
+    padding: 10px 12px 12px;
+    box-sizing: border-box;
+  }
+
+  .pill-body {
+    flex: 1;
+  }
+
+  .pill-top {
+    flex-wrap: wrap;
+    white-space: normal;
+    overflow: visible;
+    gap: 2px 6px;
+    font-size: 9.5px;
+    letter-spacing: 0.08em;
+    line-height: 1.3;
+  }
+
+  .pill-sep {
+    display: none;
+  }
+
+  .pill-team {
+    flex: 0 0 100%;
+    overflow-wrap: anywhere;
+  }
+
+  .pill-main {
+    gap: 4px 6px;
+  }
+
+  .pill-nick {
+    font-size: 14px;
+  }
+
+  .pill-tag {
+    margin-left: 0;
+  }
+
+  .pill-cost {
+    padding: 4px 8px;
+    font-size: 10.5px;
+  }
+}
 </style>

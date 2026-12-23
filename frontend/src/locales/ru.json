@@ -217,7 +217,7 @@
       "checkinPoolActive": "Check-in активен: в основном пуле драфта {confirmed} из {total} заявок",
       "checkinStandbyCount": "В резерве: {count}",
       "resetAutoCaptains": "Автоподбор",
-      "manualCaptainHint": "Кликните по игроку в пуле справа, чтобы назначить или заменить капитана вручную.",
+      "manualCaptainHint": "Кликните по игроку в пуле участников, чтобы назначить или заменить капитана вручную.",
       "removeCaptainHint": "Убрать из капитанов",
       "assignedCaptainChip": "Капитан слота",
       "standbySectionTitle": "Вне основного пула / Резерв ({count})",
@@ -412,7 +412,10 @@
       "closed": "Закрыта",
       "drafting": "Драфт",
       "completed": "Завершён",
-      "cancelled": "Отменён"
+      "cancelled": "Отменён",
+      "active": "Идёт",
+      "draft": "Драфт",
+      "checkin": "Чек-ин"
     },
     "users": {
       "searchPlaceholder": "Поиск по Discord нику, ID или Riot ID...",

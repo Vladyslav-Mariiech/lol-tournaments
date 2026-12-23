@@ -773,7 +773,7 @@ function moveSeed(index: number, delta: -1 | 1) {
               </div>
               <div class="lp-sub">
                 <span>{{ player.lolRank.split(' (')[0] }}</span>
-                <span v-if="player.region">· {{ player.region }}</span>
+                <span v-if="player.region" class="lp-region-tag">· {{ player.region.toUpperCase().replace(/^EUN1$/, 'EUNE').replace(/^([A-Z]+)1$/, '$1') }}</span>
               </div>
             </div>
             <div v-if="draftMode === 'budget'" class="lp-cost-pill">
@@ -2247,6 +2247,174 @@ function moveSeed(index: number, delta: -1 | 1) {
 
   .captains-slots-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+.lp-region-tag {
+  margin-left: 4px;
+}
+
+/* mobile-responsive: draft lobby setup */
+@media (max-width: 680px) {
+  /* Phase 01: captain preview cards -> 2 lines without name truncation */
+  .cap-slot-card:not(.empty) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+  }
+
+  .cap-slot-card:not(.empty) > :first-child {
+    order: 1;
+    flex: 0 0 auto;
+  }
+
+  .cap-slot-card:not(.empty) .cap-slot-info {
+    order: 2;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .cap-slot-card:not(.empty) .cap-slot-name {
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: anywhere;
+    line-height: 1.25;
+  }
+
+  .cap-slot-card:not(.empty) .slot-remove-btn {
+    order: 3;
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+
+  .cap-slot-card:not(.empty) .cap-slot-budget {
+    order: 4;
+    flex: 0 0 100%;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px 10px;
+    padding-top: 7px;
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    text-align: left;
+  }
+
+  .cap-slot-card:not(.empty) .cap-cost-line,
+  .cap-slot-card:not(.empty) .cap-left-line {
+    text-align: left;
+  }
+
+  .econ-chip {
+    max-width: 100%;
+    line-height: 1.35;
+    border-radius: 8px;
+  }
+
+  /* Full-width action buttons */
+  .setup-footer-row,
+  .phase-footer {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .setup-footer-row .launch-btn,
+  .setup-footer-row .quick-launch-btn,
+  .phase-footer .launch-btn {
+    width: 100%;
+    justify-content: center;
+    text-align: center;
+  }
+
+  /* Phases 02-04: rank check, roll ties, ready check */
+  .phase-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .phase-header-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .phase-header-actions .launch-btn,
+  .phase-header-actions .ghost-back-btn {
+    flex: 1 1 auto;
+    justify-content: center;
+    text-align: center;
+  }
+
+  .rank-audit-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .exact-tie-banner {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .roll-row,
+  .ready-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+  }
+
+  .roll-row .rr-seed,
+  .ready-row .seed-control-col {
+    order: 1;
+    flex: 0 0 auto;
+  }
+
+  .roll-row .rr-captain,
+  .ready-row .rr-captain {
+    order: 2;
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .rr-name-row {
+    flex-wrap: wrap;
+    gap: 4px 6px;
+  }
+
+  .rr-name-row strong,
+  .rr-rank {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .roll-row .rr-action {
+    order: 3;
+    flex: 0 0 100%;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .roll-row .roll-dice-btn {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .ready-row .ready-action-col {
+    order: 3;
+    flex: 0 0 100%;
+    display: flex;
+    justify-content: stretch;
+  }
+
+  .ready-row .ready-toggle-btn {
+    width: 100%;
+    justify-content: center;
   }
 }
 </style>

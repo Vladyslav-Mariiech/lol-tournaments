@@ -1195,4 +1195,126 @@ function getRoleBadgeTitle(p: any, role: string): string {
   color: #fca5a5;
   border: 1px solid rgba(248, 113, 113, 0.3);
 }
+
+/* mobile-responsive: lobby cards */
+@media (max-width: 680px) {
+  .table-scroll {
+    overflow-x: visible;
+  }
+
+  .lobby-table,
+  .lobby-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .lobby-table thead {
+    display: none;
+  }
+
+  .lobby-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(16px, auto) minmax(0, 1fr) auto;
+    grid-template-areas:
+      'idx player player'
+      'rank rank role'
+      'pool pool links';
+    align-items: center;
+    gap: 8px 10px;
+    padding: 12px 14px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .lobby-table tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .lobby-table tbody tr td {
+    padding: 0;
+    border-bottom: 0;
+    width: auto;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .lobby-table tbody tr td.idx-col {
+    grid-area: idx;
+    width: auto;
+    font-size: 12px;
+  }
+
+  .lobby-table tbody tr td.player-col {
+    grid-area: player;
+  }
+
+  .lobby-table .player-identity,
+  .lobby-table .player-identity-stack {
+    min-width: 0;
+  }
+
+  .lobby-table .player-name-line {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+
+  .lobby-table .player-name-line strong {
+    overflow-wrap: anywhere;
+  }
+
+  .lobby-table tbody tr td.rank-col {
+    grid-area: rank;
+    width: auto;
+    padding: 0;
+  }
+
+  .lobby-table .rank-cell {
+    padding: 4px 10px 4px 0;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  .lobby-table .rank-crest-bg {
+    width: 68px;
+    height: 68px;
+    right: 6px;
+  }
+
+  .lobby-table tbody tr td:nth-child(5) {
+    grid-area: role;
+    text-align: right;
+    white-space: nowrap;
+    font-size: 11.5px;
+  }
+
+  .lobby-table tbody tr td.pool-col {
+    grid-area: pool;
+  }
+
+  .lobby-table .roles-pool-cell {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .lobby-table .role-badge,
+  .lobby-table .champ-avatar-wrap {
+    width: 24px;
+    height: 24px;
+  }
+
+  .lobby-table tbody tr td.links-col {
+    grid-area: links;
+    text-align: right;
+  }
+
+  .lobby-table .links-row {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 5px;
+  }
+
+  .lobby-table .ext-link {
+    padding: 3px 6px;
+    font-size: 9.5px;
+  }
+}
 </style>

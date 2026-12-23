@@ -317,6 +317,7 @@ class DraftController extends AbstractController
             $this->draftService->makePick($tournament, $registrationId, $targetRole);
             $nextState = $this->draftService->buildState($tournament);
             $this->safePublishState($tournament->getId(), $nextState);
+            $nextState['canManage'] = $this->isGranted(TournamentVoter::MANAGE, $tournament);
             return $this->json($nextState);
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], 400);
@@ -364,6 +365,7 @@ class DraftController extends AbstractController
             $this->draftService->assignMemberRole($tournament, $teamId, $registrationId, $role);
             $nextState = $this->draftService->buildState($tournament);
             $this->safePublishState($tournament->getId(), $nextState);
+            $nextState['canManage'] = $isAdmin;
             return $this->json($nextState);
         } catch (\Throwable $e) {
             return $this->json(['error' => $e->getMessage()], 400);
@@ -391,6 +393,7 @@ class DraftController extends AbstractController
         $this->draftService->autoPick($tournament, $completeAll);
         $nextState = $this->draftService->buildState($tournament);
         $this->safePublishState($tournament->getId(), $nextState);
+        $nextState['canManage'] = true;
         return $this->json($nextState);
     }
 
@@ -411,6 +414,7 @@ class DraftController extends AbstractController
         $this->draftService->resetDraft($tournament);
         $nextState = $this->draftService->buildState($tournament);
         $this->safePublishState($tournament->getId(), $nextState);
+        $nextState['canManage'] = true;
         return $this->json($nextState);
     }
 
@@ -429,6 +433,7 @@ class DraftController extends AbstractController
 
     private function publishState(HubInterface $hub, int $tournamentId, array $state): void
     {
+        unset($state['canManage']);
         $hub->publish(new Update(
             sprintf('/tournaments/%d/draft', $tournamentId),
             json_encode($state, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)

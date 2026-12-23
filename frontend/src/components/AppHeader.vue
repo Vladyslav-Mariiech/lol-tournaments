@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -51,6 +51,7 @@ const showThemeMenu = ref(false)
 const showLangMenu = ref(false)
 const showProfileMenu = ref(false)
 const showMobileTournamentMenu = ref(false)
+const showMobileNavMenu = ref(false)
 
 const currentThemeObj = computed(() => themes.find((t) => t.id === activeTheme.value) ?? themes[0]!)
 
@@ -124,6 +125,7 @@ function closeAllMenus() {
   showLangMenu.value = false
   showProfileMenu.value = false
   showMobileTournamentMenu.value = false
+  showMobileNavMenu.value = false
 }
 
 function toggleThemeMenu() {
@@ -154,6 +156,14 @@ function toggleMobileTournamentMenu() {
   closeAllMenus()
   showMobileTournamentMenu.value = next
 }
+
+function toggleMobileNavMenu() {
+  const next = !showMobileNavMenu.value
+  closeAllMenus()
+  showMobileNavMenu.value = next
+}
+
+watch(() => route.fullPath, closeAllMenus)
 
 function openPalette() {
   closeAllMenus()
@@ -251,6 +261,8 @@ onUnmounted(() => {
       </template>
     </div>
 
+    <span v-if="tournamentNav" class="mobile-slots-break" aria-hidden="true"></span>
+
     <!-- ПРАВАЯ ЧАСТЬ: Компактный выбор локали (без эмодзи) + профиль -->
     <div class="topbar-right">
       <div
@@ -260,7 +272,7 @@ onUnmounted(() => {
       ></div>
 
       <!-- Переключатель палитры тем -->
-      <div class="dropdown-wrapper">
+      <div class="dropdown-wrapper theme-dropdown-wrap">
         <button
           type="button"
           class="theme-trigger"
@@ -324,7 +336,7 @@ onUnmounted(() => {
       </div>
 
       <!-- Масштабируемый дропдаун выбора языка -->
-      <div class="dropdown-wrapper">
+      <div class="dropdown-wrapper locale-dropdown-wrap">
         <button
           type="button"
           class="locale-trigger"
@@ -375,11 +387,12 @@ onUnmounted(() => {
         class="login-btn"
         @click="authStore.login"
       >
-        {{ t('header.loginDiscord') }}
+        <span class="login-label-full">{{ t('header.loginDiscord') }}</span>
+        <span class="login-label-short">{{ locale === 'en' ? 'Sign in' : 'Войти' }}</span>
       </button>
 
       <!-- Профиль пользователя (Riot-аккаунт перенесён внутрь меню) -->
-      <div v-else class="dropdown-wrapper">
+      <div v-else class="dropdown-wrapper profile-dropdown-wrap">
         <button
           type="button"
           class="profile-trigger"
@@ -438,6 +451,57 @@ onUnmounted(() => {
           </button>
         </div>
       </div>
+      <!-- Мобильное меню навигации (общие страницы) -->
+      <div v-if="!tournamentNav" class="dropdown-wrapper mobile-nav-wrapper">
+        <button
+          type="button"
+          class="mobile-nav-trigger"
+          :class="{ open: showMobileNavMenu }"
+          :aria-label="locale === 'en' ? 'Menu' : 'Меню'"
+          :aria-expanded="showMobileNavMenu"
+          @click.stop="toggleMobileNavMenu"
+        >
+          <svg
+            v-if="!showMobileNavMenu"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M2.5 4.25H13.5M2.5 8H13.5M2.5 11.75H13.5"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </svg>
+          <svg
+            v-else
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M4 4L12 12M12 4L4 12"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
+
+        <div v-if="showMobileNavMenu" class="topbar-dropdown mobile-nav-dropdown">
+          <router-link to="/tournaments" class="dropdown-action" @click="closeAllMenus">
+            {{ t('header.tournaments') }}
+          </router-link>
+          <router-link to="/drafter" class="dropdown-action" @click="closeAllMenus">
+            {{ t('header.championDrafter') }}
+          </router-link>
+        </div>
+      </div>
     </div>
   <div v-if="isWinterTheme" class="header-winter-fx" aria-hidden="true">
     <span
@@ -487,7 +551,15 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
+}
+
+.topbar-left {
+  flex: 1;
   min-width: 0;
+}
+
+.topbar-right {
+  flex-shrink: 0;
 }
 
 .topbar-divider {
@@ -576,6 +648,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 10px;
+  flex-shrink: 0;
 }
 
 .top-link {
@@ -585,6 +658,8 @@ onUnmounted(() => {
   font-size: 12.5px;
   font-weight: 600;
   color: #b7b1c6;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.16s ease;
 }
 
@@ -758,6 +833,8 @@ onUnmounted(() => {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.06em;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: all 0.16s ease;
 }
@@ -784,6 +861,9 @@ onUnmounted(() => {
 }
 
 .login-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   height: 34px;
   padding: 0 14px;
   border-radius: 8px;
@@ -792,8 +872,14 @@ onUnmounted(() => {
   color: var(--text-primary);
   font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: all 0.18s ease;
+}
+
+.login-label-short {
+  display: none;
 }
 
 .login-btn:hover {
@@ -811,6 +897,8 @@ onUnmounted(() => {
   background: rgba(var(--bg-surface-rgb), 0.88);
   border: 1px solid rgba(255, 255, 255, 0.11);
   color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: border-color 0.18s ease;
 }
@@ -872,6 +960,8 @@ onUnmounted(() => {
   color: #c5bfd1;
   font-size: 12px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
   transition: all 0.16s ease;
 }
@@ -1070,8 +1160,31 @@ onUnmounted(() => {
   padding: 1px 5px;
 }
 
-.mobile-stage-dropdown {
+.mobile-stage-dropdown,
+.mobile-nav-wrapper,
+.mobile-slots-break {
   display: none;
+}
+
+.mobile-nav-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(var(--bg-surface-rgb), 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #c5bfd1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.mobile-nav-trigger:hover,
+.mobile-nav-trigger.open {
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.42);
 }
 
 @media (max-width: 1040px) {
@@ -1086,15 +1199,192 @@ onUnmounted(() => {
   }
 }
 
+@media (max-width: 820px) {
+  .theme-trigger-name {
+    display: none;
+  }
+}
+
 @media (max-width: 680px) {
+  .app-topbar {
+    padding: 0 12px;
+    gap: 8px;
+  }
+
+  .topbar-left,
+  .topbar-right {
+    gap: 6px;
+  }
+
+  .global-links,
   .search-trigger-btn,
   .user-name,
   .hide-xs {
     display: none;
   }
+
+  .mobile-nav-wrapper {
+    display: block;
+  }
+
+  .brand-lockup {
+    gap: 8px;
+  }
+
   .brand-title {
     font-size: 15px;
     letter-spacing: 0.12em;
+  }
+
+  .theme-trigger {
+    height: 32px;
+    padding: 0 8px;
+    gap: 5px;
+  }
+
+  .theme-trigger .chevron {
+    display: none;
+  }
+
+  .locale-trigger {
+    height: 32px;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 11px;
+  }
+
+  .login-btn {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
+  .login-label-full {
+    display: none;
+  }
+
+  .login-label-short {
+    display: inline;
+  }
+
+  .profile-trigger {
+    height: 32px;
+    padding: 0 6px 0 3px;
+    gap: 4px;
+  }
+
+  .profile-trigger .admin-tag {
+    display: none;
+  }
+
+  .user-avatar {
+    width: 24px;
+    height: 24px;
+  }
+
+  .dropdown-wrapper {
+    position: static;
+  }
+
+  .topbar-dropdown {
+    top: calc(100% + 6px);
+    right: 12px;
+    max-width: calc(100vw - 24px);
+  }
+
+  .mobile-nav-dropdown {
+    left: 12px;
+    right: 12px;
+    min-width: 0;
+  }
+
+  /* Tournament workspace header: keep row 1 clean, drop draft slots to row 2 */
+  .app-topbar.has-tournament {
+    height: auto;
+    min-height: var(--header-height, 56px);
+    padding: 10px 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 0;
+    column-gap: 6px;
+  }
+
+  .app-topbar.has-tournament .topbar-left,
+  .app-topbar.has-tournament .topbar-right {
+    display: contents;
+  }
+
+  .app-topbar.has-tournament .topbar-divider {
+    display: none;
+  }
+
+  .app-topbar.has-tournament .back-tournaments-link {
+    order: 1;
+    flex-shrink: 0;
+    padding: 5px 8px;
+    font-size: 11.5px;
+    max-width: 128px;
+  }
+
+  .app-topbar.has-tournament .back-tournaments-link span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .app-topbar.has-tournament .tournament-brand-title {
+    order: 2;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+    font-size: 13px;
+  }
+
+  .app-topbar.has-tournament .theme-dropdown-wrap {
+    order: 3;
+    flex-shrink: 0;
+  }
+
+  .app-topbar.has-tournament .locale-dropdown-wrap {
+    order: 4;
+    flex-shrink: 0;
+  }
+
+  .app-topbar.has-tournament .login-btn,
+  .app-topbar.has-tournament .profile-dropdown-wrap {
+    order: 5;
+    flex-shrink: 0;
+  }
+
+  .app-topbar.has-tournament:has(.header-draft-status-slot:not(:empty)),
+  .app-topbar.has-tournament:has(.header-draft-controls-slot:not(:empty)) {
+    row-gap: 8px;
+  }
+
+  .app-topbar.has-tournament:has(.header-draft-status-slot:not(:empty)) .mobile-slots-break,
+  .app-topbar.has-tournament:has(.header-draft-controls-slot:not(:empty)) .mobile-slots-break {
+    display: block;
+    order: 9;
+    flex: 0 0 100%;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .app-topbar.has-tournament .header-draft-status-slot {
+    order: 10;
+    flex: 0 1 auto;
+    max-width: 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .app-topbar.has-tournament .header-draft-controls-slot {
+    order: 11;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    max-width: 100%;
+    flex-wrap: wrap;
+    min-width: 0;
   }
 }
 .header-draft-status-slot,

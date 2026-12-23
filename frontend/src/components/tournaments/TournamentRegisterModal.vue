@@ -785,4 +785,17 @@ async function submit() {
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* mobile-responsive: register modal */
+@media (max-width: 680px) {
+  .entry-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+  }
+
+  .inline-riot-row {
+    grid-template-columns: 1fr;
+  }
+}
 </style>

@@ -1171,10 +1171,11 @@ function handleSlotArtError(url: string | null) {
 
 .rank-aura {
   position: absolute;
-  width: 66%;
-  height: 66%;
+  width: min(132px, 78%);
+  height: auto;
+  aspect-ratio: 1;
   border-radius: 50%;
-  background: radial-gradient(circle, var(--slot-aura) 0%, transparent 72%);
+  background: radial-gradient(circle closest-side, var(--slot-aura) 0%, transparent 100%);
   pointer-events: none;
 }
 
@@ -1345,4 +1346,19 @@ function handleSlotArtError(url: string | null) {
   }
 }
 
+
+/* mobile-responsive: five slots grid */
+@media (max-width: 640px) {
+  .five-slots-grid {
+    gap: 8px;
+  }
+
+  .five-slots-grid > .player-cell:last-child {
+    grid-column: 1 / -1;
+  }
+
+  .five-slots-grid > .player-cell:last-child:not(.filled) {
+    min-height: 0;
+  }
+}
 </style>

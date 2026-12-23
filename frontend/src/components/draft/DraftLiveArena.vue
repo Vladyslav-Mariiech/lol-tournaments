@@ -1313,4 +1313,11 @@ onUnmounted(() => {
     overflow: visible;
   }
 }
+
+/* mobile-responsive: draft arena header */
+@media (max-width: 680px) {
+  .hdr-controls-divider {
+    display: none;
+  }
+}
 </style>

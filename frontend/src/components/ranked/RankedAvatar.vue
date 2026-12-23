@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 
 const props = withDefaults(
   defineProps<{
@@ -54,8 +54,32 @@ const borderSrc = computed(() =>
     : null,
 )
 
+const MOBILE_ANIM_MQ = '(max-width: 860px)'
+const mediaQuery: MediaQueryList | null =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(MOBILE_ANIM_MQ)
+    : null
+const isCompactViewport = ref(mediaQuery ? mediaQuery.matches : false)
+
+function handleViewportChange(event: MediaQueryListEvent) {
+  isCompactViewport.value = event.matches
+}
+
+onMounted(() => {
+  if (!mediaQuery) return
+  isCompactViewport.value = mediaQuery.matches
+  mediaQuery.addEventListener('change', handleViewportChange)
+})
+
+onBeforeUnmount(() => {
+  mediaQuery?.removeEventListener('change', handleViewportChange)
+})
+
 const animVideoSrc = computed(() =>
-  props.mode === 'winged' && props.animated && ANIMATED_BORDERS.has(normalizedSlug.value)
+  !isCompactViewport.value &&
+  props.mode === 'winged' &&
+  props.animated &&
+  ANIMATED_BORDERS.has(normalizedSlug.value)
     ? `/ranked/borders-anim/${normalizedSlug.value}.webm`
     : null,
 )
@@ -212,4 +236,5 @@ const initial = computed(() => {
   user-select: none;
   z-index: 2;
 }
+
 </style>
