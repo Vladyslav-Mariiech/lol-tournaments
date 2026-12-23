@@ -25,6 +25,9 @@ export function useDraftRealtime(
       try {
         const updated = JSON.parse(event.data) as DraftState
         if (updated && typeof updated.initialized === 'boolean') {
+          if (typeof updated.canManage !== 'boolean' && typeof state.value?.canManage === 'boolean') {
+            updated.canManage = state.value.canManage
+          }
           state.value = updated
         }
       } catch {
