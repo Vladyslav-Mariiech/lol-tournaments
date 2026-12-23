@@ -1024,9 +1024,12 @@ onMounted(async () => {
 
 <style scoped>
 .bracket-workspace {
+  width: 100%;
+  min-width: 0;
   max-width: 1440px;
   margin: 0 auto;
   padding: 24px 28px 64px;
+  box-sizing: border-box;
 }
 
 .bk-state-card,
@@ -1622,6 +1625,111 @@ onMounted(async () => {
 @media (max-width: 980px) {
   .ss-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* mobile-responsive: bracket view */
+@media (max-width: 640px) {
+  .bracket-workspace {
+    padding: 14px 12px 48px;
+  }
+
+  .bk-state-card,
+  .bk-empty-card {
+    padding: 28px 16px;
+  }
+
+  .ss-panel {
+    padding: 14px;
+    border-radius: 14px;
+  }
+
+  .ss-panel-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .ss-control-row > label:first-child {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .ss-seg-group {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .ss-team-title-line {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .ba-toolbar {
+    padding: 10px 12px;
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+
+  /* mobile-responsive: compact bracket toolbar */
+  .ba-toolbar-left {
+    display: contents;
+  }
+
+  .ba-format-pill {
+    order: 1;
+    white-space: nowrap;
+  }
+
+  .ba-toolbar-right {
+    order: 2;
+    width: auto;
+    max-width: 100%;
+    min-width: 0;
+    margin-left: auto;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .ba-stage-tabs {
+    order: 3;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    box-sizing: border-box;
+  }
+
+  .ba-stage-tabs::-webkit-scrollbar {
+    display: none;
+  }
+
+  .ba-stage-btn {
+    flex: 1 0 auto;
+    white-space: nowrap;
+    text-align: center;
+    padding: 6px 8px;
+    font-size: 11.5px;
+  }
+
+  .bracket-arena,
+  .bracket-section {
+    min-width: 0;
+  }
+
+  .bracket-section {
+    margin-bottom: 22px;
+  }
+
+  .bracket-scroll {
+    margin: 0 -12px;
+    padding: 0 12px 14px;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+  }
+
+  .bracket-columns {
+    gap: 28px;
   }
 }
 </style>

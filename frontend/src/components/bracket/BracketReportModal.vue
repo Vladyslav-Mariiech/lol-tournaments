@@ -707,4 +707,45 @@ function submitScore() {
   opacity: 0.45;
   cursor: not-allowed;
 }
+
+/* mobile-responsive: report modal GPU perf */
+@media (max-width: 860px) {
+  .bm-modal-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(4, 3, 8, 0.9);
+  }
+
+  .bm-modal-card {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    contain: layout paint;
+  }
+
+  .bm-h-icon.ban img {
+    filter: none;
+    opacity: 0.45;
+  }
+}
+
+@media (max-width: 640px) {
+  .bm-modal-backdrop {
+    padding: 12px;
+  }
+
+  .bm-modal-card {
+    padding: 16px;
+  }
+
+  .bm-score-grid {
+    gap: 8px;
+  }
+
+  .bm-team-box {
+    padding: 12px 8px;
+  }
+}
 </style>
