@@ -3,13 +3,21 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
+import { useNotificationsStore } from '@/stores/notifications'
 import { useTopicRealtime } from '@/composables/useTopicRealtime'
 import { resolveApiError } from '@/utils/apiError'
-import AppHeader from '@/components/AppHeader.vue'
 import AdminTournamentModal, { type AdminTournamentItem } from '@/components/admin/AdminTournamentModal.vue'
+import type { CanopyCursorEffect, CanopyPalette } from '@/components/effects/CanopyParticles.vue'
+import {
+  DEFAULT_HOME_EFFECTS,
+  fetchHomeEffects,
+  updateHomeEffects,
+  type HomeEffectsSettings,
+} from '@/utils/homeEffects'
 
-type AdminTab = 'tournaments' | 'users' | 'audit'
+type AdminTab = 'tournaments' | 'users' | 'audit' | 'appearance'
 type AuditCategory = 'all' | 'tournaments' | 'roles' | 'accounts'
+type UserPrimaryRole = 'ROLE_OWNER' | 'ROLE_ADMIN' | 'ROLE_ORGANIZER' | 'ROLE_USER'
 
 interface OverviewStats {
   tournamentsTotal: number
@@ -17,6 +25,7 @@ interface OverviewStats {
   usersTotal: number
   usersReal: number
   adminsCount: number
+  organizersCount?: number
   registrationsTotal: number
 }
 
@@ -36,7 +45,10 @@ interface AdminUser {
   username: string
   avatarUrl: string | null
   roles: string[]
+  primaryRole?: UserPrimaryRole
+  isOwner?: boolean
   isAdmin: boolean
+  isOrganizer?: boolean
   isBot: boolean
   registrationsCount: number
   accounts: UserRiotAccount[]
@@ -56,6 +68,7 @@ interface AuditLogEntry {
 
 const router = useRouter()
 const authStore = useAuthStore()
+const notifications = useNotificationsStore()
 const { t, te } = useI18n({ useScope: 'global' })
 
 const activeTab = ref<AdminTab>('tournaments')
@@ -66,7 +79,6 @@ const users = ref<AdminUser[]>([])
 const auditLogs = ref<AuditLogEntry[]>([])
 
 const isLoading = ref(false)
-const toastMessage = ref<{ type: 'success' | 'error'; text: string } | null>(null)
 
 // Users filter
 const userSearch = ref('')
@@ -81,13 +93,60 @@ const editingTournament = ref<AdminTournament | null>(null)
 const deleteTarget = ref<AdminTournament | null>(null)
 const isDeletingTournament = ref(false)
 
+// Home appearance settings (OWNER only)
+const homeEffects = ref<HomeEffectsSettings>({ ...DEFAULT_HOME_EFFECTS })
+const isLoadingEffects = ref(false)
+const isSavingEffects = ref(false)
+
+const CURSOR_EFFECT_OPTIONS: Array<{ value: CanopyCursorEffect; label: string }> = [
+  { value: 'off', label: 'Выкл' },
+  { value: 'sakura', label: 'Сакура' },
+  { value: 'pollen', label: 'Пыльца' },
+  { value: 'wind', label: 'Ветер' },
+  { value: 'glow', label: 'Свечение' },
+]
+
+const PALETTE_OPTIONS: Array<{ value: CanopyPalette; label: string }> = [
+  { value: 'crimson', label: 'Crimson' },
+  { value: 'lilac', label: 'Lilac' },
+]
+
+async function fetchAppearanceSettings() {
+  isLoadingEffects.value = true
+  try {
+    homeEffects.value = await fetchHomeEffects()
+  } finally {
+    isLoadingEffects.value = false
+  }
+}
+
+async function saveAppearanceSettings() {
+  isSavingEffects.value = true
+  try {
+    homeEffects.value = await updateHomeEffects(homeEffects.value)
+    showToast('success', 'Оформление главной обновлено для всех пользователей')
+  } catch (e) {
+    showToast('error', e instanceof Error ? e.message : t('adminPanel.errors.saveFailed'))
+  } finally {
+    isSavingEffects.value = false
+  }
+}
+
+async function resetAppearanceSettings() {
+  isSavingEffects.value = true
+  try {
+    homeEffects.value = await updateHomeEffects({ reset: true })
+    showToast('success', 'Настройки главной сброшены на дефолт')
+  } catch (e) {
+    showToast('error', e instanceof Error ? e.message : t('adminPanel.errors.saveFailed'))
+  } finally {
+    isSavingEffects.value = false
+  }
+}
+
 function showToast(type: 'success' | 'error', text: string) {
-  toastMessage.value = { type, text }
-  window.setTimeout(() => {
-    if (toastMessage.value?.text === text) {
-      toastMessage.value = null
-    }
-  }, 4000)
+  if (type === 'success') notifications.success(text)
+  else notifications.error(text)
 }
 
 async function fetchOverview() {
@@ -102,7 +161,8 @@ async function fetchOverview() {
 }
 
 async function fetchTournaments(silent = false) {
-  if (!silent) isLoading.value = true
+  const showSkeleton = !silent && tournaments.value.length === 0
+  if (showSkeleton) isLoading.value = true
   try {
     const res = await fetch('/api/admin/tournaments', { credentials: 'include' })
     if (res.ok) {
@@ -113,12 +173,13 @@ async function fetchTournaments(silent = false) {
   } catch {
     if (!silent) showToast('error', t('adminPanel.errors.networkError'))
   } finally {
-    if (!silent) isLoading.value = false
+    if (showSkeleton) isLoading.value = false
   }
 }
 
 async function fetchUsers(silent = false) {
-  if (!silent) isLoading.value = true
+  const showSkeleton = !silent && users.value.length === 0
+  if (showSkeleton) isLoading.value = true
   try {
     const params = new URLSearchParams()
     if (userSearch.value.trim()) params.set('q', userSearch.value.trim())
@@ -133,12 +194,13 @@ async function fetchUsers(silent = false) {
   } catch {
     if (!silent) showToast('error', t('adminPanel.errors.networkError'))
   } finally {
-    if (!silent) isLoading.value = false
+    if (showSkeleton) isLoading.value = false
   }
 }
 
 async function fetchAuditLogs(silent = false) {
-  if (!silent) isLoading.value = true
+  const showSkeleton = !silent && auditLogs.value.length === 0
+  if (showSkeleton) isLoading.value = true
   try {
     const res = await fetch('/api/admin/audit-logs', { credentials: 'include' })
     if (res.ok) {
@@ -149,7 +211,7 @@ async function fetchAuditLogs(silent = false) {
   } catch {
     if (!silent) showToast('error', t('adminPanel.errors.networkError'))
   } finally {
-    if (!silent) isLoading.value = false
+    if (showSkeleton) isLoading.value = false
   }
 }
 
@@ -170,6 +232,7 @@ function switchTab(tab: AdminTab) {
   if (tab === 'tournaments') fetchTournaments()
   else if (tab === 'users') fetchUsers()
   else if (tab === 'audit') fetchAuditLogs()
+  else if (tab === 'appearance') fetchAppearanceSettings()
 }
 
 watch(hideBots, () => {
@@ -225,23 +288,43 @@ async function confirmDeleteTournament() {
   }
 }
 
-async function toggleUserAdmin(target: AdminUser) {
-  if (target.id === authStore.user?.id && target.isAdmin) return
+function getUserPrimaryRole(u: AdminUser): UserPrimaryRole {
+  if (u.primaryRole) return u.primaryRole
+  if (u.roles.includes('ROLE_OWNER')) return 'ROLE_OWNER'
+  if (u.roles.includes('ROLE_ADMIN')) return 'ROLE_ADMIN'
+  if (u.roles.includes('ROLE_ORGANIZER')) return 'ROLE_ORGANIZER'
+  return 'ROLE_USER'
+}
+
+function canEditUserRole(u: AdminUser): boolean {
+  const role = getUserPrimaryRole(u)
+  if (role === 'ROLE_OWNER') return false
+  if (isSelf.value(u.id)) return false
+  if (role === 'ROLE_ADMIN' && !authStore.isOwner) return false
+  return authStore.canManageUsers
+}
+
+async function changeUserRole(target: AdminUser, nextRole: string) {
+  const currentRole = getUserPrimaryRole(target)
+  if (nextRole === currentRole || !canEditUserRole(target)) return
 
   try {
     const res = await fetch(`/api/admin/users/${target.id}/roles`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
-      body: JSON.stringify({ isAdmin: !target.isAdmin }),
+      body: JSON.stringify({ role: nextRole }),
     })
     const data = await res.json().catch(() => null)
     if (!res.ok) {
       showToast('error', resolveApiError(data, t, te, t('adminPanel.errors.saveFailed')))
       return
     }
-    target.isAdmin = data.isAdmin
     target.roles = data.roles
+    target.primaryRole = data.primaryRole
+    target.isOwner = Boolean(data.isOwner)
+    target.isAdmin = Boolean(data.isAdmin)
+    target.isOrganizer = Boolean(data.isOrganizer)
     showToast('success', t('adminPanel.users.roleUpdated'))
     await fetchOverview()
   } catch {
@@ -275,7 +358,10 @@ async function unlinkAccount(targetUser: AdminUser, account: UserRiotAccount) {
 function statusBadgeClass(status: string): string {
   switch (status) {
     case 'registration':
+    case 'active':
       return 'status-open'
+    case 'checkin':
+    case 'draft':
     case 'drafting':
       return 'status-draft'
     case 'completed':
@@ -361,6 +447,8 @@ function formatAuditDetails(log: AuditLogEntry): string {
       const rank = d.rank ? ` • ${String(d.rank)}` : ''
       return `${riotId}${region}${rank}`.trim() || '—'
     }
+    case 'SITE_HOME_EFFECTS_UPDATE':
+      return `Курсор: ${String(d.cursorEffect ?? 'off')} • Палитра: ${String(d.palette ?? 'crimson')} • Арт: ${d.showArt ? 'вкл' : 'выкл'}`
     default:
       return JSON.stringify(d)
   }
@@ -394,8 +482,6 @@ onMounted(async () => {
 
 <template>
   <div class="admin-page">
-    <AppHeader />
-
     <div class="admin-shell">
       <!-- Left Sidebar Navigation -->
       <aside class="admin-sidebar">
@@ -436,6 +522,17 @@ onMounted(async () => {
           >
             <span>{{ $t('adminPanel.tabs.audit') }}</span>
           </button>
+
+          <button
+            v-if="authStore.isOwner"
+            type="button"
+            class="sidebar-item"
+            :class="{ active: activeTab === 'appearance' }"
+            @click="switchTab('appearance')"
+          >
+            <span>Оформление главной</span>
+            <span class="sidebar-count">OWNER</span>
+          </button>
         </nav>
       </aside>
 
@@ -452,11 +549,6 @@ onMounted(async () => {
           >
             {{ $t('adminPanel.tournaments.createBtn') }}
           </button>
-        </div>
-
-        <!-- Toast -->
-        <div v-if="toastMessage" class="toast-banner" :class="toastMessage.type">
-          {{ toastMessage.text }}
         </div>
 
         <!-- KPI Overview -->
@@ -489,15 +581,55 @@ onMounted(async () => {
           </div>
         </section>
 
+        <section v-else class="kpi-grid" aria-hidden="true">
+          <div v-for="n in 4" :key="n" class="kpi-card">
+            <div class="skeleton-block" style="width: 92px; height: 11px; margin-bottom: 12px"></div>
+            <div class="skeleton-block" style="width: 64px; height: 26px"></div>
+          </div>
+        </section>
+
         <!-- TAB 1: TOURNAMENTS -->
         <section v-if="activeTab === 'tournaments'" class="panel-card">
-          <div v-if="isLoading" class="empty-state">{{ $t('adminPanel.loading') }}</div>
+          <div v-if="isLoading" class="table-wrap" aria-hidden="true">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>{{ $t('adminPanel.tournaments.colName') }}</th>
+                  <th>{{ $t('adminPanel.tournaments.colFormat') }}</th>
+                  <th>{{ $t('adminPanel.tournaments.colStatus') }}</th>
+                  <th>{{ $t('adminPanel.tournaments.colSlots') }}</th>
+                  <th>{{ $t('adminPanel.tournaments.colStart') }}</th>
+                  <th>{{ $t('adminPanel.tournaments.colActions') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="n in 5" :key="n">
+                  <td><div class="skeleton-block" style="width: 28px; height: 14px"></div></td>
+                  <td>
+                    <div class="tournament-name-cell">
+                      <div class="skeleton-block" style="width: 44px; height: 28px; border-radius: 6px"></div>
+                      <div>
+                        <div class="skeleton-block" style="width: 150px; height: 14px; margin-bottom: 6px"></div>
+                        <div class="skeleton-block" style="width: 90px; height: 11px"></div>
+                      </div>
+                    </div>
+                  </td>
+                  <td><div class="skeleton-block" style="width: 36px; height: 20px"></div></td>
+                  <td><div class="skeleton-block" style="width: 92px; height: 22px; border-radius: 999px"></div></td>
+                  <td><div class="skeleton-block" style="width: 46px; height: 14px"></div></td>
+                  <td><div class="skeleton-block" style="width: 110px; height: 14px"></div></td>
+                  <td><div class="skeleton-block" style="width: 170px; height: 28px"></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
           <div v-else-if="tournaments.length === 0" class="empty-state">
             {{ $t('adminPanel.tournaments.empty') }}
           </div>
 
-          <div v-else class="table-wrap">
+          <div v-else class="table-wrap tournaments-wrap">
             <table class="admin-table">
               <thead>
                 <tr>
@@ -538,11 +670,11 @@ onMounted(async () => {
                   </td>
                   <td>
                     <span class="status-pill" :class="statusBadgeClass(item.status)">
-                      {{ $t(`adminPanel.statuses.${item.status}`) }}
+                      {{ $te(`adminPanel.statuses.${item.status}`) ? $t(`adminPanel.statuses.${item.status}`) : item.status }}
                     </span>
                   </td>
-                  <td class="mono">{{ item.registeredTeams }} / {{ item.maxTeams }}</td>
-                  <td class="muted">{{ item.startDateDisplay || '—' }}</td>
+                  <td class="mono" :data-label="$t('adminPanel.tournaments.colSlots')">{{ item.registeredTeams }} / {{ item.maxTeams }}</td>
+                  <td class="muted" :data-label="$t('adminPanel.tournaments.colStart')">{{ item.startDateDisplay || '—' }}</td>
                   <td>
                     <div class="row-actions">
                       <button type="button" class="btn-ghost" @click="openEditModal(item)">
@@ -583,13 +715,42 @@ onMounted(async () => {
             </label>
           </div>
 
-          <div v-if="isLoading" class="empty-state">{{ $t('adminPanel.loading') }}</div>
+          <div v-if="isLoading" class="table-wrap" aria-hidden="true">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>{{ $t('adminPanel.users.colUser') }}</th>
+                  <th>{{ $t('adminPanel.users.colAccounts') }}</th>
+                  <th>{{ $t('adminPanel.users.colRegs') }}</th>
+                  <th>{{ $t('adminPanel.users.colRole') }}</th>
+                  <th>{{ $t('adminPanel.tournaments.colActions') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="n in 5" :key="n">
+                  <td>
+                    <div class="user-cell">
+                      <div class="skeleton-block" style="width: 34px; height: 34px; border-radius: 50%"></div>
+                      <div>
+                        <div class="skeleton-block" style="width: 120px; height: 14px; margin-bottom: 6px"></div>
+                        <div class="skeleton-block" style="width: 136px; height: 11px"></div>
+                      </div>
+                    </div>
+                  </td>
+                  <td><div class="skeleton-block" style="width: 210px; height: 24px; border-radius: 999px"></div></td>
+                  <td><div class="skeleton-block" style="width: 24px; height: 14px"></div></td>
+                  <td><div class="skeleton-block" style="width: 58px; height: 22px"></div></td>
+                  <td><div class="skeleton-block" style="width: 132px; height: 30px"></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
           <div v-else-if="users.length === 0" class="empty-state">
             {{ $t('adminPanel.users.empty') }}
           </div>
 
-          <div v-else class="table-wrap">
+          <div v-else class="table-wrap users-wrap">
             <table class="admin-table">
               <thead>
                 <tr>
@@ -637,24 +798,33 @@ onMounted(async () => {
                       </div>
                     </div>
                   </td>
-                  <td class="mono">{{ u.registrationsCount }}</td>
+                  <td class="mono" :data-label="$t('adminPanel.users.colRegs')">{{ u.registrationsCount }}</td>
                   <td>
-                    <span v-if="u.isAdmin" class="role-badge admin">ADMIN</span>
+                    <span v-if="getUserPrimaryRole(u) === 'ROLE_OWNER'" class="role-badge owner">OWNER</span>
+                    <span v-else-if="getUserPrimaryRole(u) === 'ROLE_ADMIN'" class="role-badge admin">ADMIN</span>
+                    <span v-else-if="getUserPrimaryRole(u) === 'ROLE_ORGANIZER'" class="role-badge organizer">ORG</span>
                     <span v-else class="role-badge">USER</span>
                   </td>
                   <td>
-                    <button
-                      type="button"
-                      class="btn-ghost"
-                      :disabled="u.isAdmin && isSelf(u.id)"
-                      @click="toggleUserAdmin(u)"
+                    <span v-if="getUserPrimaryRole(u) === 'ROLE_OWNER'" class="muted mono">
+                      {{ $t('adminPanel.users.ownerProtected') }}
+                    </span>
+                    <select
+                      v-else
+                      class="role-select"
+                      :value="getUserPrimaryRole(u)"
+                      :disabled="!canEditUserRole(u)"
+                      @change="changeUserRole(u, ($event.target as HTMLSelectElement).value)"
                     >
-                      {{
-                        u.isAdmin
-                          ? $t('adminPanel.users.revokeAdmin')
-                          : $t('adminPanel.users.grantAdmin')
-                      }}
-                    </button>
+                      <option value="ROLE_USER">{{ $t('adminPanel.users.roleUser') }}</option>
+                      <option value="ROLE_ORGANIZER">{{ $t('adminPanel.users.roleOrganizer') }}</option>
+                      <option
+                        value="ROLE_ADMIN"
+                        :disabled="!authStore.isOwner && getUserPrimaryRole(u) !== 'ROLE_ADMIN'"
+                      >
+                        {{ $t('adminPanel.users.roleAdmin') }}
+                      </option>
+                    </select>
                   </td>
                 </tr>
               </tbody>
@@ -679,13 +849,32 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div v-if="isLoading" class="empty-state">{{ $t('adminPanel.loading') }}</div>
+          <div v-if="isLoading" class="table-wrap" aria-hidden="true">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>{{ $t('adminPanel.audit.colTime') }}</th>
+                  <th>{{ $t('adminPanel.audit.colActor') }}</th>
+                  <th>{{ $t('adminPanel.audit.colAction') }}</th>
+                  <th>{{ $t('adminPanel.audit.colDetails') }}</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="n in 5" :key="n">
+                  <td><div class="skeleton-block" style="width: 112px; height: 14px"></div></td>
+                  <td><div class="skeleton-block" style="width: 110px; height: 14px"></div></td>
+                  <td><div class="skeleton-block" style="width: 128px; height: 22px"></div></td>
+                  <td><div class="skeleton-block" style="width: 220px; height: 14px"></div></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
           <div v-else-if="filteredAuditLogs.length === 0" class="empty-state">
             {{ $t('adminPanel.audit.empty') }}
           </div>
 
-          <div v-else class="table-wrap">
+          <div v-else class="table-wrap audit-wrap">
             <table class="admin-table">
               <thead>
                 <tr>
@@ -713,6 +902,106 @@ onMounted(async () => {
                 </tr>
               </tbody>
             </table>
+          </div>
+        </section>
+        <!-- TAB 4: HOME APPEARANCE (OWNER ONLY) -->
+        <section
+          v-if="activeTab === 'appearance' && authStore.isOwner"
+          class="panel-card appearance-card"
+        >
+          <div class="toolbar">
+            <div>
+              <div class="cell-title">Эффекты и фон главной страницы</div>
+              <div class="cell-sub">
+                Изменения сохраняются в базе и применяются для всех посетителей сайта.
+              </div>
+            </div>
+            <router-link to="/" class="btn-ghost">Открыть главную ↗</router-link>
+          </div>
+
+          <div v-if="isLoadingEffects" class="empty-state">Загрузка настроек...</div>
+
+          <div v-else class="appearance-body">
+            <div class="appearance-group">
+              <div class="appearance-label">Эффект курсора</div>
+              <div class="appearance-options">
+                <button
+                  v-for="opt in CURSOR_EFFECT_OPTIONS"
+                  :key="opt.value"
+                  type="button"
+                  class="filter-pill"
+                  :class="{ active: homeEffects.cursorEffect === opt.value }"
+                  @click="homeEffects.cursorEffect = opt.value"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
+
+            <div class="appearance-group">
+              <div class="appearance-label">Палитра частиц и фона</div>
+              <div class="appearance-options">
+                <button
+                  v-for="opt in PALETTE_OPTIONS"
+                  :key="opt.value"
+                  type="button"
+                  class="filter-pill"
+                  :class="{ active: homeEffects.palette === opt.value }"
+                  @click="homeEffects.palette = opt.value"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
+
+            <div class="appearance-group">
+              <div class="appearance-label">Параметры сцены</div>
+              <div class="appearance-options">
+                <button
+                  type="button"
+                  class="filter-pill"
+                  :class="{ active: homeEffects.showArt }"
+                  @click="homeEffects.showArt = !homeEffects.showArt"
+                >
+                  Фоновый арт: {{ homeEffects.showArt ? 'вкл' : 'выкл' }}
+                </button>
+                <button
+                  type="button"
+                  class="filter-pill"
+                  :class="{ active: homeEffects.overText }"
+                  @click="homeEffects.overText = !homeEffects.overText"
+                >
+                  Слой частиц: {{ homeEffects.overText ? 'поверх текста' : 'за текстом' }}
+                </button>
+                <button
+                  type="button"
+                  class="filter-pill"
+                  :class="{ active: homeEffects.fly }"
+                  @click="homeEffects.fly = !homeEffects.fly"
+                >
+                  Режим: {{ homeEffects.fly ? 'пролёт' : 'обычный' }}
+                </button>
+              </div>
+            </div>
+
+            <div class="appearance-actions">
+              <button
+                type="button"
+                class="btn-primary"
+                :disabled="isSavingEffects"
+                @click="saveAppearanceSettings"
+              >
+                {{ isSavingEffects ? 'Сохранение...' : 'Сохранить для всех' }}
+              </button>
+              <button
+                type="button"
+                class="btn-ghost"
+                :disabled="isSavingEffects"
+                @click="resetAppearanceSettings"
+              >
+                Сбросить на дефолт
+              </button>
+            </div>
           </div>
         </section>
       </main>
@@ -756,15 +1045,16 @@ onMounted(async () => {
 
 <style scoped>
 .admin-page {
-  min-height: 100vh;
+  flex: 1;
+  min-height: calc(100vh - var(--header-height));
   background: #0a0b10;
   color: #f3f4f6;
-  padding-top: 84px;
+  padding-top: 28px;
 }
 
 .admin-shell {
   width: 100%;
-  min-height: calc(100vh - 84px);
+  min-height: calc(100vh - var(--header-height) - 28px);
   padding: 24px 36px 48px 28px;
   display: grid;
   grid-template-columns: 220px minmax(0, 1fr);
@@ -774,9 +1064,9 @@ onMounted(async () => {
 
 .admin-sidebar {
   position: sticky;
-  top: 108px;
+  top: calc(var(--header-height) + 24px);
   align-self: start;
-  min-height: calc(100vh - 156px);
+  min-height: calc(100vh - var(--header-height) - 76px);
   background: transparent;
   border: none;
   border-right: 1px solid rgba(255, 255, 255, 0.08);
@@ -1025,25 +1315,6 @@ onMounted(async () => {
   margin: 0;
 }
 
-.toast-banner {
-  padding: 12px 16px;
-  border-radius: 8px;
-  margin-bottom: 20px;
-  font-size: 14px;
-  border: 1px solid;
-}
-
-.toast-banner.success {
-  background: rgba(16, 185, 129, 0.12);
-  border-color: rgba(16, 185, 129, 0.4);
-  color: #6ee7b7;
-}
-
-.toast-banner.error {
-  background: rgba(255, 70, 85, 0.12);
-  border-color: rgba(255, 70, 85, 0.4);
-  color: #fca5a5;
-}
 
 .kpi-grid {
   display: grid;
@@ -1359,10 +1630,42 @@ onMounted(async () => {
   color: #9ca3af;
 }
 
+.role-badge.owner {
+  background: rgba(var(--accent-secondary-rgb), 0.22);
+  color: #f3e7d3;
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.55);
+}
+
 .role-badge.admin {
   background: rgba(212, 175, 55, 0.18);
   color: #fcd34d;
   border: 1px solid rgba(212, 175, 55, 0.35);
+}
+
+.role-badge.organizer {
+  background: rgba(56, 189, 248, 0.14);
+  color: #7dd3fc;
+  border: 1px solid rgba(56, 189, 248, 0.4);
+}
+
+.role-select {
+  background: var(--bg-canvas);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12.5px;
+  color: var(--text-primary);
+  cursor: pointer;
+}
+
+.role-select:focus {
+  outline: none;
+  border-color: rgba(var(--accent-secondary-rgb), 0.5);
+}
+
+.role-select:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .details-cell {
@@ -1556,5 +1859,360 @@ onMounted(async () => {
   .field-row {
     grid-template-columns: 1fr;
   }
+}
+
+/* mobile-responsive: admin panel cards & layout */
+@media (max-width: 860px) {
+  .modal-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(5, 4, 10, 0.9);
+  }
+}
+
+@media (max-width: 640px) {
+  .admin-shell {
+    padding: 12px 12px 36px;
+    gap: 12px;
+  }
+
+  .admin-main,
+  .panel-card {
+    min-width: 0;
+  }
+
+  .sidebar-nav {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    gap: 4px;
+  }
+
+  .sidebar-nav::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sidebar-item {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 8px 10px;
+    font-size: 13px;
+  }
+
+  .admin-head {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .page-title {
+    font-size: 24px;
+  }
+
+  .kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .kpi-card {
+    padding: 12px;
+    min-width: 0;
+  }
+
+  .kpi-value {
+    font-size: 22px;
+    flex-wrap: wrap;
+    gap: 2px 6px;
+  }
+
+  .kpi-sub {
+    font-size: 11px;
+  }
+
+  .toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .search-input {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+    box-sizing: border-box;
+  }
+
+  .filter-pills {
+    display: flex;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .filter-pills::-webkit-scrollbar {
+    display: none;
+  }
+
+  .filter-pill {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+
+  .tournaments-wrap,
+  .users-wrap,
+  .audit-wrap {
+    overflow-x: visible;
+  }
+
+  .tournaments-wrap .admin-table,
+  .tournaments-wrap .admin-table tbody,
+  .users-wrap .admin-table,
+  .users-wrap .admin-table tbody,
+  .audit-wrap .admin-table,
+  .audit-wrap .admin-table tbody {
+    display: block;
+    width: 100%;
+  }
+
+  .tournaments-wrap .admin-table thead,
+  .users-wrap .admin-table thead,
+  .audit-wrap .admin-table thead {
+    display: none;
+  }
+
+  .tournaments-wrap .admin-table td,
+  .users-wrap .admin-table td,
+  .audit-wrap .admin-table td {
+    display: block;
+    padding: 0;
+    border-bottom: none;
+    min-width: 0;
+  }
+
+  .tournaments-wrap .admin-table td[data-label]::before,
+  .users-wrap .admin-table td[data-label]::before {
+    content: attr(data-label) ': ';
+    color: #7c8392;
+    font-family: inherit;
+    font-weight: 500;
+  }
+
+  /* Tournaments cards */
+  .tournaments-wrap .admin-table tbody tr {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px 10px;
+    padding: 14px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .tournaments-wrap .admin-table tbody tr:last-child,
+  .users-wrap .admin-table tbody tr:last-child,
+  .audit-wrap .admin-table tbody tr:last-child {
+    border-bottom: none;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(2) {
+    grid-column: 1 / -1;
+    order: 1;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(1) {
+    order: 2;
+    font-size: 12px;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(3) {
+    order: 3;
+    justify-self: start;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(4) {
+    order: 4;
+    justify-self: end;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(5) {
+    order: 5;
+    grid-column: 1 / 3;
+    font-size: 12.5px;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(6) {
+    order: 6;
+    justify-self: end;
+    text-align: right;
+    font-size: 12px;
+  }
+
+  .tournaments-wrap .admin-table td:nth-child(7) {
+    order: 7;
+    grid-column: 1 / -1;
+    padding-top: 8px;
+    border-top: 1px solid rgba(255, 255, 255, 0.05);
+  }
+
+  .tournaments-wrap .tournament-name-cell > div {
+    min-width: 0;
+  }
+
+  .tournaments-wrap .cell-title {
+    overflow-wrap: anywhere;
+  }
+
+  .tournaments-wrap .row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tournaments-wrap .row-actions .btn-ghost,
+  .tournaments-wrap .row-actions .btn-danger-ghost {
+    padding: 6px 10px;
+    font-size: 12px;
+  }
+
+  /* Users cards */
+  .users-wrap .admin-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .users-wrap .admin-table td:nth-child(1) {
+    order: 1;
+  }
+
+  .users-wrap .admin-table td:nth-child(4) {
+    order: 2;
+    justify-self: end;
+  }
+
+  .users-wrap .admin-table td:nth-child(2) {
+    order: 3;
+    grid-column: 1 / -1;
+  }
+
+  .users-wrap .admin-table td:nth-child(3) {
+    order: 4;
+    font-size: 12.5px;
+  }
+
+  .users-wrap .admin-table td:nth-child(5) {
+    order: 5;
+    justify-self: end;
+    max-width: 100%;
+  }
+
+  .users-wrap .user-cell > div {
+    min-width: 0;
+  }
+
+  .users-wrap .cell-sub.mono {
+    font-size: 11px;
+    overflow-wrap: anywhere;
+  }
+
+  .users-wrap .accounts-list {
+    width: 100%;
+  }
+
+  .users-wrap .account-chip {
+    width: 100%;
+    max-width: 100%;
+    flex-wrap: wrap;
+    gap: 4px 6px;
+    padding: 6px 8px;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
+  }
+
+  .users-wrap .chip-unlink {
+    margin-left: auto;
+    padding: 2px 6px;
+  }
+
+  .users-wrap .role-select {
+    max-width: 100%;
+    font-size: 12px;
+  }
+
+  /* Audit cards */
+  .audit-wrap .admin-table tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px 10px;
+    padding: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  }
+
+  .audit-wrap .admin-table td:nth-child(2) {
+    order: 1;
+    overflow-wrap: anywhere;
+  }
+
+  .audit-wrap .admin-table td:nth-child(1) {
+    order: 2;
+    font-size: 11.5px;
+    white-space: nowrap;
+  }
+
+  .audit-wrap .admin-table td:nth-child(3) {
+    order: 3;
+    grid-column: 1 / -1;
+  }
+
+  .audit-wrap .admin-table td:nth-child(4) {
+    order: 4;
+    grid-column: 1 / -1;
+    max-width: none;
+    overflow-wrap: anywhere;
+  }
+
+  .audit-wrap .audit-badge {
+    white-space: normal;
+  }
+}
+
+.appearance-body {
+  padding: 20px 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.appearance-group {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.appearance-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #9ca3af;
+}
+
+.appearance-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.appearance-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
 }
 </style>

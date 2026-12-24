@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="gf" x1="32" y1="2" x2="32" y2="62" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e6193c"/>
+      <stop offset="48%" stop-color="#e5565e"/>
+      <stop offset="82%" stop-color="#ec896f"/>
+      <stop offset="100%" stop-color="#f2aa86"/>
+    </linearGradient>
+    <linearGradient id="gc" x1="32" y1="13" x2="32" y2="51" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e6193c"/>
+      <stop offset="42%" stop-color="#e5525b"/>
+      <stop offset="76%" stop-color="#f09c7e"/>
+      <stop offset="100%" stop-color="#fbe0be"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="32" cy="51" r="23" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fff2dc" stop-opacity="0.65"/>
+      <stop offset="55%" stop-color="#f8cda3" stop-opacity="0.18"/>
+      <stop offset="100%" stop-color="#f8cda3" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <path fill="url(#gf)" fill-rule="evenodd" d="M32 2 L62 32 L32 62 L2 32 Z M32 7 L57 32 L32 57 L7 32 Z"/>
+  <polygon fill="url(#gc)" points="32,13 51,32 32,51 13,32"/>
+  <polygon fill="url(#glow)" points="32,13 51,32 32,51 13,32"/>
+</svg>

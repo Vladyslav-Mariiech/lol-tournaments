@@ -3,20 +3,20 @@ import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
-import { useTopicRealtime } from '@/composables/useTopicRealtime'
-import AppHeader from '@/components/AppHeader.vue'
+import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import TournamentCard from '@/components/tournaments/TournamentCard.vue'
 import TournamentCreateModal from '@/components/tournaments/TournamentCreateModal.vue'
 import TournamentRegisterModal from '@/components/tournaments/TournamentRegisterModal.vue'
-import type { LolAccount, Tournament } from '@/types/tournament'
+import type { Tournament } from '@/types/tournament'
 
 const authStore = useAuthStore()
+const workspaceStore = useTournamentWorkspaceStore()
 const route = useRoute()
 const router = useRouter()
 const { t } = useI18n({ useScope: 'global' })
 
-const tournaments = ref<Tournament[]>([])
-const userAccounts = ref<LolAccount[]>([])
+const tournaments = computed(() => workspaceStore.tournamentsList)
+const userAccounts = computed(() => authStore.accounts)
 const activeFormatFilter = ref<'ALL' | '5v5' | '1v1'>('ALL')
 const activeStatusFilter = ref<'ALL' | 'ACTIVE' | 'COMPLETED'>('ALL')
 
@@ -45,47 +45,28 @@ const filteredTournaments = computed(() =>
   }),
 )
 
-const { connect: connectTournamentsLive } = useTopicRealtime('/tournaments/events', () => {
-  void fetchTournaments()
-})
-
-async function fetchTournaments() {
-  try {
-    const res = await fetch('/api/tournaments', { credentials: 'include' })
-    if (res.ok) tournaments.value = await res.json()
-  } catch (e) {
-    console.error('Ошибка загрузки турниров:', e)
-  }
-}
-
-async function fetchUserAccounts() {
-  if (!authStore.isAuthenticated) return
-  try {
-    const res = await fetch('/api/user/accounts', { credentials: 'include' })
-    if (res.ok) {
-      const data = await res.json()
-      userAccounts.value = data.accounts.filter((a: LolAccount) => !a.isUnlinked)
-    }
-  } catch (e) {
-    console.error('Ошибка загрузки Riot-аккаунтов:', e)
-  }
-}
-
 async function handleOpenRegister(tournament: Tournament) {
-  await fetchUserAccounts()
+  await authStore.fetchAccounts()
   registerTarget.value = tournament
 }
 
 async function handleRegistered() {
-  await Promise.all([fetchTournaments(), fetchUserAccounts()])
+  await Promise.all([
+    workspaceStore.fetchTournamentsList(true),
+    authStore.fetchAccounts(),
+  ])
 }
 
 onMounted(async () => {
-  await authStore.fetchUser()
-  connectTournamentsLive()
-  await Promise.all([fetchTournaments(), fetchUserAccounts()])
+  if (!authStore.isInitialized && !authStore.isLoading) {
+    await authStore.fetchUser()
+  }
+  await Promise.all([
+    workspaceStore.fetchTournamentsList(workspaceStore.tournamentsListLoaded),
+    authStore.fetchAccounts(),
+  ])
 
-  if (route.query.create === '1' && authStore.isAdmin) {
+  if (route.query.create === '1' && authStore.canCreateTournament) {
     showCreateModal.value = true
     void router.replace({ path: '/tournaments' })
   }
@@ -94,8 +75,6 @@ onMounted(async () => {
 
 <template>
   <div class="tournaments-page">
-    <AppHeader />
-
     <main class="tournaments-container">
       <div class="page-top-bar">
         <div>
@@ -104,7 +83,7 @@ onMounted(async () => {
         </div>
 
         <button
-          v-if="authStore.isAdmin"
+          v-if="authStore.canCreateTournament"
           type="button"
           class="crimson-btn"
           @click="showCreateModal = true"
@@ -142,7 +121,7 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div v-if="filteredTournaments.length === 0" class="empty-glass">
+      <div v-if="workspaceStore.tournamentsListLoaded && filteredTournaments.length === 0" class="empty-glass">
         <p class="eyebrow">{{ t('tournaments.emptyEyebrow') }}</p>
         <h3>{{ t('tournaments.emptyTitle') }}</h3>
         <p>{{ t('tournaments.emptyDesc') }}</p>
@@ -154,7 +133,7 @@ onMounted(async () => {
           :key="item.id"
           :tournament="item"
           :is-authenticated="authStore.isAuthenticated"
-          :is-admin="authStore.isAdmin"
+          :is-admin="Boolean(item.canManage)"
           @register="handleOpenRegister"
           @login="authStore.login"
         />
@@ -164,7 +143,7 @@ onMounted(async () => {
     <TournamentCreateModal
       :show="showCreateModal"
       @close="showCreateModal = false"
-      @created="fetchTournaments"
+      @created="workspaceStore.fetchTournamentsList(true)"
     />
 
     <TournamentRegisterModal
@@ -178,18 +157,19 @@ onMounted(async () => {
 
 <style scoped>
 .tournaments-page {
-  min-height: 100vh;
+  flex: 1;
+  min-height: calc(100vh - var(--header-height));
   background:
-    radial-gradient(ellipse 75% 45% at 50% 0%, rgba(225, 29, 72, 0.1) 0%, transparent 65%),
-    #07060b;
-  color: #f4f1f8;
+    radial-gradient(ellipse 75% 42% at 50% 0%, rgba(var(--accent-primary-rgb), 0.08) 0%, transparent 65%),
+    var(--bg-canvas, var(--bg-canvas));
+  color: var(--text-primary);
 }
 
 .tournaments-container {
   width: 94%;
   max-width: 1680px;
   margin: 0 auto;
-  padding: 112px 0 80px;
+  padding: 56px 0 80px;
 }
 
 .eyebrow {
@@ -197,7 +177,7 @@ onMounted(async () => {
   font-weight: 700;
   letter-spacing: 0.24em;
   text-transform: uppercase;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .page-top-bar {
@@ -214,11 +194,11 @@ onMounted(async () => {
   font-size: clamp(32px, 3vw, 44px);
   font-weight: 400;
   margin: 6px 0 0;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .crimson-btn {
-  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-deep) 100%);
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.18);
   padding: 11px 22px;
@@ -228,7 +208,7 @@ onMounted(async () => {
   letter-spacing: 0.16em;
   text-transform: uppercase;
   cursor: pointer;
-  box-shadow: 0 6px 22px rgba(225, 29, 72, 0.35);
+  box-shadow: 0 6px 22px rgba(var(--accent-primary-rgb), 0.35);
 }
 
 .filter-bar {
@@ -237,7 +217,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  border-bottom: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
   margin-bottom: 28px;
 }
 
@@ -253,7 +233,7 @@ onMounted(async () => {
   background: transparent;
   border: 0;
   border-bottom: 2px solid transparent;
-  color: #9892a6;
+  color: var(--text-muted, #9d96ae);
   font-size: 13px;
   font-weight: 600;
   padding: 10px 2px;
@@ -265,12 +245,12 @@ onMounted(async () => {
 }
 
 .status-tab:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .status-tab.active {
-  color: #f4f1f8;
-  border-bottom-color: #e11d48;
+  color: var(--text-primary);
+  border-bottom-color: var(--accent-primary);
 }
 
 .tab-count {
@@ -278,7 +258,7 @@ onMounted(async () => {
   padding: 1px 7px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.07);
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .format-switch {
@@ -289,8 +269,8 @@ onMounted(async () => {
 
 .format-btn {
   background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #9892a6;
+  border: 1px solid var(--border-default, rgba(255, 255, 255, 0.12));
+  color: var(--text-secondary, #c5bfd4);
   font-size: 11.5px;
   font-weight: 600;
   padding: 5px 12px;
@@ -300,13 +280,13 @@ onMounted(async () => {
 }
 
 .format-btn:hover {
-  color: #f4f1f8;
+  color: var(--text-primary);
   border-color: rgba(255, 255, 255, 0.22);
 }
 
 .format-btn.active {
-  background: rgba(216, 195, 165, 0.14);
-  border-color: rgba(216, 195, 165, 0.48);
+  background: rgba(var(--accent-secondary-rgb), 0.14);
+  border-color: rgba(var(--accent-secondary-rgb), 0.48);
   color: #f5e6cf;
 }
 
@@ -317,7 +297,7 @@ onMounted(async () => {
 }
 
 .empty-glass {
-  background: rgba(14, 12, 22, 0.7);
+  background: var(--bg-surface-1, #12101d);
   border: 1px dashed rgba(255, 255, 255, 0.14);
   border-radius: 12px;
   padding: 60px 24px;

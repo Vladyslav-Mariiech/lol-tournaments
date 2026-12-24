@@ -1,9 +1,14 @@
-* {
+@import '../styles/themes.css';
+
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
 html {
   scroll-behavior: smooth;
+  scrollbar-gutter: stable;
   color-scheme: dark;
 }
 
@@ -18,10 +23,11 @@ body,
 
 body {
   min-width: 320px;
-  background: #07060b;
-  color: #f4f1f8;
+  background: var(--bg-canvas);
+  color: var(--text-primary);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
+  transition: background-color 0.22s ease, color 0.22s ease;
 }
 
 #app {
@@ -32,21 +38,60 @@ button {
   font: inherit;
 }
 
-/* Тёмный скроллбар под стиль модальных окон */
+/* Плавный переход между страницами */
+.view-fade-enter-active,
+.view-fade-leave-active {
+  transition: opacity 0.14s ease;
+}
+
+.view-fade-enter-from,
+.view-fade-leave-to {
+  opacity: 0;
+}
+
+/* Геометрические скелетоны загрузки в палитре текущей темы */
+.skeleton-block {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.065);
+}
+
+.skeleton-block::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(var(--accent-secondary-rgb), 0.12) 50%,
+    transparent 100%
+  );
+  animation: skeleton-shimmer 1.35s ease-in-out infinite;
+}
+
+@keyframes skeleton-shimmer {
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+/* Тёмный скроллбар под стиль текущей темы */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #07060b;
+  background: var(--bg-canvas);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(216, 195, 165, 0.25);
+  background: rgba(var(--accent-secondary-rgb), 0.26);
   border-radius: 999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #e11d48;
+  background: var(--accent-primary);
 }

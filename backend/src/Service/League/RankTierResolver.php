@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Service\League;
 
 use App\Entity\Tournament;
+use App\Entity\TournamentRegistration;
 
 final class RankTierResolver
 {
@@ -61,7 +62,22 @@ final class RankTierResolver
             return 0;
         }
         $tier = $this->extractTier($lolRank);
-        $costs = array_merge(self::DEFAULT_RANK_COSTS, $tournament->getRankCosts() ?? []);
+        $savedCosts = $tournament->getRankCosts() ?? [];
+        if (array_sum(array_map('intval', $savedCosts)) === 0) {
+            $savedCosts = [];
+        }
+        $costs = array_merge(self::DEFAULT_RANK_COSTS, $savedCosts);
         return max(0, (int) ($costs[$tier] ?? 1));
+    }
+
+    public function getRegistrationCost(Tournament $tournament, TournamentRegistration $registration): int
+    {
+        if ($tournament->getDraftMode() === 'free') {
+            return 0;
+        }
+        if ($registration->getCustomCost() !== null) {
+            return max(0, $registration->getCustomCost());
+        }
+        return $this->getRankCost($tournament, $registration->getLolRank());
     }
 }

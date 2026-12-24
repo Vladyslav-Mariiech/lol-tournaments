@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Migrations;
+
+use Doctrine\DBAL\Schema\Schema;
+use Doctrine\Migrations\AbstractMigration;
+
+final class Version20261217133000 extends AbstractMigration
+{
+    public function getDescription(): string
+    {
+        return 'Replace app_user.profile_background with profile_shader JSONB column';
+    }
+
+    public function up(Schema $schema): void
+    {
+        $this->addSql('ALTER TABLE app_user ADD COLUMN IF NOT EXISTS profile_shader JSONB DEFAULT NULL');
+        $this->addSql('ALTER TABLE app_user DROP COLUMN IF EXISTS profile_background');
+    }
+
+    public function down(Schema $schema): void
+    {
+        $this->addSql('ALTER TABLE app_user DROP COLUMN IF EXISTS profile_shader');
+    }
+}

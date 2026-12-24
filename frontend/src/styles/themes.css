@@ -1,0 +1,70 @@
+:root,
+[data-theme='akali-crimson'] {
+  --header-height: 56px;
+
+  /* Базовые поверхности (Akali Crimson) */
+  --bg-deep: #07060b;
+  --bg-deep-rgb: 7, 6, 11;
+  --bg-canvas: #0b0a12;
+  --bg-canvas-rgb: 11, 10, 18;
+  --bg-surface: #0e0c16;
+  --bg-surface-rgb: 14, 12, 22;
+  --bg-surface-1: #12101d;
+  --bg-surface-2: #171525;
+  --bg-surface-3: #1e1b2f;
+  --bg-elevated: #232036;
+
+  /* Границы */
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-default: rgba(255, 255, 255, 0.12);
+  --border-strong: rgba(216, 195, 165, 0.36);
+
+  /* Типографика */
+  --text-primary: #f4f1f8;
+  --text-secondary: #c5bfd4;
+  --text-muted: #9892a6;
+
+  /* Семантические акценты */
+  --accent-primary: #e11d48;
+  --accent-primary-deep: #be123c;
+  --accent-primary-hover: #f43f5e;
+  --accent-primary-rgb: 225, 29, 72;
+
+  --accent-secondary: #d8c3a5;
+  --accent-secondary-rgb: 216, 195, 165;
+
+  /* Совместимость со старыми именами токенов */
+  --accent-champagne: var(--accent-secondary);
+  --accent-champagne-soft: rgba(var(--accent-secondary-rgb), 0.14);
+  --accent-crimson: var(--accent-primary);
+  --accent-crimson-hover: var(--accent-primary-hover);
+}
+
+[data-theme='graphite-ice'] {
+  --bg-deep: #07090d;
+  --bg-deep-rgb: 7, 9, 13;
+  --bg-canvas: #0b0e14;
+  --bg-canvas-rgb: 11, 14, 20;
+  --bg-surface: #10141d;
+  --bg-surface-rgb: 16, 20, 29;
+  --bg-surface-1: #151a24;
+  --bg-surface-2: #1b212e;
+  --bg-surface-3: #222938;
+  --bg-elevated: #293142;
+
+  --border-subtle: rgba(186, 230, 253, 0.09);
+  --border-default: rgba(186, 230, 253, 0.15);
+  --border-strong: rgba(147, 197, 253, 0.4);
+
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #8b98ab;
+
+  --accent-primary: #3b82f6;
+  --accent-primary-deep: #2563eb;
+  --accent-primary-hover: #60a5fa;
+  --accent-primary-rgb: 59, 130, 246;
+
+  --accent-secondary: #bae6fd;
+  --accent-secondary-rgb: 186, 230, 253;
+}

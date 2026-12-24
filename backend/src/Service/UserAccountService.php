@@ -33,11 +33,14 @@ class UserAccountService
             'isUnlinked' => false,
         ]);
 
-        if ($existing) {
-            if ($existing->getUser()?->getId() === $user->getId()) {
-                throw new BadRequestHttpException('Этот аккаунт уже привязан к вашему профилю');
-            }
-            throw new BadRequestHttpException('Этот Riot ID уже привязан к другому пользователю');
+        $sameUserExisting = $this->accountRepository->findOneBy([
+            'user' => $user,
+            'puuid' => $puuid,
+            'isUnlinked' => false,
+        ]);
+
+        if ($sameUserExisting) {
+            throw new BadRequestHttpException('Этот аккаунт уже привязан к вашему профилю');
         }
 
         $hasActiveAccounts = $user->getPrimaryRiotLeagueAccount() !== null;
@@ -133,6 +136,50 @@ class UserAccountService
 
         $this->em->flush();
         $this->registrationSyncService->syncUserOpenRegistrations($user);
+    }
+
+    public function recordRankSync(User $user, UserRiotLeagueAccount $account): void
+    {
+        $this->logAction($user, 'RANK_UPDATE', [
+            'accountId' => $account->getId(),
+            'riotId' => $account->getRiotId(),
+            'rank' => $account->getLolRank(),
+        ]);
+        $this->em->flush();
+    }
+
+
+    public function forceUnlinkByAdmin(UserRiotLeagueAccount $account, User $actor, int $tournamentId): void
+    {
+        $owner = $account->getUser();
+        if (!$owner || $account->isUnlinked()) {
+            return;
+        }
+
+        $account->setIsUnlinked(true);
+        $wasPrimary = $account->isPrimary();
+        $account->setIsPrimary(false);
+
+        if ($wasPrimary) {
+            foreach ($owner->getRiotLeagueAccounts() as $remaining) {
+                if (!$remaining->isUnlinked() && $remaining->getId() !== $account->getId()) {
+                    $remaining->setIsPrimary(true);
+                    break;
+                }
+            }
+        }
+
+        $this->logAction($owner, 'ADMIN_FORCE_UNLINK', [
+            'accountId' => $account->getId(),
+            'riotId' => $account->getRiotId(),
+            'puuid' => $account->getPuuid(),
+            'actorId' => $actor->getId(),
+            'actorUsername' => $actor->getUsername(),
+            'tournamentId' => $tournamentId,
+        ]);
+
+        $this->em->flush();
+        $this->registrationSyncService->syncUserOpenRegistrations($owner);
     }
 
     private function logAction(User $user, string $action, array $details): void

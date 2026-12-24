@@ -3,6 +3,8 @@
 namespace App\Entity;
 
 use App\Repository\TournamentRepository;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
@@ -35,6 +37,18 @@ class Tournament
     #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
     private ?\DateTimeInterface $startDate = null;
 
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
+    private ?\DateTimeInterface $checkinOpensAt = null;
+
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
+    private ?\DateTimeInterface $checkinDeadline = null;
+
+    #[ORM\Column(length: 30, options: ['default' => 'assigning_captains'])]
+    private string $draftLobbyPhase = 'assigning_captains';
+
+    #[ORM\Column(type: Types::DATETIME_MUTABLE, nullable: true)]
+    private ?\DateTimeInterface $rollDeadline = null;
+
     #[ORM\Column(length: 512, nullable: true)]
     private ?string $bannerUrl = null;
 
@@ -50,9 +64,24 @@ class Tournament
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $rankCosts = null;
 
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $rules = null;
+
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $createdBy = null;
+
+    /**
+     * @var Collection<int, User>
+     */
+    #[ORM\ManyToMany(targetEntity: User::class)]
+    #[ORM\JoinTable(name: 'tournament_co_organizer')]
+    private Collection $coOrganizers;
+
     public function __construct()
     {
         $this->createdAt = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $this->coOrganizers = new ArrayCollection();
     }
 
     public function getId(): ?int
@@ -137,6 +166,50 @@ class Tournament
         return $this;
     }
 
+    public function getCheckinOpensAt(): ?\DateTimeInterface
+    {
+        return $this->checkinOpensAt;
+    }
+
+    public function setCheckinOpensAt(?\DateTimeInterface $checkinOpensAt): static
+    {
+        $this->checkinOpensAt = $checkinOpensAt;
+        return $this;
+    }
+
+    public function getCheckinDeadline(): ?\DateTimeInterface
+    {
+        return $this->checkinDeadline;
+    }
+
+    public function setCheckinDeadline(?\DateTimeInterface $checkinDeadline): static
+    {
+        $this->checkinDeadline = $checkinDeadline;
+        return $this;
+    }
+
+    public function getDraftLobbyPhase(): string
+    {
+        return $this->draftLobbyPhase;
+    }
+
+    public function setDraftLobbyPhase(string $draftLobbyPhase): static
+    {
+        $this->draftLobbyPhase = $draftLobbyPhase;
+        return $this;
+    }
+
+    public function getRollDeadline(): ?\DateTimeInterface
+    {
+        return $this->rollDeadline;
+    }
+
+    public function setRollDeadline(?\DateTimeInterface $rollDeadline): static
+    {
+        $this->rollDeadline = $rollDeadline;
+        return $this;
+    }
+
     public function getBannerUrl(): ?string
     {
         return $this->bannerUrl;
@@ -190,5 +263,70 @@ class Tournament
     {
         $this->rankCosts = $rankCosts;
         return $this;
+    }
+
+    public function getRules(): ?array
+    {
+        return $this->rules;
+    }
+
+    public function setRules(?array $rules): static
+    {
+        $this->rules = $rules;
+        return $this;
+    }
+
+    public function getCreatedBy(): ?User
+    {
+        return $this->createdBy;
+    }
+
+    public function setCreatedBy(?User $createdBy): static
+    {
+        $this->createdBy = $createdBy;
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, User>
+     */
+    public function getCoOrganizers(): Collection
+    {
+        return $this->coOrganizers;
+    }
+
+    public function addCoOrganizer(User $user): static
+    {
+        if (!$this->coOrganizers->contains($user)) {
+            $this->coOrganizers->add($user);
+        }
+
+        return $this;
+    }
+
+    public function removeCoOrganizer(User $user): static
+    {
+        $this->coOrganizers->removeElement($user);
+
+        return $this;
+    }
+
+    public function isOrganizerOrCoOrganizer(?User $user): bool
+    {
+        if ($user === null || $user->getId() === null) {
+            return false;
+        }
+
+        if ($this->createdBy?->getId() === $user->getId()) {
+            return true;
+        }
+
+        foreach ($this->coOrganizers as $coOrganizer) {
+            if ($coOrganizer->getId() === $user->getId()) {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

@@ -13,7 +13,7 @@ export function useDraftRealtime(
 
   function connect() {
     const topic = `/tournaments/${tournamentId}/draft`
-    const url = `/.well-known/mercure?topic=${encodeURIComponent(topic)}`
+    const url = `/.well-known/mercure?match=${encodeURIComponent(topic)}`
 
     eventSource = new EventSource(url)
 
@@ -25,6 +25,9 @@ export function useDraftRealtime(
       try {
         const updated = JSON.parse(event.data) as DraftState
         if (updated && typeof updated.initialized === 'boolean') {
+          if (typeof updated.canManage !== 'boolean' && typeof state.value?.canManage === 'boolean') {
+            updated.canManage = state.value.canManage
+          }
           state.value = updated
         }
       } catch {

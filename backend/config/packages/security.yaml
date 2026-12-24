@@ -11,6 +11,11 @@ security:
                 class: App\Entity\User
                 property: discordId
 
+    role_hierarchy:
+        ROLE_ORGANIZER: [ROLE_USER]
+        ROLE_ADMIN: [ROLE_ORGANIZER]
+        ROLE_OWNER: [ROLE_ADMIN]
+
     firewalls:
         dev:
             # Ensure dev tools and static assets are always allowed

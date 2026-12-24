@@ -1,9 +1,21 @@
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
-import AppHeader from '@/components/AppHeader.vue'
+import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
 import akaliHero from '@/assets/akali_hero_firestarter.jpg'
+import type { CanopyCursorEffect, CanopyPalette } from '@/components/effects/CanopyParticles.vue'
+import { fetchHomeEffects, getCachedHomeEffects } from '@/utils/homeEffects'
+
+const CanopyParticles = defineAsyncComponent(
+  () => import('@/components/effects/CanopyParticles.vue'),
+)
+const initialEffects = getCachedHomeEffects()
+const canopyPalette = ref<CanopyPalette>(initialEffects.palette)
+const canopyShowArt = ref(initialEffects.showArt)
+const canopyOverText = ref(initialEffects.overText)
+const canopyFly = ref(initialEffects.fly)
+const canopyCursorEffect = ref<CanopyCursorEffect>(initialEffects.cursorEffect)
 
 interface Tournament {
   id: number
@@ -16,9 +28,10 @@ interface Tournament {
 }
 
 const authStore = useAuthStore()
+const workspaceStore = useTournamentWorkspaceStore()
 const { t, locale } = useI18n({ useScope: 'global' })
 
-const tournaments = ref<Tournament[]>([])
+const tournaments = computed(() => workspaceStore.tournamentsList)
 const parallax = ref({ x: 0, y: 0 })
 
 const nearestTournament = computed<Tournament | null>(() => {
@@ -30,6 +43,8 @@ const nearestTournament = computed<Tournament | null>(() => {
   })
   return sorted[0] ?? null
 })
+
+const tickerApplyLabel = computed(() => t('portal.goToApply').replace(/\s*→\s*$/, ''))
 
 function handleHeroMouseMove(e: MouseEvent) {
   const x = (e.clientX / window.innerWidth - 0.5) * -8
@@ -50,37 +65,49 @@ function formatDate(dateStr: string | null): string {
   }).format(parsed)
 }
 
-async function fetchTournaments() {
-  try {
-    const res = await fetch('/api/tournaments', { credentials: 'include' })
-    if (res.ok) {
-      tournaments.value = await res.json()
-    }
-  } catch (e) {
-    console.error('Ошибка загрузки турниров:', e)
-  }
-}
-
 onMounted(async () => {
-  await authStore.fetchUser()
-  await fetchTournaments()
+  const effectsPromise = fetchHomeEffects().then((cfg) => {
+    canopyPalette.value = cfg.palette
+    canopyShowArt.value = cfg.showArt
+    canopyOverText.value = cfg.overText
+    canopyFly.value = cfg.fly
+    canopyCursorEffect.value = cfg.cursorEffect
+  })
+  if (!authStore.isInitialized && !authStore.isLoading) {
+    await authStore.fetchUser()
+  }
+  await Promise.all([
+    effectsPromise,
+    workspaceStore.fetchTournamentsList(workspaceStore.tournamentsListLoaded),
+  ])
 })
 </script>
 
 <template>
-  <div class="portal-page" @mousemove="handleHeroMouseMove">
+  <div
+    class="portal-page"
+    :class="{
+      'portal-page--dark': !canopyShowArt,
+      'portal-page--lilac': !canopyShowArt && canopyPalette === 'lilac',
+    }"
+    @mousemove="handleHeroMouseMove"
+  >
     <div class="grain-overlay" aria-hidden="true"></div>
-
-    <AppHeader />
-
     <div
       class="hero-artwork"
+      :class="{ 'hero-artwork--hidden': !canopyShowArt }"
       :style="{
         backgroundImage: `url(${akaliHero})`,
         transform: `scale(1.015) translate3d(${parallax.x}px, ${parallax.y}px, 0)`,
       }"
     ></div>
-    <div class="hero-vignette"></div>
+    <div class="hero-vignette" :class="{ 'hero-vignette--deep': !canopyShowArt }"></div>
+    <CanopyParticles
+      :palette="canopyPalette"
+      :fly="canopyFly"
+      :over-text="canopyOverText"
+      :cursor-effect="canopyCursorEffect"
+    />
 
     <main class="portal-center">
       <p class="eyebrow">
@@ -101,20 +128,11 @@ onMounted(async () => {
 
       <div class="portal-actions">
         <router-link to="/tournaments" class="crimson-btn">
-          {{ $t('portal.openTournaments', { count: tournaments.length }) }}
+          {{ $t('portal.openTournaments') }}
         </router-link>
 
-        <button
-          v-if="!authStore.isAuthenticated"
-          type="button"
-          class="ghost-outline-btn"
-          @click="authStore.login"
-        >
-          {{ $t('header.loginDiscord') }}
-        </button>
-
         <router-link
-          v-else-if="authStore.isAdmin"
+          v-if="authStore.canCreateTournament"
           :to="{ path: '/tournaments', query: { create: '1' } }"
           class="ghost-outline-btn"
         >
@@ -134,15 +152,6 @@ onMounted(async () => {
 
         <div class="ticker-right">
           <span>{{ formatDate(nearestTournament.startDate) }}</span>
-          <span class="ticker-sep">•</span>
-          <span>
-            {{
-              $t('portal.slots', {
-                registered: nearestTournament.registeredTeams ?? 0,
-                max: nearestTournament.maxTeams,
-              })
-            }}
-          </span>
           <router-link
             :to="
               nearestTournament.status === 'draft'
@@ -150,17 +159,45 @@ onMounted(async () => {
                 : `/tournaments/${nearestTournament.id}`
             "
             class="ticker-link"
+            :class="{ 'ticker-link--live': nearestTournament.status === 'draft' }"
           >
-            {{
-              nearestTournament.status === 'draft'
-                ? '🔴 СМОТРЕТЬ ДРАФТ LIVE →'
-                : $t('portal.goToApply')
-            }}
+            <template v-if="nearestTournament.status === 'draft'">
+              <svg
+                class="ticker-live-icon"
+                width="10"
+                height="10"
+                viewBox="0 0 10 10"
+                fill="none"
+                aria-hidden="true"
+              >
+                <circle cx="5" cy="5" r="4" stroke="currentColor" stroke-opacity="0.4" stroke-width="1.2" />
+                <circle cx="5" cy="5" r="2.2" fill="currentColor" />
+              </svg>
+              <span>{{ $t('portal.watchDraftLive') }}</span>
+            </template>
+            <span v-else>{{ tickerApplyLabel }}</span>
+
+            <svg
+              class="ticker-arrow"
+              width="13"
+              height="13"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M3 8h10m0 0L9.25 4.25M13 8l-3.75 3.75"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
           </router-link>
         </div>
       </template>
 
-      <template v-else>
+      <template v-else-if="workspaceStore.tournamentsListLoaded">
         <div class="ticker-left">
           <span class="ticker-label">{{ $t('portal.noEventsTicker') }}</span>
         </div>
@@ -171,15 +208,17 @@ onMounted(async () => {
 
 <style scoped>
 .portal-page {
-  --bg-obsidian: #07060b;
-  --crimson: #e11d48;
-  --crimson-glow: rgba(225, 29, 72, 0.45);
-  --pearl: #f4f1f8;
-  --muted: #9892a6;
-  --champagne: #d8c3a5;
+  --bg-obsidian: var(--bg-canvas, var(--bg-canvas));
+  --crimson: var(--accent-primary);
+  --crimson-glow: rgba(var(--accent-primary-rgb), 0.42);
+  --pearl: var(--text-primary, #f5f3fa);
+  --muted: var(--text-secondary, #c5bfd4);
+  --champagne: var(--accent-champagne, var(--accent-secondary));
 
   position: relative;
   width: 100%;
+  margin-top: calc(-1 * var(--header-height));
+  padding-top: var(--header-height);
   height: 100vh;
   height: 100dvh;
   overflow: hidden;
@@ -205,7 +244,7 @@ onMounted(async () => {
   inset: -8px;
   background-size: cover;
   background-position: center 14%;
-  filter: brightness(0.6) contrast(1.14) saturate(1.08);
+  filter: brightness(0.78) contrast(1.07) saturate(1.05);
   transition: transform 0.25s ease-out;
   z-index: 1;
 }
@@ -215,12 +254,12 @@ onMounted(async () => {
   inset: 0;
   z-index: 2;
   background:
-    radial-gradient(circle at 50% 45%, rgba(7, 6, 11, 0.22) 0%, rgba(7, 6, 11, 0.9) 80%),
+    radial-gradient(ellipse 64% 58% at 50% 48%, rgba(11, 10, 18, 0.5) 0%, rgba(11, 10, 18, 0.88) 84%),
     linear-gradient(
       180deg,
-      rgba(7, 6, 11, 0.65) 0%,
-      rgba(7, 6, 11, 0.15) 50%,
-      rgba(7, 6, 11, 0.95) 100%
+      rgba(11, 10, 18, 0.6) 0%,
+      rgba(11, 10, 18, 0.14) 48%,
+      rgba(11, 10, 18, 0.92) 100%
     );
 }
 
@@ -233,7 +272,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 80px 6% 20px;
+  padding: 24px 6% 20px;
   max-width: 860px;
   margin: 0 auto;
 }
@@ -247,6 +286,15 @@ onMounted(async () => {
   margin: 0;
 }
 
+@media (max-width: 680px) {
+  .eyebrow {
+    font-size: 10px;
+    letter-spacing: 0.16em;
+    line-height: 1.5;
+    text-wrap: balance;
+  }
+}
+
 .editorial-title {
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: clamp(44px, 7.2vw, 90px);
@@ -255,7 +303,10 @@ onMounted(async () => {
   line-height: 1.04;
   margin: 18px 0 20px;
   color: var(--champagne);
-  text-shadow: 0 10px 40px rgba(0, 0, 0, 0.8);
+  background: linear-gradient(180deg, #faf4eb 0%, var(--accent-secondary) 58%, #bfa37e 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 8px 28px rgba(0, 0, 0, 0.78));
 }
 
 .hero-subtitle {
@@ -278,7 +329,7 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   text-decoration: none;
-  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-deep) 100%);
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.18);
   padding: 14px 30px;
@@ -296,7 +347,7 @@ onMounted(async () => {
 
 .crimson-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 12px 34px rgba(225, 29, 72, 0.65);
+  box-shadow: 0 12px 34px rgba(var(--accent-primary-rgb), 0.65);
 }
 
 .ghost-outline-btn {
@@ -304,8 +355,8 @@ onMounted(async () => {
   align-items: center;
   justify-content: center;
   text-decoration: none;
-  background: rgba(7, 6, 11, 0.55);
-  border: 1px solid rgba(216, 195, 165, 0.45);
+  background: rgba(var(--bg-deep-rgb), 0.55);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.45);
   color: var(--champagne);
   padding: 14px 26px;
   border-radius: 4px;
@@ -333,8 +384,8 @@ onMounted(async () => {
   justify-content: space-between;
   gap: 12px;
   padding: 16px 5%;
-  background: rgba(7, 6, 11, 0.78);
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(15, 13, 24, 0.84);
+  border-top: 1px solid rgba(255, 255, 255, 0.11);
   backdrop-filter: blur(12px);
   font-size: 12px;
 }
@@ -361,9 +412,12 @@ onMounted(async () => {
 }
 
 .ticker-name {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 18px;
+  font-family: inherit;
+  font-size: 13px;
   font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1.2;
+  font-variant-numeric: lining-nums;
   color: var(--pearl);
 }
 
@@ -372,20 +426,20 @@ onMounted(async () => {
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 4px;
-  background: rgba(147, 51, 234, 0.22);
-  color: #d8b4fe;
-  border: 1px solid rgba(147, 51, 234, 0.35);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--champagne);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
 .ticker-right {
   color: var(--muted);
 }
 
-.ticker-sep {
-  opacity: 0.4;
-}
 
 .ticker-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-left: 12px;
   color: var(--champagne);
   text-decoration: none;
@@ -399,10 +453,98 @@ onMounted(async () => {
   color: #fb7185;
 }
 
+.ticker-link--live {
+  color: #fb7185;
+}
+
+.ticker-live-icon {
+  flex-shrink: 0;
+  animation: ticker-live-pulse 1.8s ease-in-out infinite;
+}
+
+.ticker-arrow {
+  flex-shrink: 0;
+  transition: transform 0.2s ease;
+}
+
+.ticker-link:hover .ticker-arrow {
+  transform: translateX(3px);
+}
+
+@keyframes ticker-live-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
 @media (max-width: 768px) {
   .bottom-ticker {
     justify-content: center;
     text-align: center;
   }
+}
+.portal-page--dark {
+  background-color: #050307;
+  background-image: radial-gradient(
+    ellipse 86% 74% at 50% 16%,
+    #1e0914 0%,
+    #0a050a 52%,
+    #050307 100%
+  );
+}
+
+.portal-page--lilac {
+  background-color: #050308;
+  background-image: radial-gradient(
+    ellipse 86% 74% at 50% 16%,
+    #180c29 0%,
+    #0a0612 52%,
+    #050308 100%
+  );
+}
+
+.portal-page--lilac .crimson-btn {
+  background: linear-gradient(135deg, #8b5cf6 0%, #5b21b6 100%);
+  box-shadow: 0 8px 28px rgba(124, 58, 237, 0.48);
+}
+
+.portal-page--lilac .crimson-btn:hover {
+  box-shadow: 0 12px 34px rgba(139, 92, 246, 0.65);
+}
+
+.portal-page--dark .grain-overlay {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.portal-center .eyebrow,
+.portal-center .editorial-title,
+.portal-center .hero-subtitle {
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.hero-artwork {
+  transition:
+    transform 0.25s ease-out,
+    opacity 0.4s ease;
+}
+
+.hero-artwork--hidden {
+  opacity: 0;
+}
+
+.hero-vignette--deep {
+  background: radial-gradient(
+    ellipse 62% 56% at 50% 48%,
+    rgba(6, 4, 10, 0.54) 0%,
+    rgba(6, 4, 10, 0.2) 56%,
+    rgba(6, 4, 10, 0.72) 100%
+  );
 }
 </style>

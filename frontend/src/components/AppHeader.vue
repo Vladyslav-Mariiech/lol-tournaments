@@ -1,96 +1,118 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
-import { useTopicRealtime } from '@/composables/useTopicRealtime'
-import HeaderCommandPalette, {
-  type HeaderTournament,
-} from '@/components/header/HeaderCommandPalette.vue'
+import { useTournamentWorkspaceStore } from '@/stores/tournamentWorkspace'
+import { useAppearance, type ThemeId } from '@/composables/useAppearance'
 import type { AppLocale } from '@/i18n'
 
-interface LolAccount {
+export interface HeaderTournamentNavContext {
   id: number
-  riotId: string
-  region: string
-  lolRank: string | null
-  isPrimary: boolean
-  isUnlinked: boolean
+  name: string
+  registrationsCount?: number | null
+  isDraftLive?: boolean
+  isBracketLive?: boolean
 }
 
+interface LocaleOption {
+  code: AppLocale
+  short: string
+  label: string
+}
+
+const AVAILABLE_LOCALES: LocaleOption[] = [
+  { code: 'ru', short: 'RU', label: 'Русский' },
+  { code: 'en', short: 'EN', label: 'English' },
+]
+
+withDefaults(
+  defineProps<{
+    tournamentNav?: HeaderTournamentNavContext | null
+  }>(),
+  {
+    tournamentNav: null,
+  },
+)
+
+const emit = defineEmits<{
+  openPalette: []
+}>()
+
 const authStore = useAuthStore()
+const workspaceStore = useTournamentWorkspaceStore()
 const router = useRouter()
 const route = useRoute()
-const { locale } = useI18n({ useScope: 'global' })
+const { t, locale } = useI18n({ useScope: 'global' })
 
-const showMoreMenu = ref(false)
-const showMobileMenu = ref(false)
+const { themes, activeTheme, isWinterTheme, setTheme } = useAppearance()
+
+const showThemeMenu = ref(false)
+const showLangMenu = ref(false)
 const showProfileMenu = ref(false)
-const paletteRef = ref<InstanceType<typeof HeaderCommandPalette> | null>(null)
+const showMobileTournamentMenu = ref(false)
+const showMobileNavMenu = ref(false)
 
-const userAccounts = ref<LolAccount[]>([])
-const tournaments = ref<HeaderTournament[]>([])
+const currentThemeObj = computed(() => themes.find((t) => t.id === activeTheme.value) ?? themes[0]!)
 
-const primaryAccount = computed<LolAccount | null>(() => {
-  return userAccounts.value.find((a) => a.isPrimary) || userAccounts.value[0] || null
+const currentLocaleOption = computed<LocaleOption>(() => {
+  return (
+    AVAILABLE_LOCALES.find((item) => item.code === locale.value) ?? AVAILABLE_LOCALES[0]!
+  )
 })
 
-const latestTournament = computed<HeaderTournament | null>(() => {
-  if (tournaments.value.length === 0) return null
-  const sorted = [...tournaments.value].sort((a, b) => {
-    const tA = a.startDate ? new Date(a.startDate.replace(' ', 'T')).getTime() : Infinity
-    const tB = b.startDate ? new Date(b.startDate.replace(' ', 'T')).getTime() : Infinity
-    return tA - tB
-  })
-  return sorted[0] ?? null
-})
+const isTournamentOverview = computed(() => route.name === 'tournament-detail')
+const isDrafterRoom = computed(() => route.name === 'champion-drafter-room')
 
 function setLocale(lang: AppLocale) {
   locale.value = lang
   localStorage.setItem('locale', lang)
   document.documentElement.lang = lang
+  showLangMenu.value = false
 }
 
-function toggleLanguage() {
-  setLocale(locale.value === 'ru' ? 'en' : 'ru')
-}
+type DevRoleOption = 'ROLE_OWNER' | 'ROLE_ADMIN' | 'ROLE_ORGANIZER' | 'ROLE_USER'
 
-async function fetchUserAccounts() {
-  if (!authStore.isAuthenticated) return
+const DEV_ROLE_OPTIONS: Array<{ value: DevRoleOption; label: string }> = [
+  { value: 'ROLE_OWNER', label: 'OWNER' },
+  { value: 'ROLE_ADMIN', label: 'ADMIN' },
+  { value: 'ROLE_ORGANIZER', label: 'ORG' },
+  { value: 'ROLE_USER', label: 'USER' },
+]
+
+const currentDevRole = computed<DevRoleOption>(() => {
+  if (authStore.isOwner) return 'ROLE_OWNER'
+  if (authStore.isAdmin) return 'ROLE_ADMIN'
+  if (authStore.isOrganizer) return 'ROLE_ORGANIZER'
+  return 'ROLE_USER'
+})
+
+async function setDevRole(role: DevRoleOption) {
+  if (currentDevRole.value === role) return
   try {
-    const res = await fetch('/api/user/accounts', { credentials: 'include' })
-    if (res.ok) {
-      const data = await res.json()
-      userAccounts.value = data.accounts.filter((a: LolAccount) => !a.isUnlinked)
-    }
-  } catch (e) {
-    console.error('Ошибка загрузки Riot-аккаунтов:', e)
-  }
-}
-
-async function fetchHeaderTournaments() {
-  try {
-    const res = await fetch('/api/tournaments', { credentials: 'include' })
-    if (res.ok) {
-      tournaments.value = await res.json()
-    }
-  } catch (e) {
-    console.error('Ошибка загрузки списка турниров для шапки:', e)
-  }
-}
-
-async function toggleDevAdmin() {
-  try {
-    const res = await fetch('/api/dev/toggle-admin', {
+    const res = await fetch('/api/dev/set-role', {
       method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
       credentials: 'include',
+      body: JSON.stringify({ role }),
     })
     if (res.ok) {
       await authStore.fetchUser()
+      const isTournamentRoute =
+        route.path.startsWith('/tournaments/') || route.path.startsWith('/admin/tournaments/')
+      const rawId = isTournamentRoute ? Number(route.params.id) : NaN
+      const activeId = Number.isInteger(rawId) && rawId > 0 ? rawId : null
+      await workspaceStore.refreshAfterAuthChange(activeId)
       showProfileMenu.value = false
 
-      if (!authStore.isAdmin && route.path.startsWith('/admin')) {
+      if (!authStore.canManageUsers && route.path === '/admin') {
         router.push('/tournaments')
+      } else if (
+        activeId &&
+        route.path.startsWith('/admin/tournaments/') &&
+        workspaceStore.entries[activeId]?.tournamentMeta?.canManage === false
+      ) {
+        router.replace(`/tournaments/${activeId}`)
       }
     }
   } catch (e) {
@@ -99,21 +121,28 @@ async function toggleDevAdmin() {
 }
 
 function closeAllMenus() {
-  showMoreMenu.value = false
-  showMobileMenu.value = false
+  showThemeMenu.value = false
+  showLangMenu.value = false
   showProfileMenu.value = false
+  showMobileTournamentMenu.value = false
+  showMobileNavMenu.value = false
 }
 
-function toggleMoreMenu() {
-  const next = !showMoreMenu.value
+function toggleThemeMenu() {
+  const next = !showThemeMenu.value
   closeAllMenus()
-  showMoreMenu.value = next
+  showThemeMenu.value = next
 }
 
-function toggleMobileMenu() {
-  const next = !showMobileMenu.value
+function selectTheme(id: ThemeId) {
+  setTheme(id)
+  showThemeMenu.value = false
+}
+
+function toggleLangMenu() {
+  const next = !showLangMenu.value
   closeAllMenus()
-  showMobileMenu.value = next
+  showLangMenu.value = next
 }
 
 function toggleProfileMenu() {
@@ -122,14 +151,23 @@ function toggleProfileMenu() {
   showProfileMenu.value = next
 }
 
-function openPalette() {
+function toggleMobileTournamentMenu() {
+  const next = !showMobileTournamentMenu.value
   closeAllMenus()
-  void paletteRef.value?.open()
+  showMobileTournamentMenu.value = next
 }
 
-function handleCreateClick() {
+function toggleMobileNavMenu() {
+  const next = !showMobileNavMenu.value
   closeAllMenus()
-  router.push({ path: '/tournaments', query: { create: '1' } })
+  showMobileNavMenu.value = next
+}
+
+watch(() => route.fullPath, closeAllMenus)
+
+function openPalette() {
+  closeAllMenus()
+  emit('openPalette')
 }
 
 function handleDocumentClick(e: MouseEvent) {
@@ -139,19 +177,14 @@ function handleDocumentClick(e: MouseEvent) {
   }
 }
 
-const { connect: connectTournamentsLive } = useTopicRealtime('/tournaments/events', () => {
-  void fetchHeaderTournaments()
-})
-
 onMounted(async () => {
   document.documentElement.lang = locale.value
   document.addEventListener('click', handleDocumentClick)
-  connectTournamentsLive()
 
-  if (!authStore.user && !authStore.isLoading) {
+  if (!authStore.isInitialized && !authStore.isLoading) {
     await authStore.fetchUser()
   }
-  await Promise.all([fetchUserAccounts(), fetchHeaderTournaments()])
+  await workspaceStore.fetchTournamentsList()
 })
 
 onUnmounted(() => {
@@ -160,558 +193,951 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <header class="editorial-header" :class="{ solid: route.path !== '/' }">
-    <!-- Левая колонка: открытая навигация + гибридный дропдаун "Ещё" -->
-    <div class="header-left">
-      <nav class="desktop-nav" aria-label="Primary navigation">
-        <router-link to="/" class="nav-item" exact-active-class="is-active">
-          {{ $t('header.home') }}
-        </router-link>
-
-        <router-link to="/tournaments" class="nav-item" active-class="is-active">
-          <span>{{ $t('header.tournaments') }}</span>
-        </router-link>
-
+  <header
+    class="app-topbar"
+    :class="{
+      solid: route.path !== '/' || Boolean(tournamentNav),
+      'has-tournament': Boolean(tournamentNav),
+    }"
+  >
+    <!-- ЛЕВАЯ ЧАСТЬ: Бренд или контекст текущего турнира -->
+    <div class="topbar-left">
+      <template v-if="tournamentNav">
         <router-link
-          v-if="authStore.isAdmin"
-          to="/admin"
-          class="nav-item admin-nav-link"
-          active-class="is-active"
+          :to="
+            isDrafterRoom
+              ? `/tournaments/${tournamentNav.id}/bracket`
+              : isTournamentOverview
+                ? '/tournaments'
+                : `/tournaments/${tournamentNav.id}`
+          "
+          class="back-tournaments-link"
+          :class="{ 'is-context-return': !isTournamentOverview }"
+          @mouseenter="workspaceStore.prefetch(tournamentNav.id, { bracket: isDrafterRoom })"
         >
-          <span>{{ $t('header.adminShort') }}</span>
+          <span class="back-arrow">←</span>
+          <span>
+            {{
+              isDrafterRoom
+                ? t('header.backToBracket')
+                : isTournamentOverview
+                  ? t('header.allTournamentsShort')
+                  : t('tournamentNav.overview')
+            }}
+          </span>
         </router-link>
 
-        <div class="dropdown-wrapper">
-          <button
-            type="button"
-            class="nav-item more-trigger"
-            :class="{ 'is-open': showMoreMenu }"
-            @click.stop="toggleMoreMenu"
+        <span class="topbar-divider" aria-hidden="true"></span>
+
+        <span class="tournament-brand-title" :title="tournamentNav.name">
+          {{ tournamentNav.name }}
+        </span>
+
+        <div id="header-draft-status-slot" class="header-draft-status-slot"></div>
+      </template>
+
+      <template v-else>
+        <router-link to="/" class="brand-lockup">
+          <span class="brand-emblem" aria-hidden="true"></span>
+          <span class="brand-title">NEXUS</span>
+        </router-link>
+
+        <span class="topbar-divider hide-xs" aria-hidden="true"></span>
+
+        <nav class="global-links" aria-label="Primary navigation">
+          <router-link
+            to="/tournaments"
+            class="top-link"
+            active-class="is-active"
+            @mouseenter="workspaceStore.fetchTournamentsList()"
           >
-            <span>{{ $t('header.more') }}</span>
-            <span class="chevron" :class="{ open: showMoreMenu }">▾</span>
-          </button>
-
-          <div v-if="showMoreMenu" class="editorial-dropdown left-dropdown">
-            <div class="dropdown-section-label">{{ $t('header.quickActions') }}</div>
-
-            <button type="button" class="dropdown-action space-between" @click="openPalette">
-              <span>{{ $t('header.commandPalette') }}</span>
-              <kbd class="kbd-hint">Ctrl K</kbd>
-            </button>
-
-            <template v-if="authStore.isAdmin">
-              <div class="dropdown-divider"></div>
-              <div class="dropdown-section-label">{{ $t('header.adminSection') }}</div>
-
-              <router-link to="/admin" @click="closeAllMenus">
-                {{ $t('header.adminPanel') }}
-              </router-link>
-
-              <button type="button" class="dropdown-action accent" @click="handleCreateClick">
-                {{ $t('header.createTournament') }}
-              </button>
-
-              <router-link
-                v-if="latestTournament"
-                :to="`/admin/tournaments/${latestTournament.id}/registrations`"
-                @click="closeAllMenus"
-              >
-                {{ $t('header.moderateRegistrations', { name: latestTournament.name }) }}
-              </router-link>
-            </template>
-
-            <div class="dropdown-status-foot">
-              <span class="status-dot"></span>
-              <span>{{ $t('header.seasonStatus') }}</span>
-            </div>
-          </div>
-        </div>
-      </nav>
-
-      <!-- Компактное меню для планшетов и мобильных (< 960px) -->
-      <div class="mobile-nav dropdown-wrapper">
-        <button type="button" class="menu-trigger" @click.stop="toggleMobileMenu">
-          <span>{{ $t('header.menu') }}</span>
-          <span class="chevron" :class="{ open: showMobileMenu }">▾</span>
-        </button>
-
-        <div v-if="showMobileMenu" class="editorial-dropdown left-dropdown">
-          <router-link to="/" @click="closeAllMenus">{{ $t('header.home') }}</router-link>
-          <router-link to="/tournaments" @click="closeAllMenus">
-            {{ $t('header.tournaments') }}
+            {{ t('header.tournaments') }}
           </router-link>
 
-          <button type="button" class="dropdown-action" @click="openPalette">
-            {{ $t('header.commandPalette') }}
-          </button>
-
-          <template v-if="authStore.isAdmin">
-            <div class="dropdown-divider"></div>
-            <router-link to="/admin" @click="closeAllMenus">
-              {{ $t('header.adminPanel') }}
-            </router-link>
-            <button type="button" class="dropdown-action accent" @click="handleCreateClick">
-              {{ $t('header.createTournament') }}
-            </button>
-            <router-link
-              v-if="latestTournament"
-              :to="`/admin/tournaments/${latestTournament.id}/registrations`"
-              @click="closeAllMenus"
-            >
-              {{ $t('header.moderateRegistrations', { name: latestTournament.name }) }}
-            </router-link>
-          </template>
-        </div>
-      </div>
+          <router-link to="/drafter" class="top-link" active-class="is-active">
+            {{ t('header.championDrafter') }}
+          </router-link>
+        </nav>
+      </template>
     </div>
 
-    <!-- Центральная колонка: журнальный логотип -->
-    <router-link to="/" class="brand-wordmark">
-      <span class="brand-sub">K/DA • DRAFT LEAGUE</span>
-      <span class="brand-main">LOL TOURNAMENTS</span>
-    </router-link>
+    <span v-if="tournamentNav" class="mobile-slots-break" aria-hidden="true"></span>
 
-    <!-- Правая колонка: переключатель языка + вход / капсула игрока -->
-    <div class="header-right">
-      <div class="lang-switch" :aria-label="$t('header.language')">
+    <!-- ПРАВАЯ ЧАСТЬ: Компактный выбор локали (без эмодзи) + профиль -->
+    <div class="topbar-right">
+      <div
+        v-if="tournamentNav"
+        id="header-draft-controls-slot"
+        class="header-draft-controls-slot"
+      ></div>
+
+      <!-- Переключатель палитры тем -->
+      <div class="dropdown-wrapper theme-dropdown-wrap">
         <button
           type="button"
-          class="lang-btn"
-          :class="{ active: locale === 'ru' }"
-          @click="setLocale('ru')"
+          class="theme-trigger"
+          :class="{ open: showThemeMenu }"
+          :title="locale === 'en' ? 'Color theme' : 'Палитра интерфейса'"
+          @click.stop="toggleThemeMenu"
         >
-          RU
+          <span
+            class="theme-dot"
+            :style="{
+              background: currentThemeObj.primarySwatch,
+              boxShadow: '0 0 0 1.5px ' + currentThemeObj.secondarySwatch,
+            }"
+          ></span>
+          <span class="theme-trigger-name hide-xs">{{ currentThemeObj.name }}</span>
+          <span class="chevron" :class="{ open: showThemeMenu }">▾</span>
         </button>
-        <span class="lang-divider">/</span>
-        <button
-          type="button"
-          class="lang-btn"
-          :class="{ active: locale === 'en' }"
-          @click="setLocale('en')"
-        >
-          EN
-        </button>
+
+        <div v-if="showThemeMenu" class="topbar-dropdown theme-dropdown">
+          <div class="dropdown-section-label">
+            {{ locale === 'en' ? 'INTERFACE THEME' : 'ПАЛИТРА ИНТЕРФЕЙСА' }}
+          </div>
+          <button
+            v-for="item in themes"
+            :key="item.id"
+            type="button"
+            class="theme-option"
+            :class="{ active: activeTheme === item.id }"
+            @click="selectTheme(item.id)"
+          >
+            <span
+              class="theme-swatch-pair"
+              :style="{ background: item.canvasSwatch }"
+            >
+              <span class="sw-dot" :style="{ background: item.primarySwatch }"></span>
+              <span class="sw-dot" :style="{ background: item.secondarySwatch }"></span>
+            </span>
+            <span class="theme-opt-text">
+              <strong>{{ item.name }}</strong>
+              <small>{{ locale === 'en' ? item.subtitleEn : item.subtitleRu }}</small>
+            </span>
+            <svg
+              v-if="activeTheme === item.id"
+              class="loc-check"
+              width="12"
+              height="12"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M3.2 8.4L6.4 11.6L12.8 4.8"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
       </div>
 
+      <!-- Масштабируемый дропдаун выбора языка -->
+      <div class="dropdown-wrapper locale-dropdown-wrap">
+        <button
+          type="button"
+          class="locale-trigger"
+          :class="{ open: showLangMenu }"
+          :aria-label="t('header.language')"
+          @click.stop="toggleLangMenu"
+        >
+          <span class="locale-code">{{ currentLocaleOption.short }}</span>
+          <span class="chevron" :class="{ open: showLangMenu }">▾</span>
+        </button>
+
+        <div v-if="showLangMenu" class="topbar-dropdown locale-dropdown">
+          <button
+            v-for="opt in AVAILABLE_LOCALES"
+            :key="opt.code"
+            type="button"
+            class="locale-option"
+            :class="{ active: locale === opt.code }"
+            @click="setLocale(opt.code)"
+          >
+            <span class="loc-opt-code">{{ opt.short }}</span>
+            <span class="loc-opt-label">{{ opt.label }}</span>
+            <svg
+              v-if="locale === opt.code"
+              class="loc-check"
+              width="12"
+              height="12"
+              viewBox="0 0 16 16"
+              fill="none"
+              aria-hidden="true"
+            >
+              <path
+                d="M3.2 8.4L6.4 11.6L12.8 4.8"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Кнопка входа -->
       <button
         v-if="!authStore.isAuthenticated"
         type="button"
-        class="editorial-outline-btn"
+        class="login-btn"
         @click="authStore.login"
       >
-        {{ $t('header.loginDiscord') }}
+        <span class="login-label-full">{{ t('header.loginDiscord') }}</span>
+        <span class="login-label-short">{{ locale === 'en' ? 'Sign in' : 'Войти' }}</span>
       </button>
 
-      <div v-else class="profile-cluster dropdown-wrapper">
-        <div v-if="primaryAccount" class="riot-pill" :title="$t('header.primaryAccountHint')">
-          <span class="riot-dot"></span>
-          <span class="riot-id">{{ primaryAccount.riotId }}</span>
-          <span v-if="primaryAccount.lolRank" class="riot-rank">
-            {{ primaryAccount.lolRank.split(' (')[0] }}
-          </span>
-        </div>
-
-        <button type="button" class="profile-trigger" @click.stop="toggleProfileMenu">
+      <!-- Профиль пользователя (Riot-аккаунт перенесён внутрь меню) -->
+      <div v-else class="dropdown-wrapper profile-dropdown-wrap">
+        <button
+          type="button"
+          class="profile-trigger"
+          :class="{ open: showProfileMenu }"
+          @click.stop="toggleProfileMenu"
+        >
           <img :src="authStore.avatarUrl" alt="Avatar" class="user-avatar" />
           <span class="user-name">{{ authStore.user?.username }}</span>
-          <span v-if="authStore.isAdmin" class="admin-tag">ADMIN</span>
+          <span v-if="authStore.isOwner" class="admin-tag">OWNER</span>
+          <span v-else-if="authStore.isAdmin" class="admin-tag">ADMIN</span>
+          <span v-else-if="authStore.isOrganizer" class="admin-tag">ORG</span>
           <span class="chevron" :class="{ open: showProfileMenu }">▾</span>
         </button>
 
-        <div v-if="showProfileMenu" class="editorial-dropdown right-dropdown">
-          <div class="dropdown-header-info">
-            <span>{{ $t('header.linkedAccounts') }}</span>
-            <strong>{{ userAccounts.length }}</strong>
-          </div>
-
-          <router-link
-            v-if="authStore.isAdmin"
-            to="/admin"
-            class="dropdown-action"
-            @click="closeAllMenus"
-          >
-            {{ $t('header.adminPanel') }}
+        <div v-if="showProfileMenu" class="topbar-dropdown profile-dropdown">
+          <router-link to="/profile" class="dropdown-action" @click="closeAllMenus">
+            {{ t('header.profileSettings') }}
           </router-link>
 
-          <button type="button" class="dropdown-action" @click="toggleDevAdmin">
-            {{ authStore.isAdmin ? $t('header.revokeAdmin') : $t('header.grantAdmin') }}
-          </button>
+          <template v-if="authStore.canManageUsers">
+            <div class="dropdown-divider"></div>
+
+            <router-link
+              to="/admin"
+              class="dropdown-action"
+              @click="closeAllMenus"
+            >
+              {{ t('header.adminPanel') }}
+            </router-link>
+          </template>
+
+          <template v-if="authStore.isDev">
+            <div class="dropdown-divider"></div>
+
+            <div class="dev-role-box" @click.stop>
+              <span class="dev-role-caption">DEV ROLE</span>
+              <div class="dev-role-grid">
+                <button
+                  v-for="opt in DEV_ROLE_OPTIONS"
+                  :key="opt.value"
+                  type="button"
+                  class="dev-role-pill"
+                  :class="{ active: currentDevRole === opt.value }"
+                  @click="setDevRole(opt.value)"
+                >
+                  {{ opt.label }}
+                </button>
+              </div>
+            </div>
+          </template>
+
+          <div class="dropdown-divider"></div>
 
           <button type="button" class="dropdown-action danger" @click="authStore.logout">
-            {{ $t('header.logout') }}
+            {{ t('header.logout') }}
           </button>
         </div>
       </div>
-    </div>
-  </header>
+      <!-- Мобильное меню навигации (общие страницы) -->
+      <div v-if="!tournamentNav" class="dropdown-wrapper mobile-nav-wrapper">
+        <button
+          type="button"
+          class="mobile-nav-trigger"
+          :class="{ open: showMobileNavMenu }"
+          :aria-label="locale === 'en' ? 'Menu' : 'Меню'"
+          :aria-expanded="showMobileNavMenu"
+          @click.stop="toggleMobileNavMenu"
+        >
+          <svg
+            v-if="!showMobileNavMenu"
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M2.5 4.25H13.5M2.5 8H13.5M2.5 11.75H13.5"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </svg>
+          <svg
+            v-else
+            width="16"
+            height="16"
+            viewBox="0 0 16 16"
+            fill="none"
+            aria-hidden="true"
+          >
+            <path
+              d="M4 4L12 12M12 4L4 12"
+              stroke="currentColor"
+              stroke-width="1.6"
+              stroke-linecap="round"
+            />
+          </svg>
+        </button>
 
-  <HeaderCommandPalette
-    ref="paletteRef"
-    :tournaments="tournaments"
-    @switch-language="toggleLanguage"
-  />
+        <div v-if="showMobileNavMenu" class="topbar-dropdown mobile-nav-dropdown">
+          <router-link to="/tournaments" class="dropdown-action" @click="closeAllMenus">
+            {{ t('header.tournaments') }}
+          </router-link>
+          <router-link to="/drafter" class="dropdown-action" @click="closeAllMenus">
+            {{ t('header.championDrafter') }}
+          </router-link>
+        </div>
+      </div>
+    </div>
+  <div v-if="isWinterTheme" class="header-winter-fx" aria-hidden="true">
+    <span
+      v-for="n in 16"
+      :key="n"
+      class="header-flake"
+      :style="{
+        left: ((n * 6.1) % 98) + '%',
+        animationDuration: (5.5 + (n % 5) * 1.1) + 's',
+        animationDelay: -(n * 0.7) + 's',
+        width: (n % 3 === 0 ? 3 : 2) + 'px',
+        height: (n % 3 === 0 ? 3 : 2) + 'px',
+        opacity: (0.28 + (n % 4) * 0.1).toFixed(2)
+      }"
+    ></span>
+    <div class="header-frost-line"></div>
+  </div>
+  </header>
 </template>
 
 <style scoped>
-.editorial-header {
-  position: fixed;
+.app-topbar {
+  position: sticky;
   top: 0;
-  left: 0;
-  right: 0;
-  z-index: 40;
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  gap: 20px;
-  align-items: center;
-  padding: 20px 5%;
-  background: linear-gradient(180deg, rgba(7, 6, 11, 0.85) 0%, rgba(7, 6, 11, 0) 100%);
-  backdrop-filter: blur(6px);
-}
-
-.editorial-header.solid {
-  background: rgba(7, 6, 11, 0.92);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-}
-
-.header-left {
-  justify-self: start;
-}
-
-.header-right {
-  justify-self: end;
+  z-index: 45;
+  width: 100%;
+  flex-shrink: 0;
+  height: var(--header-height, 56px);
+  padding: 0 3.5%;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 16px;
+  background: linear-gradient(180deg, rgba(var(--bg-deep-rgb), 0.88) 0%, rgba(var(--bg-deep-rgb), 0.45) 100%);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  transition: background 0.2s ease, border-color 0.2s ease;
 }
 
-.dropdown-wrapper {
-  position: relative;
+.app-topbar.solid {
+  background: rgba(var(--bg-deep-rgb), 0.95);
+  border-bottom-color: rgba(255, 255, 255, 0.08);
 }
 
-/* ============================================================================
-   ОТКРЫТАЯ ДЕСКТОП-НАВИГАЦИЯ + EDITORIAL HOVER DIMMING
-   ============================================================================ */
-.desktop-nav {
+.topbar-left,
+.topbar-right {
   display: flex;
   align-items: center;
-  gap: 24px;
+  gap: 12px;
 }
 
-.desktop-nav:hover .nav-item {
-  opacity: 0.42;
+.topbar-left {
+  flex: 1;
+  min-width: 0;
 }
 
-.desktop-nav .nav-item:hover,
-.desktop-nav .nav-item.is-active,
-.desktop-nav .nav-item.is-open {
-  opacity: 1;
+.topbar-right {
+  flex-shrink: 0;
 }
 
-.nav-item {
-  position: relative;
+.topbar-divider {
+  width: 1px;
+  height: 18px;
+  background: rgba(255, 255, 255, 0.11);
+  flex-shrink: 0;
+}
+
+/* Бренд на общих страницах */
+.brand-lockup {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  background: transparent;
-  border: 0;
-  padding: 8px 2px;
-  color: #f4f1f8;
+  gap: 10px;
   text-decoration: none;
-  font-size: 11px;
+  color: var(--text-primary);
+  flex-shrink: 0;
+}
+
+.brand-emblem {
+  width: 10px;
+  height: 10px;
+  transform: rotate(45deg);
+  background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+  box-shadow: 0 0 12px rgba(var(--accent-primary-rgb), 0.55);
+}
+
+.brand-title {
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 18px;
   font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  cursor: pointer;
-  transition:
-    opacity 0.2s ease,
-    color 0.2s ease;
+  line-height: 1;
+  letter-spacing: 0.16em;
+  color: var(--text-primary);
 }
 
-.nav-item:hover,
-.nav-item.is-open {
-  color: #d8c3a5;
+.header-winter-fx {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 15;
 }
 
-.nav-item.is-active {
-  color: #d8c3a5;
-}
-
-.nav-item.admin-nav-link {
-  color: #fcd34d;
-}
-
-.nav-item.admin-nav-link:hover,
-.nav-item.admin-nav-link.is-active {
-  color: #fde68a;
-}
-
-.nav-item.is-active::after {
-  content: '';
+.header-frost-line {
   position: absolute;
   left: 0;
   right: 0;
   bottom: 0;
-  height: 1px;
-  background: linear-gradient(90deg, #e11d48, #d8c3a5);
+  height: 2px;
+  background: linear-gradient(
+    90deg,
+    rgba(147, 197, 253, 0.12) 0%,
+    rgba(186, 230, 253, 0.38) 22%,
+    rgba(224, 242, 254, 0.52) 50%,
+    rgba(186, 230, 253, 0.38) 78%,
+    rgba(147, 197, 253, 0.12) 100%
+  );
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.25);
 }
 
-.mobile-nav {
-  display: none;
+.header-flake {
+  position: absolute;
+  top: -4px;
+  border-radius: 50%;
+  background: #e0f2fe;
+  box-shadow: 0 0 4px rgba(186, 230, 253, 0.6);
+  animation-name: headerSnowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
 }
 
-.menu-trigger {
-  background: transparent;
-  border: 0;
-  color: #f4f1f8;
-  font-size: 12px;
-  font-weight: 500;
-  letter-spacing: 0.2em;
-  cursor: pointer;
+@keyframes headerSnowfall {
+  0% {
+    transform: translate3d(0, -4px, 0);
+  }
+  50% {
+    transform: translate3d(6px, 28px, 0);
+  }
+  100% {
+    transform: translate3d(-4px, 60px, 0);
+  }
+}
+
+.global-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.top-link {
+  padding: 6px 11px;
+  border-radius: 7px;
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #b7b1c6;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.top-link:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.top-link.is-active {
+  color: var(--accent-secondary);
+  background: rgba(var(--accent-secondary-rgb), 0.11);
+}
+
+.search-trigger-btn {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 4px;
-  transition: color 0.2s;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  color: #8f899e;
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.16s ease;
 }
 
-.menu-trigger:hover {
-  color: #d8c3a5;
+.search-trigger-btn:hover {
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
+}
+
+.search-trigger-btn kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  color: var(--accent-secondary);
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+/* Контекст турнира слева */
+.back-tournaments-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  flex-shrink: 0;
+  transition: all 0.16s ease;
+}
+
+.back-tournaments-link:hover {
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.35);
+}
+
+.back-tournaments-link.is-context-return {
+  color: #f3e7d3;
+  font-weight: 700;
+  background: rgba(var(--accent-secondary-rgb), 0.13);
+  border-color: rgba(var(--accent-secondary-rgb), 0.42);
+}
+
+.back-tournaments-link.is-context-return:hover {
+  color: #ffffff;
+  background: rgba(var(--accent-secondary-rgb), 0.22);
+  border-color: rgba(var(--accent-secondary-rgb), 0.78);
+  transform: translateX(-1px);
+}
+
+.back-arrow {
+  color: var(--accent-secondary);
+}
+
+.tournament-brand-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--accent-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 340px;
+  user-select: none;
+}
+
+/* Центральные вкладки этапов турнира */
+.tournament-stage-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px;
+  border-radius: 9px;
+  background: rgba(var(--bg-surface-rgb), 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.stage-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 6px;
+  text-decoration: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+  border: 1px solid transparent;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.stage-tab:hover {
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.stage-tab.active {
+  color: var(--text-primary);
+  background: rgba(var(--accent-secondary-rgb), 0.14);
+  border-color: rgba(var(--accent-secondary-rgb), 0.36);
+}
+
+.stage-sep {
+  width: 1px;
+  height: 16px;
+  margin: 0 2px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.stage-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--accent-secondary);
+}
+
+.stage-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 7px rgba(52, 211, 153, 0.85);
+}
+
+/* Правый блок: локаль и профиль */
+.dropdown-wrapper {
+  position: relative;
+}
+
+.locale-trigger,
+.compact-pill-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: rgba(var(--bg-surface-rgb), 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #c5bfd1;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.locale-trigger:hover,
+.locale-trigger.open,
+.compact-pill-btn:hover {
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.4);
+}
+
+.locale-code {
+  color: var(--accent-secondary);
 }
 
 .chevron {
-  font-size: 11px;
-  transition: transform 0.2s;
+  font-size: 10px;
+  color: #8f899e;
+  transition: transform 0.18s ease;
 }
 
 .chevron.open {
   transform: rotate(180deg);
 }
 
-/* ============================================================================
-   ЛОГОТИП И ПРАВЫЙ КЛАСТЕР
-   ============================================================================ */
-.brand-wordmark {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-decoration: none;
-  color: #f4f1f8;
-  text-align: center;
-}
-
-.brand-sub {
-  font-size: 9px;
-  letter-spacing: 0.34em;
-  color: #d8c3a5;
-  text-transform: uppercase;
-  margin-bottom: 2px;
-}
-
-.brand-main {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 24px;
-  font-weight: 400;
-  letter-spacing: 0.22em;
-  line-height: 1;
-}
-
-.lang-switch {
+.login-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  background: rgba(14, 12, 22, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.lang-btn {
-  background: transparent;
-  border: 0;
-  padding: 0;
-  color: #9892a6;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  cursor: pointer;
-  transition: color 0.2s;
-}
-
-.lang-btn:hover {
-  color: #f4f1f8;
-}
-
-.lang-btn.active {
-  color: #d8c3a5;
-  text-shadow: 0 0 10px rgba(216, 195, 165, 0.45);
-}
-
-.lang-divider {
-  color: rgba(255, 255, 255, 0.2);
-  font-size: 11px;
-  user-select: none;
-}
-
-.editorial-outline-btn {
-  background: rgba(7, 6, 11, 0.5);
-  border: 1px solid rgba(216, 195, 165, 0.45);
-  color: #f4f1f8;
-  padding: 9px 18px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  cursor: pointer;
-  transition: all 0.25s;
-}
-
-.editorial-outline-btn:hover {
-  border-color: #e11d48;
-  background: rgba(225, 29, 72, 0.16);
-}
-
-.profile-cluster {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.riot-pill {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 12px;
-  border-radius: 999px;
-  background: rgba(14, 12, 22, 0.78);
-  border: 1px solid rgba(225, 29, 72, 0.35);
+  justify-content: center;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: rgba(var(--accent-primary-rgb), 0.16);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.45);
+  color: var(--text-primary);
   font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all 0.18s ease;
 }
 
-.riot-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #e11d48;
-  box-shadow: 0 0 8px #e11d48;
+.login-label-short {
+  display: none;
 }
 
-.riot-id {
-  font-weight: 600;
-  color: #f4f1f8;
-}
-
-.riot-rank {
-  color: #d8c3a5;
-  font-size: 11px;
-  padding-left: 6px;
-  border-left: 1px solid rgba(255, 255, 255, 0.14);
+.login-btn:hover {
+  background: rgba(var(--accent-primary-rgb), 0.28);
+  border-color: var(--accent-primary);
 }
 
 .profile-trigger {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  background: rgba(14, 12, 22, 0.78);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f4f1f8;
-  padding: 5px 12px 5px 6px;
+  height: 36px;
+  padding: 0 11px 0 5px;
   border-radius: 999px;
+  background: rgba(var(--bg-surface-rgb), 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
-  transition: border-color 0.2s;
+  transition: border-color 0.18s ease;
 }
 
-.profile-trigger:hover {
-  border-color: rgba(216, 195, 165, 0.5);
+.profile-trigger:hover,
+.profile-trigger.open {
+  border-color: rgba(var(--accent-secondary-rgb), 0.45);
 }
 
 .user-avatar {
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   object-fit: cover;
 }
 
 .user-name {
-  font-size: 13px;
-  font-weight: 500;
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
 .admin-tag {
   font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.12em;
+  font-weight: 800;
+  letter-spacing: 0.1em;
   padding: 2px 6px;
   border-radius: 4px;
-  background: rgba(225, 29, 72, 0.2);
+  background: rgba(var(--accent-primary-rgb), 0.2);
   color: #fb7185;
-  border: 1px solid rgba(225, 29, 72, 0.45);
+  border: 1px solid rgba(var(--accent-primary-rgb), 0.42);
 }
 
-/* ============================================================================
-   ВЫПАДАЮЩИЕ ПАНЕЛИ
-   ============================================================================ */
-.editorial-dropdown {
+/* Выпадающие панели */
+.topbar-dropdown {
   position: absolute;
-  top: calc(100% + 12px);
-  min-width: 255px;
-  background: rgba(12, 10, 20, 0.96);
+  top: calc(100% + 8px);
+  right: 0;
+  background: rgba(var(--bg-surface-rgb), 0.98);
   border: 1px solid rgba(255, 255, 255, 0.12);
   backdrop-filter: blur(18px);
-  border-radius: 10px;
-  padding: 8px;
+  border-radius: 11px;
+  padding: 6px;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.65);
-  z-index: 60;
+  gap: 3px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.7);
+  z-index: 70;
 }
 
-.left-dropdown {
-  left: 0;
+.theme-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 34px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: rgba(var(--bg-surface-rgb), 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #c5bfd1;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: all 0.16s ease;
 }
 
-.right-dropdown {
-  right: 0;
+.theme-trigger:hover,
+.theme-trigger.open {
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.42);
+}
+
+.theme-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.theme-trigger-name {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}
+
+.theme-dropdown {
+  min-width: 248px;
 }
 
 .dropdown-section-label {
-  padding: 6px 12px 2px;
-  font-size: 9px;
+  padding: 5px 10px 4px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+}
+
+.theme-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.theme-option:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+}
+
+.theme-option.active {
+  background: rgba(var(--accent-secondary-rgb), 0.12);
+  color: var(--text-primary);
+}
+
+.theme-swatch-pair {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 30px;
+  height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  flex-shrink: 0;
+}
+
+.sw-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.theme-opt-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  flex: 1;
+  min-width: 0;
+}
+
+.theme-opt-text strong {
+  font-size: 12px;
   font-weight: 700;
-  letter-spacing: 0.2em;
-  color: #9892a6;
+  color: var(--text-primary);
+}
+
+.theme-opt-text small {
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+.locale-dropdown {
+  min-width: 158px;
+}
+
+.locale-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #b7b1c6;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.locale-option:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary);
+}
+
+.locale-option.active {
+  background: rgba(var(--accent-secondary-rgb), 0.12);
+  color: var(--text-primary);
+}
+
+.loc-opt-code {
+  width: 24px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--accent-secondary);
+}
+
+.loc-opt-label {
+  flex: 1;
+}
+
+.loc-check {
+  font-size: 11px;
+  color: #34d399;
+}
+
+.profile-dropdown {
+  min-width: 204px;
 }
 
 .dropdown-divider {
   height: 1px;
   background: rgba(255, 255, 255, 0.08);
-  margin: 4px 6px;
+  margin: 3px 6px;
 }
 
-.editorial-dropdown a,
+.topbar-dropdown a,
 .dropdown-action {
   background: transparent;
   border: 0;
-  color: #f4f1f8;
+  color: var(--text-primary);
   text-decoration: none;
-  font-size: 13px;
+  font-size: 12.5px;
   text-align: left;
-  padding: 9px 12px;
-  border-radius: 6px;
+  padding: 8px 11px;
+  border-radius: 7px;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: background 0.14s ease;
 }
 
 .dropdown-action.space-between {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px;
 }
 
-.editorial-dropdown a:hover,
+.topbar-dropdown a:hover,
 .dropdown-action:hover,
-.editorial-dropdown a.router-link-active {
+.topbar-dropdown a.router-link-active {
   background: rgba(255, 255, 255, 0.06);
 }
 
@@ -727,60 +1153,304 @@ onUnmounted(() => {
 .kbd-hint {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 10px;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 4px;
-  padding: 2px 6px;
+  padding: 1px 5px;
 }
 
-.dropdown-status-foot {
-  margin-top: 4px;
-  padding: 8px 12px 4px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  display: flex;
+.mobile-stage-dropdown,
+.mobile-nav-wrapper,
+.mobile-slots-break {
+  display: none;
+}
+
+.mobile-nav-trigger {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 9px;
-  letter-spacing: 0.18em;
-  color: #9892a6;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: rgba(var(--bg-surface-rgb), 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #c5bfd1;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.16s ease;
 }
 
-.status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #34d399;
-  box-shadow: 0 0 8px #34d399;
+.mobile-nav-trigger:hover,
+.mobile-nav-trigger.open {
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.42);
 }
 
-.dropdown-header-info {
-  padding: 8px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-  margin-bottom: 4px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 12px;
-  color: #9892a6;
-}
-
-@media (max-width: 960px) {
-  .desktop-nav {
+@media (max-width: 1040px) {
+  .tournament-stage-nav {
     display: none;
   }
-  .mobile-nav {
+  .mobile-stage-dropdown {
     display: block;
   }
+  .tournament-brand-title {
+    max-width: 160px;
+  }
 }
 
-@media (max-width: 768px) {
-  .riot-pill {
+@media (max-width: 820px) {
+  .theme-trigger-name {
     display: none;
   }
-  .brand-main {
-    font-size: 18px;
-    letter-spacing: 0.14em;
+}
+
+@media (max-width: 680px) {
+  .app-topbar {
+    padding: 0 12px;
+    gap: 8px;
   }
+
+  .topbar-left,
+  .topbar-right {
+    gap: 6px;
+  }
+
+  .global-links,
+  .search-trigger-btn,
+  .user-name,
+  .hide-xs {
+    display: none;
+  }
+
+  .mobile-nav-wrapper {
+    display: block;
+  }
+
+  .brand-lockup {
+    gap: 8px;
+  }
+
+  .brand-title {
+    font-size: 15px;
+    letter-spacing: 0.12em;
+  }
+
+  .theme-trigger {
+    height: 32px;
+    padding: 0 8px;
+    gap: 5px;
+  }
+
+  .theme-trigger .chevron {
+    display: none;
+  }
+
+  .locale-trigger {
+    height: 32px;
+    padding: 0 8px;
+    gap: 4px;
+    font-size: 11px;
+  }
+
+  .login-btn {
+    height: 32px;
+    padding: 0 10px;
+    font-size: 11px;
+  }
+
+  .login-label-full {
+    display: none;
+  }
+
+  .login-label-short {
+    display: inline;
+  }
+
+  .profile-trigger {
+    height: 32px;
+    padding: 0 6px 0 3px;
+    gap: 4px;
+  }
+
+  .profile-trigger .admin-tag {
+    display: none;
+  }
+
+  .user-avatar {
+    width: 24px;
+    height: 24px;
+  }
+
+  .dropdown-wrapper {
+    position: static;
+  }
+
+  .topbar-dropdown {
+    top: calc(100% + 6px);
+    right: 12px;
+    max-width: calc(100vw - 24px);
+  }
+
+  .mobile-nav-dropdown {
+    left: 12px;
+    right: 12px;
+    min-width: 0;
+  }
+
+  /* Tournament workspace header: keep row 1 clean, drop draft slots to row 2 */
+  .app-topbar.has-tournament {
+    height: auto;
+    min-height: var(--header-height, 56px);
+    padding: 10px 12px;
+    flex-wrap: wrap;
+    align-items: center;
+    row-gap: 0;
+    column-gap: 6px;
+  }
+
+  .app-topbar.has-tournament .topbar-left,
+  .app-topbar.has-tournament .topbar-right {
+    display: contents;
+  }
+
+  .app-topbar.has-tournament .topbar-divider {
+    display: none;
+  }
+
+  .app-topbar.has-tournament .back-tournaments-link {
+    order: 1;
+    flex-shrink: 0;
+    padding: 5px 8px;
+    font-size: 11.5px;
+    max-width: 128px;
+  }
+
+  .app-topbar.has-tournament .back-tournaments-link span:last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .app-topbar.has-tournament .tournament-brand-title {
+    order: 2;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+    font-size: 13px;
+  }
+
+  .app-topbar.has-tournament .theme-dropdown-wrap {
+    order: 3;
+    flex-shrink: 0;
+  }
+
+  .app-topbar.has-tournament .locale-dropdown-wrap {
+    order: 4;
+    flex-shrink: 0;
+  }
+
+  .app-topbar.has-tournament .login-btn,
+  .app-topbar.has-tournament .profile-dropdown-wrap {
+    order: 5;
+    flex-shrink: 0;
+  }
+
+  .app-topbar.has-tournament:has(.header-draft-status-slot:not(:empty)),
+  .app-topbar.has-tournament:has(.header-draft-controls-slot:not(:empty)) {
+    row-gap: 8px;
+  }
+
+  .app-topbar.has-tournament:has(.header-draft-status-slot:not(:empty)) .mobile-slots-break,
+  .app-topbar.has-tournament:has(.header-draft-controls-slot:not(:empty)) .mobile-slots-break {
+    display: block;
+    order: 9;
+    flex: 0 0 100%;
+    height: 1px;
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .app-topbar.has-tournament .header-draft-status-slot {
+    order: 10;
+    flex: 0 1 auto;
+    max-width: 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+
+  .app-topbar.has-tournament .header-draft-controls-slot {
+    order: 11;
+    flex: 1 1 auto;
+    justify-content: flex-end;
+    max-width: 100%;
+    flex-wrap: wrap;
+    min-width: 0;
+  }
+}
+.header-draft-status-slot,
+.header-draft-controls-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.header-draft-status-slot:empty,
+.header-draft-controls-slot:empty {
+  display: none;
+}
+
+@media (max-width: 1320px) {
+  .tournament-brand-title {
+    max-width: 175px;
+  }
+  .stage-tab {
+    padding: 5px 9px;
+  }
+}
+
+
+.dev-role-box {
+  padding: 6px 10px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.dev-role-caption {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+}
+
+.dev-role-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+}
+
+.dev-role-pill {
+  padding: 5px 4px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.dev-role-pill:hover {
+  border-color: var(--border-strong);
+  color: var(--text-primary);
+}
+
+.dev-role-pill.active {
+  background: rgba(var(--accent-primary-rgb), 0.18);
+  border-color: rgba(var(--accent-primary-rgb), 0.55);
+  color: var(--text-primary);
 }
 </style>

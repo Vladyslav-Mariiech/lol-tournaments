@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Entity\UserRiotLeagueAccount;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\DependencyInjection\Attribute\When;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -15,6 +16,7 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 use Symfony\Component\Security\Http\Authenticator\Token\PostAuthenticationToken;
 
+#[When(env: 'dev')]
 class DevController extends AbstractController
 {
     private const BOT_PREFIX = 'dev_bot_';
@@ -48,8 +50,9 @@ class DevController extends AbstractController
         ],
     ];
 
-    #[Route('/api/dev/toggle-admin', name: 'app_dev_toggle_admin', methods: ['POST'])]
-    public function toggleAdmin(
+    #[Route('/api/dev/set-role', name: 'app_dev_set_role', methods: ['POST'])]
+    public function setRole(
+        Request $request,
         #[CurrentUser] ?User $user,
         EntityManagerInterface $em,
         TokenStorageInterface $tokenStorage,
@@ -62,29 +65,39 @@ class DevController extends AbstractController
             return $this->json(['error' => 'Пользователь не авторизован'], 401);
         }
 
-        $roles = $user->getRoles();
+        $payload = json_decode($request->getContent(), true) ?? [];
+        $targetRole = (string) ($payload['role'] ?? 'ROLE_USER');
+        $allowedRoles = ['ROLE_OWNER', 'ROLE_ADMIN', 'ROLE_ORGANIZER', 'ROLE_USER'];
 
-        if (in_array('ROLE_ADMIN', $roles, true)) {
-            $roles = array_values(array_filter(
-                $roles,
-                static fn (string $r): bool => $r !== 'ROLE_ADMIN' && $r !== 'ROLE_USER'
-            ));
-            $isAdminNow = false;
-        } else {
-            $roles = array_values(array_unique([...$roles, 'ROLE_ADMIN']));
-            $isAdminNow = true;
+        if (!in_array($targetRole, $allowedRoles, true)) {
+            return $this->json(['error' => 'Недопустимая роль'], 400);
         }
 
-        $user->setRoles($roles);
+        $roles = array_values(array_filter(
+            $user->getRoles(),
+            static fn (string $r): bool => !in_array($r, $allowedRoles, true)
+        ));
+
+        if ($targetRole !== 'ROLE_USER') {
+            $roles[] = $targetRole;
+        }
+
+        $user->setRoles(array_values(array_unique($roles)));
         $em->flush();
 
         $token = new PostAuthenticationToken($user, 'main', $user->getRoles());
         $tokenStorage->setToken($token);
 
+        $effectiveRoles = $user->getRoles();
+
         return $this->json([
-            'message' => $isAdminNow ? 'Права ROLE_ADMIN выданы' : 'Права ROLE_ADMIN сняты',
-            'isAdmin' => $isAdminNow,
-            'roles' => $user->getRoles(),
+            'role' => $targetRole,
+            'roles' => $effectiveRoles,
+            'isOwner' => in_array('ROLE_OWNER', $effectiveRoles, true),
+            'isAdmin' => in_array('ROLE_ADMIN', $effectiveRoles, true) || in_array('ROLE_OWNER', $effectiveRoles, true),
+            'isOrganizer' => in_array('ROLE_ORGANIZER', $effectiveRoles, true)
+                || in_array('ROLE_ADMIN', $effectiveRoles, true)
+                || in_array('ROLE_OWNER', $effectiveRoles, true),
         ]);
     }
 
@@ -99,7 +112,7 @@ class DevController extends AbstractController
             return $this->json(['error' => 'Доступно только в dev-режиме'], 403);
         }
 
-        if (!$user || !in_array('ROLE_ADMIN', $user->getRoles(), true)) {
+        if (!$user || !$this->isGranted('ROLE_ADMIN')) {
             return $this->json(['error' => 'Требуются права администратора'], 403);
         }
 
@@ -116,9 +129,19 @@ class DevController extends AbstractController
         $regRepo = $em->getRepository(TournamentRegistration::class);
         $currentCount = $regRepo->count(['tournament' => $tournament]);
         $maxTeams = $tournament->getMaxTeams() ?? 16;
+        $playersPerTeam = strtolower((string) ($tournament->getFormat() ?? '5v5')) === '1v1' ? 1 : 5;
+        $maxSlots = $maxTeams * $playersPerTeam;
+        $existingCaptains = (int) $regRepo->createQueryBuilder('r')
+            ->select('COUNT(r.id)')
+            ->where('r.tournament = :tournament')
+            ->andWhere('r.isCaptainWilling = true')
+            ->setParameter('tournament', $tournament)
+            ->getQuery()
+            ->getSingleScalarResult();
+        $captainsNeeded = max(0, $maxTeams - $existingCaptains);
 
         $toCreate = $fillToMax
-            ? max(0, $maxTeams - $currentCount)
+            ? max(0, $maxSlots - $currentCount)
             : max(1, min(64, (int) ($payload['count'] ?? 5)));
 
         if ($toCreate === 0) {
@@ -143,11 +166,25 @@ class DevController extends AbstractController
                 || str_starts_with($rank, 'Grandmaster')
                 || str_starts_with($rank, 'Challenger')
                 || str_starts_with($rank, 'Emerald');
-            $captainWilling = $isHighTier ? (random_int(1, 100) <= 45) : (random_int(1, 100) <= 18);
+
+            if ($captainsNeeded <= 0) {
+                $captainWilling = false;
+            } elseif (($toCreate - $i) <= $captainsNeeded) {
+                $captainWilling = true;
+            } else {
+                $captainWilling = $isHighTier ? (random_int(1, 100) <= 45) : (random_int(1, 100) <= 18);
+            }
+
+            if ($captainWilling) {
+                $captainsNeeded--;
+            }
 
             $botUser = new User();
             $botUser->setDiscordId(self::BOT_PREFIX . bin2hex(random_bytes(6)));
+            $botUser->setDiscordUsername($riotId);
+        if ($botUser->getId() === null || $botUser->getUsername() === '' || $botUser->getUsername() === null) {
             $botUser->setUsername($riotId);
+        }
             $botUser->setAvatar(null);
             $em->persist($botUser);
 
@@ -159,6 +196,8 @@ class DevController extends AbstractController
             $primaryAccount->setRegion($region);
             $primaryAccount->setLolRank($rank);
             $primaryAccount->setIsPrimary(true);
+            $primaryAccount->setStatsJson($this->buildMockStatsForRank($rank, $i));
+            $primaryAccount->setStatsUpdatedAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
             $em->persist($primaryAccount);
 
             // ~35% ботов получают 1-2 дополнительных аккаунта (твинка) для проверки отображения в UI
@@ -221,7 +260,7 @@ class DevController extends AbstractController
             return $this->json(['error' => 'Доступно только в dev-режиме'], 403);
         }
 
-        if (!$user || !in_array('ROLE_ADMIN', $user->getRoles(), true)) {
+        if (!$user || !$this->isGranted('ROLE_ADMIN')) {
             return $this->json(['error' => 'Требуются права администратора'], 403);
         }
 
@@ -249,6 +288,14 @@ class DevController extends AbstractController
             foreach ($regUser->getRiotLeagueAccounts() as $acc) {
                 if ($acc->isPrimary()) {
                     $acc->setLolRank($newRank);
+                    $existingStats = $acc->getStatsJson();
+                    $freshStats = $this->buildMockStatsForRank($newRank, $updated);
+                    if (is_array($existingStats) && !empty($existingStats['mainRoles'])) {
+                        $freshStats['mainRoles'] = $existingStats['mainRoles'];
+                        $freshStats['rolePercentages'] = $existingStats['rolePercentages'] ?? $freshStats['rolePercentages'];
+                    }
+                    $acc->setStatsJson($freshStats);
+                    $acc->setStatsUpdatedAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
                 }
             }
             $updated++;
@@ -272,7 +319,7 @@ class DevController extends AbstractController
             return $this->json(['error' => 'Доступно только в dev-режиме'], 403);
         }
 
-        if (!$user || !in_array('ROLE_ADMIN', $user->getRoles(), true)) {
+        if (!$user || !$this->isGranted('ROLE_ADMIN')) {
             return $this->json(['error' => 'Требуются права администратора'], 403);
         }
 
@@ -306,5 +353,59 @@ class DevController extends AbstractController
             'message' => sprintf('Удалено тестовых игроков: %d', $removed),
             'removed' => $removed,
         ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function buildMockStatsForRank(string $rank, int $seedIndex = 0): array
+    {
+        $allRoles = ['TOP', 'JUNGLE', 'MIDDLE', 'BOTTOM', 'UTILITY'];
+        $primaryRole = $allRoles[$seedIndex % count($allRoles)];
+
+        $mainRoles = [$primaryRole];
+        $primaryPct = random_int(56, 84);
+        $rolePercentages = [$primaryRole => $primaryPct];
+
+        if (random_int(1, 100) <= 82) {
+            $secondaryCandidates = array_values(array_filter(
+                $allRoles,
+                static fn (string $r): bool => $r !== $primaryRole,
+            ));
+            $secondaryRole = $secondaryCandidates[array_rand($secondaryCandidates)];
+            $mainRoles[] = $secondaryRole;
+            $rolePercentages[$secondaryRole] = max(12, min(42, 100 - $primaryPct));
+        }
+
+        $parts = preg_split('/\s+/', trim($rank)) ?: [];
+        $tier = strtoupper($parts[0] ?? 'GOLD');
+        $division = $parts[1] ?? 'I';
+
+        $lp = match ($tier) {
+            'CHALLENGER' => random_int(620, 1080),
+            'GRANDMASTER' => random_int(310, 610),
+            'MASTER' => random_int(25, 295),
+            default => random_int(6, 94),
+        };
+
+        $games = random_int(45, 260);
+        $winrateRaw = random_int(465, 645) / 10;
+        $wins = max(1, (int) round($games * ($winrateRaw / 100)));
+        $losses = max(0, $games - $wins);
+        $winrate = round(($wins / max(1, $wins + $losses)) * 100, 1);
+
+        return [
+            'mainRoles' => $mainRoles,
+            'rolePercentages' => $rolePercentages,
+            'solo' => [
+                'tier' => $tier,
+                'division' => $division,
+                'lp' => $lp,
+                'wins' => $wins,
+                'losses' => $losses,
+                'games' => $wins + $losses,
+                'winrate' => $winrate,
+            ],
+        ];
     }
 }

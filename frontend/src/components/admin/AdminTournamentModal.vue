@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { resolveApiError } from '@/utils/apiError'
 import TournamentDateTimePicker from '@/components/tournaments/TournamentDateTimePicker.vue'
+import { DEFAULT_ACE_RULES_EN, DEFAULT_ACE_RULES_RU } from '@/constants/defaultTournamentRules'
 
 export interface AdminTournamentItem {
   id: number
@@ -19,6 +20,7 @@ export interface AdminTournamentItem {
   draftMode: string
   teamBudget: number | null
   bannerUrl: string | null
+  rules?: { ru?: string | null; en?: string | null } | null
   createdAt: string | null
 }
 
@@ -42,6 +44,7 @@ const isCustomCount = ref(false)
 const bannerMode = ref<'file' | 'url'>('file')
 const selectedFile = ref<File | null>(null)
 const objectPreviewUrl = ref<string | null>(null)
+const rulesEditorLang = ref<'ru' | 'en'>('ru')
 
 const form = ref({
   name: '',
@@ -54,6 +57,8 @@ const form = ref({
   draftMode: 'budget',
   teamBudget: 30,
   bannerUrl: '',
+  rulesRu: '',
+  rulesEn: '',
 })
 
 const isEditMode = computed(() => props.tournament !== null)
@@ -105,6 +110,8 @@ watch(
         draftMode: item.draftMode || 'budget',
         teamBudget: item.teamBudget ?? 30,
         bannerUrl: existingBanner,
+        rulesRu: item.rules?.ru ?? '',
+        rulesEn: item.rules?.en ?? '',
       }
     } else {
       isCustomCount.value = false
@@ -120,6 +127,8 @@ watch(
         draftMode: 'budget',
         teamBudget: 30,
         bannerUrl: '',
+        rulesRu: '',
+        rulesEn: '',
       }
     }
   },
@@ -156,6 +165,12 @@ function handleFileChange(event: Event) {
   if (file) {
     objectPreviewUrl.value = URL.createObjectURL(file)
   }
+}
+
+function fillAceRulesPreset() {
+  const budget = form.value.teamBudget || 43
+  form.value.rulesRu = DEFAULT_ACE_RULES_RU.replace('по умолчанию 43 очка', `${budget} очка(ов)`)
+  form.value.rulesEn = DEFAULT_ACE_RULES_EN.replace('default 43 points', `${budget} points`)
 }
 
 function clearBanner() {
@@ -245,6 +260,13 @@ async function saveTournament() {
       teamBudget:
         form.value.draftMode === 'budget' ? Math.max(1, Number(form.value.teamBudget) || 30) : null,
       bannerUrl: resolvedBannerUrl,
+        rules:
+          form.value.rulesRu.trim() || form.value.rulesEn.trim()
+            ? {
+                ru: form.value.rulesRu.trim() || null,
+                en: form.value.rulesEn.trim() || null,
+              }
+            : null,
     }
 
     const res = await fetch(url, {
@@ -468,6 +490,52 @@ onBeforeUnmount(revokeObjectPreview)
             </div>
           </div>
 
+          <div class="field">
+            <div class="banner-head">
+              <span>{{ t('modal.rulesSection') }}</span>
+              <div class="mode-pills">
+                <button
+                  type="button"
+                  class="mode-pill"
+                  @click="fillAceRulesPreset"
+                >
+                  {{ t('modal.fillAcePresetBtn') }}
+                </button>
+                <button
+                  type="button"
+                  class="mode-pill"
+                  :class="{ active: rulesEditorLang === 'ru' }"
+                  @click="rulesEditorLang = 'ru'"
+                >
+                  RU
+                </button>
+                <button
+                  type="button"
+                  class="mode-pill"
+                  :class="{ active: rulesEditorLang === 'en' }"
+                  @click="rulesEditorLang = 'en'"
+                >
+                  EN
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              v-if="rulesEditorLang === 'ru'"
+              v-model="form.rulesRu"
+              rows="5"
+              class="rules-textarea"
+              :placeholder="t('modal.rulesPlaceholderRu')"
+            ></textarea>
+            <textarea
+              v-else
+              v-model="form.rulesEn"
+              rows="5"
+              class="rules-textarea"
+              :placeholder="t('modal.rulesPlaceholderEn')"
+            ></textarea>
+          </div>
+
           <div class="modal-actions">
             <button type="button" class="btn-ghost" @click="emit('close')">
               {{ t('modal.cancel') }}
@@ -500,11 +568,11 @@ onBeforeUnmount(revokeObjectPreview)
   max-width: 560px;
   max-height: 92vh;
   overflow-y: auto;
-  background: #0e0c16;
+  background: var(--bg-surface);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   padding: 24px 26px;
-  color: #f4f1f8;
+  color: var(--text-primary);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.82);
 }
 
@@ -521,7 +589,7 @@ onBeforeUnmount(revokeObjectPreview)
   font-weight: 700;
   letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .modal-head h2 {
@@ -533,7 +601,7 @@ onBeforeUnmount(revokeObjectPreview)
 .close-btn {
   background: transparent;
   border: 0;
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 26px;
   line-height: 1;
   cursor: pointer;
@@ -556,15 +624,15 @@ onBeforeUnmount(revokeObjectPreview)
   flex-direction: column;
   gap: 6px;
   font-size: 12px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .field input,
 .field select {
-  background: #07060b;
+  background: var(--bg-deep);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 6px;
-  color: #f4f1f8;
+  color: var(--text-primary);
   padding: 9px 12px;
   font-size: 14px;
   outline: none;
@@ -574,7 +642,7 @@ onBeforeUnmount(revokeObjectPreview)
 
 .field input:focus,
 .field select:focus {
-  border-color: #e11d48;
+  border-color: var(--accent-primary);
 }
 
 .count-row {
@@ -593,11 +661,11 @@ onBeforeUnmount(revokeObjectPreview)
 }
 
 .count-btn {
-  background: #07060b;
+  background: var(--bg-deep);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 6px;
   padding: 9px 6px;
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -605,13 +673,13 @@ onBeforeUnmount(revokeObjectPreview)
 }
 
 .count-btn:hover {
-  color: #f4f1f8;
-  border-color: rgba(216, 195, 165, 0.4);
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.4);
 }
 
 .count-btn.active {
-  background: rgba(216, 195, 165, 0.15);
-  border-color: rgba(216, 195, 165, 0.55);
+  background: rgba(var(--accent-secondary-rgb), 0.15);
+  border-color: rgba(var(--accent-secondary-rgb), 0.55);
   color: #f5e6cf;
 }
 
@@ -655,12 +723,12 @@ onBeforeUnmount(revokeObjectPreview)
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .auto-stage-btn {
-  background: rgba(216, 195, 165, 0.1);
-  border: 1px solid rgba(216, 195, 165, 0.32);
+  background: rgba(var(--accent-secondary-rgb), 0.1);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.32);
   color: #f5e6cf;
   font-size: 11px;
   padding: 3px 9px;
@@ -679,7 +747,7 @@ onBeforeUnmount(revokeObjectPreview)
 .mode-pills {
   display: inline-flex;
   gap: 4px;
-  background: #07060b;
+  background: var(--bg-deep);
   padding: 2px;
   border-radius: 5px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -696,7 +764,7 @@ onBeforeUnmount(revokeObjectPreview)
 }
 
 .mode-pill.active {
-  background: rgba(216, 195, 165, 0.16);
+  background: rgba(var(--accent-secondary-rgb), 0.16);
   color: #f5e6cf;
 }
 
@@ -705,10 +773,10 @@ onBeforeUnmount(revokeObjectPreview)
   align-items: center;
   justify-content: center;
   padding: 12px;
-  background: #07060b;
-  border: 1px dashed rgba(216, 195, 165, 0.35);
+  background: var(--bg-deep);
+  border: 1px dashed rgba(var(--accent-secondary-rgb), 0.35);
   border-radius: 6px;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   font-size: 12.5px;
   text-align: center;
   cursor: pointer;
@@ -750,13 +818,13 @@ onBeforeUnmount(revokeObjectPreview)
   font-size: 16px;
   font-weight: 500;
   letter-spacing: -0.02em;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .clear-art-btn {
   position: relative;
   z-index: 1;
-  background: rgba(7, 6, 11, 0.75);
+  background: rgba(var(--bg-deep-rgb), 0.75);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: #fda4af;
   font-size: 11px;
@@ -784,7 +852,7 @@ onBeforeUnmount(revokeObjectPreview)
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-deep) 100%);
   color: #ffffff;
   border: none;
   border-radius: 6px;
@@ -812,6 +880,50 @@ onBeforeUnmount(revokeObjectPreview)
 
   .count-custom-input {
     width: 100% !important;
+  }
+}
+
+.rules-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 110px;
+  background: var(--bg-deep);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  padding: 10px 12px;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  font-family: inherit;
+  outline: none;
+}
+
+.rules-textarea:focus {
+  border-color: var(--accent-primary);
+}
+
+/* mobile-responsive: tournament modal GPU perf */
+@media (max-width: 860px) {
+  .modal-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: rgba(5, 4, 10, 0.92);
+  }
+
+  .modal-box {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+  }
+}
+
+@media (max-width: 600px) {
+  .modal-backdrop {
+    padding: 12px;
+  }
+
+  .modal-box {
+    padding: 16px;
   }
 }
 </style>

@@ -43,10 +43,19 @@ class TournamentRegistration
 
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $dpmUrl = null;
+    #[ORM\Column(nullable: true)]
+    private ?int $customCost = null;
+
 
     #[ORM\Column]
     private bool $isCaptainWilling = false;
 
+
+    #[ORM\Column(length: 20, options: ['default' => 'pending'])]
+    private string $checkinStatus = 'pending';
+
+    #[ORM\Column(nullable: true)]
+    private ?\DateTimeImmutable $checkedInAt = null;
     #[ORM\Column]
     private ?\DateTimeImmutable $registeredAt = null;
 
@@ -87,8 +96,17 @@ class TournamentRegistration
     public function getDpmUrl(): ?string { return $this->dpmUrl; }
     public function setDpmUrl(?string $dpmUrl): static { $this->dpmUrl = $dpmUrl; return $this; }
 
+    public function getCustomCost(): ?int { return $this->customCost; }
+    public function setCustomCost(?int $customCost): static {$this->customCost = $customCost; return$this; }
+
     public function isCaptainWilling(): bool { return $this->isCaptainWilling; }
     public function setIsCaptainWilling(bool $isCaptainWilling): static { $this->isCaptainWilling = $isCaptainWilling; return $this; }
 
+
+    public function getCheckinStatus(): string { return $this->checkinStatus; }
+    public function setCheckinStatus(string $checkinStatus): static { $this->checkinStatus = $checkinStatus; return $this; }
+
+    public function getCheckedInAt(): ?\DateTimeImmutable { return $this->checkedInAt; }
+    public function setCheckedInAt(?\DateTimeImmutable $checkedInAt): static { $this->checkedInAt = $checkedInAt; return $this; }
     public function getRegisteredAt(): ?\DateTimeImmutable { return $this->registeredAt; }
 }

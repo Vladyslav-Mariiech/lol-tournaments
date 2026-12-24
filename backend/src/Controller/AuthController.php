@@ -10,9 +10,6 @@ use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
 class AuthController extends AbstractController
 {
-    /**
-     * Возвращает информацию о текущем авторизованном пользователе.
-     */
     #[Route('/api/auth/me', name: 'app_auth_me', methods: ['GET'])]
     public function me(#[CurrentUser] ?User $user): JsonResponse
     {
@@ -24,19 +21,32 @@ class AuthController extends AbstractController
 
         return $this->json([
             'authenticated' => true,
+            'isDev' => $this->getParameter('kernel.environment') === 'dev',
+            'permissions' => [
+                'canCreateTournament' => $this->isGranted('ROLE_ORGANIZER'),
+                'canManageUsers' => $this->isGranted('ROLE_ADMIN'),
+                'isAdmin' => $this->isGranted('ROLE_ADMIN'),
+                'isOwner' => $this->isGranted('ROLE_OWNER'),
+            ],
             'user' => [
                 'id' => $user->getId(),
                 'discordId' => $user->getDiscordId(),
+            'discordUsername' => $user->getDiscordUsername() ?? $user->getUsername(),
                 'username' => $user->getUsername(),
                 'avatar' => $user->getAvatar(),
                 'roles' => $user->getRoles(),
+                'profileShader' => $user->getProfileShader(),
+                'profileGlassOpacity' => $user->getProfileGlassOpacity(),
+                'draftAvatarMode' => $user->getDraftAvatarMode(),
+                'draftCardSkin' => $user->getDraftCardSkin(),
+                'preferredRoles' => $user->getPreferredRoles(),
+                'championTierList' => $user->getChampionTierList(),
+                'bio' => $user->getBio(),
+                'createdAt' => $user->getCreatedAt()?->format(\DateTimeInterface::ATOM),
             ],
         ]);
     }
 
-    /**
-     * Точка выхода из системы (перехватывается файрволом Symfony).
-     */
     #[Route('/api/auth/logout', name: 'app_auth_logout', methods: ['GET', 'POST'])]
     public function logout(): void
     {

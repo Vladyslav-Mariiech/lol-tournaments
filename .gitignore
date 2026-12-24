@@ -8,3 +8,7 @@ frontend/dist/
 # Local tournament uploads
 /backend/public/uploads/*
 !/backend/public/uploads/.gitkeep
+
+# Production environment secrets
+.env.prod
+*.local.md

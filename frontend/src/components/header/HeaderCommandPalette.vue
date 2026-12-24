@@ -9,6 +9,7 @@ export interface HeaderTournament {
   name: string
   format: string
   startDate: string | null
+  canManage?: boolean
 }
 
 interface PaletteCommand {
@@ -52,7 +53,7 @@ const allCommands = computed<PaletteCommand[]>(() => {
     },
   ]
 
-  if (authStore.isAdmin) {
+  if (authStore.canManageUsers) {
     list.push({
       id: 'admin-panel',
       label: t('header.adminPanel'),
@@ -60,16 +61,20 @@ const allCommands = computed<PaletteCommand[]>(() => {
       accent: true,
       action: () => router.push('/admin'),
     })
+  }
 
+  if (authStore.canCreateTournament) {
     list.push({
       id: 'admin-create',
       label: t('header.createTournament'),
-      meta: 'ADMIN',
+      meta: 'ORG',
       accent: true,
       action: () => router.push({ path: '/tournaments', query: { create: '1' } }),
     })
+  }
 
-    for (const item of props.tournaments) {
+  for (const item of props.tournaments) {
+    if (item.canManage) {
       list.push({
         id: `admin-roster-${item.id}`,
         label: t('header.moderateRegistrations', { name: item.name }),
@@ -220,7 +225,7 @@ onUnmounted(() => {
 .palette-box {
   width: min(520px, 92vw);
   background: rgba(13, 11, 22, 0.98);
-  border: 1px solid rgba(216, 195, 165, 0.28);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.28);
   border-radius: 12px;
   box-shadow: 0 28px 70px rgba(0, 0, 0, 0.8);
   overflow: hidden;
@@ -235,7 +240,7 @@ onUnmounted(() => {
 }
 
 .palette-prompt {
-  color: #e11d48;
+  color: var(--accent-primary);
   font-weight: 700;
   font-size: 15px;
 }
@@ -245,18 +250,18 @@ onUnmounted(() => {
   background: transparent;
   border: 0;
   outline: none;
-  color: #f4f1f8;
+  color: var(--text-primary);
   font-size: 14px;
 }
 
 .palette-input::placeholder {
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .kbd-hint {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 10px;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 4px;
@@ -276,7 +281,7 @@ onUnmounted(() => {
   padding: 20px;
   text-align: center;
   font-size: 13px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .palette-item {
@@ -287,7 +292,7 @@ onUnmounted(() => {
   width: 100%;
   background: transparent;
   border: 1px solid transparent;
-  color: #f4f1f8;
+  color: var(--text-primary);
   padding: 10px 12px;
   border-radius: 8px;
   font-size: 13px;
@@ -297,8 +302,8 @@ onUnmounted(() => {
 }
 
 .palette-item.selected {
-  background: rgba(225, 29, 72, 0.14);
-  border-color: rgba(225, 29, 72, 0.35);
+  background: rgba(var(--accent-primary-rgb), 0.14);
+  border-color: rgba(var(--accent-primary-rgb), 0.35);
   color: #fff;
 }
 
@@ -310,6 +315,6 @@ onUnmounted(() => {
 .palette-meta {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 </style>

@@ -10,6 +10,7 @@ services:
       - "127.0.0.1:8000:8000"
     environment:
       APP_ENV: dev
+      APP_DEBUG: "1"
       DATABASE_URL: "postgresql://lol:lol_dev_password@database:5432/lol_tournaments?serverVersion=17&charset=utf8"
     command: php -S 0.0.0.0:8000 -t public
     depends_on:

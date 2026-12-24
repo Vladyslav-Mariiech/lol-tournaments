@@ -1,0 +1,29 @@
+FROM dunglas/frankenphp:1-php8.4
+
+RUN install-php-extensions \
+    intl \
+    pdo_pgsql \
+    opcache \
+    zip
+
+COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+
+WORKDIR /app
+
+ENV APP_ENV=prod \
+    APP_DEBUG=0 \
+    COMPOSER_ALLOW_SUPERUSER=1
+
+COPY backend/composer.json backend/composer.lock ./
+RUN composer install --no-dev --prefer-dist --no-interaction --no-scripts --optimize-autoloader
+
+COPY backend/ ./
+
+RUN mkdir -p var/cache var/log public/uploads \
+    && DISCORD_CLIENT_ID=build DISCORD_CLIENT_SECRET=build RIOT_API_KEY=build MERCURE_JWT_SECRET=build_secret_key_32_chars_minimum \
+       php bin/console cache:warmup --env=prod \
+    && chown -R www-data:www-data var public/uploads
+
+EXPOSE 8000
+
+CMD ["sh", "-c", "php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration && frankenphp php-server --listen :8000 --root /app/public"]

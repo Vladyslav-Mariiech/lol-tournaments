@@ -390,7 +390,7 @@ onBeforeUnmount(revokeObjectPreview)
 }
 
 .glass-modal {
-  background: #0e0c16;
+  background: var(--bg-surface);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 12px;
   width: 100%;
@@ -412,20 +412,20 @@ onBeforeUnmount(revokeObjectPreview)
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: 0.22em;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .modal-header h3 {
   font-family: 'Cormorant Garamond', Georgia, serif;
   font-size: 28px;
   margin: 4px 0 0;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .close-btn {
   background: transparent;
   border: 0;
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 26px;
   line-height: 1;
   cursor: pointer;
@@ -445,16 +445,16 @@ onBeforeUnmount(revokeObjectPreview)
 
 .form-group label {
   font-size: 12px;
-  color: #9892a6;
+  color: var(--text-muted);
 }
 
 .form-input,
 .form-select {
-  background: #07060b;
+  background: var(--bg-deep);
   border: 1px solid rgba(255, 255, 255, 0.14);
   border-radius: 6px;
   padding: 10px 12px;
-  color: #f4f1f8;
+  color: var(--text-primary);
   font-size: 14px;
   outline: none;
   width: 100%;
@@ -463,7 +463,7 @@ onBeforeUnmount(revokeObjectPreview)
 
 .form-input:focus,
 .form-select:focus {
-  border-color: #e11d48;
+  border-color: var(--accent-primary);
 }
 
 .count-row {
@@ -482,11 +482,11 @@ onBeforeUnmount(revokeObjectPreview)
 }
 
 .count-btn {
-  background: #07060b;
+  background: var(--bg-deep);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 6px;
   padding: 9px 6px;
-  color: #9892a6;
+  color: var(--text-muted);
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
@@ -494,13 +494,13 @@ onBeforeUnmount(revokeObjectPreview)
 }
 
 .count-btn:hover {
-  color: #f4f1f8;
-  border-color: rgba(216, 195, 165, 0.4);
+  color: var(--text-primary);
+  border-color: rgba(var(--accent-secondary-rgb), 0.4);
 }
 
 .count-btn.active {
-  background: rgba(216, 195, 165, 0.15);
-  border-color: rgba(216, 195, 165, 0.55);
+  background: rgba(var(--accent-secondary-rgb), 0.15);
+  border-color: rgba(var(--accent-secondary-rgb), 0.55);
   color: #f5e6cf;
 }
 
@@ -544,12 +544,12 @@ onBeforeUnmount(revokeObjectPreview)
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
 }
 
 .auto-stage-btn {
-  background: rgba(216, 195, 165, 0.1);
-  border: 1px solid rgba(216, 195, 165, 0.32);
+  background: rgba(var(--accent-secondary-rgb), 0.1);
+  border: 1px solid rgba(var(--accent-secondary-rgb), 0.32);
   color: #f5e6cf;
   font-size: 11px;
   padding: 3px 9px;
@@ -574,7 +574,7 @@ onBeforeUnmount(revokeObjectPreview)
 .mode-pills {
   display: inline-flex;
   gap: 4px;
-  background: #07060b;
+  background: var(--bg-deep);
   padding: 2px;
   border-radius: 5px;
   border: 1px solid rgba(255, 255, 255, 0.08);
@@ -591,7 +591,7 @@ onBeforeUnmount(revokeObjectPreview)
 }
 
 .mode-pill.active {
-  background: rgba(216, 195, 165, 0.16);
+  background: rgba(var(--accent-secondary-rgb), 0.16);
   color: #f5e6cf;
 }
 
@@ -600,10 +600,10 @@ onBeforeUnmount(revokeObjectPreview)
   align-items: center;
   justify-content: center;
   padding: 12px;
-  background: #07060b;
-  border: 1px dashed rgba(216, 195, 165, 0.35);
+  background: var(--bg-deep);
+  border: 1px dashed rgba(var(--accent-secondary-rgb), 0.35);
   border-radius: 6px;
-  color: #d8c3a5;
+  color: var(--accent-secondary);
   font-size: 12.5px;
   text-align: center;
   cursor: pointer;
@@ -645,13 +645,13 @@ onBeforeUnmount(revokeObjectPreview)
   font-size: 17px;
   font-weight: 500;
   letter-spacing: -0.02em;
-  color: #f4f1f8;
+  color: var(--text-primary);
 }
 
 .clear-art-btn {
   position: relative;
   z-index: 1;
-  background: rgba(7, 6, 11, 0.75);
+  background: rgba(var(--bg-deep-rgb), 0.75);
   border: 1px solid rgba(255, 255, 255, 0.16);
   color: #fda4af;
   font-size: 11px;
@@ -670,7 +670,7 @@ onBeforeUnmount(revokeObjectPreview)
 .ghost-btn {
   background: transparent;
   border: 1px solid rgba(255, 255, 255, 0.16);
-  color: #9892a6;
+  color: var(--text-muted);
   padding: 11px 18px;
   border-radius: 4px;
   font-size: 12px;
@@ -680,7 +680,7 @@ onBeforeUnmount(revokeObjectPreview)
 }
 
 .crimson-btn {
-  background: linear-gradient(135deg, #e11d48 0%, #be123c 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-deep) 100%);
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.18);
   padding: 11px 22px;

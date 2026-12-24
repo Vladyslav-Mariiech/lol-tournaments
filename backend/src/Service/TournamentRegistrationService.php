@@ -4,6 +4,7 @@ namespace App\Service;
 
 use App\Entity\TournamentRegistration;
 use App\Entity\User;
+use App\EventSubscriber\DeferredRiotStatsSyncSubscriber;
 use App\Exception\ApiException;
 use App\Repository\TournamentRegistrationRepository;
 use App\Repository\TournamentRepository;
@@ -20,6 +21,8 @@ class TournamentRegistrationService
         private readonly RiotApiService $riotApiService,
         private readonly EntityManagerInterface $em,
         private readonly LoggerInterface $logger,
+        private readonly ?\App\Service\Riot\RiotAccountStatsSyncService $statsSyncService = null,
+        private readonly ?DeferredRiotStatsSyncSubscriber $deferredStatsSync = null,
     ) {}
 
     /**
@@ -36,7 +39,7 @@ class TournamentRegistrationService
             );
         }
 
-        if ($tournament->getStatus() !== 'registration') {
+        if (!in_array($tournament->getStatus(), ['registration', 'checkin'], true)) {
             throw new ApiException(
                 'REGISTRATION_CLOSED',
                 'Registration for this tournament is closed',
@@ -60,47 +63,98 @@ class TournamentRegistrationService
         $accountsData = is_array($payload['accounts'] ?? null) ? $payload['accounts'] : [];
         $captainWilling = (bool) ($payload['isCaptainWilling'] ?? false);
         $chosenPrimaryId = isset($payload['primaryAccountId']) ? (int) $payload['primaryAccountId'] : null;
+        $selectedSecondaryAccounts = [];
 
         foreach ($accountsData as $index => $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+
             if (!empty($item['isCaptainWilling'])) {
                 $captainWilling = true;
             }
 
             $accountId = $item['accountId'] ?? null;
-            if ($accountId && $chosenPrimaryId === null && $index === 0) {
-                $chosenPrimaryId = (int) $accountId;
+            $rawRiotId = trim((string) ($item['riotId'] ?? ''));
+            $region = trim((string) ($item['region'] ?? 'euw1'));
+
+            // Индекс 0 — основной аккаунт (привязывается к профилю в мягком режиме)
+            if ($index === 0) {
+                if ($accountId) {
+                    $chosenPrimaryId = (int) $accountId;
+                } elseif ($rawRiotId !== '') {
+                    try {
+                        $linked = $this->accountService->linkAccount($user, $rawRiotId, $region, true);
+                        $chosenPrimaryId = $linked->getId();
+                    } catch (\Throwable $e) {
+                        $this->logger->warning('Failed to link primary Riot account during tournament registration', [
+                            'userId' => $user->getId(),
+                            'tournamentId' => $tournamentId,
+                            'riotId' => $rawRiotId,
+                            'region' => $region,
+                            'reason' => $e->getMessage(),
+                        ]);
+
+                        throw new ApiException(
+                            'ACCOUNT_LINK_FAILED',
+                            $e->getMessage(),
+                            Response::HTTP_BAD_REQUEST,
+                            [
+                                'index' => 1,
+                                'reason' => $e->getMessage(),
+                            ],
+                            $e,
+                        );
+                    }
+                }
+                continue;
             }
 
-            if (!$accountId && !empty(trim((string) ($item['riotId'] ?? '')))) {
-                $riotId = trim((string) $item['riotId']);
-                $region = trim((string) ($item['region'] ?? 'euw1'));
-                $makePrimary = (bool) ($item['isPrimary'] ?? ($index === 0 && $chosenPrimaryId === null));
-
-                try {
-                    $linked = $this->accountService->linkAccount($user, $riotId, $region, $makePrimary);
-                    if ($makePrimary) {
-                        $chosenPrimaryId = $linked->getId();
+            // Индекс >= 1 — твинк-аккаунты (лёгкий режим: не пишем в БД профилей и не блокируем из-за чужих привязок)
+            if ($accountId) {
+                foreach ($user->getRiotLeagueAccounts() as $acc) {
+                    if (!$acc->isUnlinked() && $acc->getId() === (int) $accountId) {
+                        $selectedSecondaryAccounts[] = [
+                            'riotId' => $acc->getRiotId(),
+                            'region' => $acc->getRegion() ?? 'euw1',
+                            'lolRank' => $acc->getLolRank() ?? 'Unranked',
+                        ];
+                        break;
                     }
-                } catch (\Throwable $e) {
-                    $this->logger->warning('Failed to link Riot account during tournament registration', [
-                        'userId' => $user->getId(),
-                        'tournamentId' => $tournamentId,
-                        'riotId' => $riotId,
-                        'region' => $region,
-                        'reason' => $e->getMessage(),
-                    ]);
-
+                }
+            } elseif ($rawRiotId !== '') {
+                if (!str_contains($rawRiotId, '#')) {
                     throw new ApiException(
-                        'ACCOUNT_LINK_FAILED',
-                        sprintf('Account #%d: %s', $index + 1, $e->getMessage()),
+                        'INVALID_RIOT_ID_FORMAT',
+                        'Invalid Riot ID format. Expected GameName#TAG',
                         Response::HTTP_BAD_REQUEST,
-                        [
-                            'index' => $index + 1,
-                            'reason' => $e->getMessage(),
-                        ],
-                        $e,
                     );
                 }
+
+                $resolvedRiotId = $rawRiotId;
+                $resolvedRegion = $region !== '' ? $region : 'euw1';
+                $resolvedRank = 'Unranked';
+
+                try {
+                    $riotData = $this->riotApiService->getPlayerData($rawRiotId, $resolvedRegion);
+                    if ($riotData !== null) {
+                        $resolvedRiotId = ($riotData['gameName'] ?? '') . '#' . ($riotData['tagLine'] ?? '');
+                        $resolvedRegion = $riotData['foundRegion'] ?? $resolvedRegion;
+                        $resolvedRank = $riotData['rankDisplay'] ?? 'Unranked';
+                    }
+                } catch (\Throwable $e) {
+                    $this->logger->info('Soft Riot lookup skipped for alt account during registration', [
+                        'userId' => $user->getId(),
+                        'riotId' => $rawRiotId,
+                        'reason' => $e->getMessage(),
+                    ]);
+                }
+
+                $selectedSecondaryAccounts[] = [
+                    'riotId' => $resolvedRiotId,
+                    'region' => $resolvedRegion,
+                    'lolRank' => $resolvedRank,
+                ];
             }
         }
 
@@ -120,6 +174,32 @@ class TournamentRegistrationService
             );
         }
 
+        // Проверка уникальности основного аккаунта внутри конкретного турнира
+        $primaryNormalized = mb_strtolower(trim($primaryAccount->getRiotId()));
+        foreach ($this->registrationRepository->findBy(['tournament' => $tournament]) as $existingReg) {
+            $existingNormalized = mb_strtolower(trim((string) $existingReg->getRiotId()));
+            if ($existingNormalized !== '' && $existingNormalized === $primaryNormalized) {
+                throw new ApiException(
+                    'RIOT_ID_ALREADY_IN_TOURNAMENT',
+                    sprintf('Riot ID %s is already registered in this tournament', $primaryAccount->getRiotId()),
+                    Response::HTTP_BAD_REQUEST,
+                    ['riotId' => $primaryAccount->getRiotId()],
+                );
+            }
+        }
+
+        // Дедупликация твинков и исключение совпадения с мейном
+        $dedupedAlts = [];
+        $seenAltKeys = [$primaryNormalized => true];
+        foreach ($selectedSecondaryAccounts as $alt) {
+            $key = mb_strtolower(trim((string) ($alt['riotId'] ?? '')));
+            if ($key === '' || isset($seenAltKeys[$key])) {
+                continue;
+            }
+            $seenAltKeys[$key] = true;
+            $dedupedAlts[] = $alt;
+        }
+
         $links = $this->riotApiService->buildExternalLinks(
             $primaryAccount->getRiotId(),
             $primaryAccount->getRegion() ?? 'euw1',
@@ -131,14 +211,29 @@ class TournamentRegistrationService
         $registration->setRiotId($primaryAccount->getRiotId());
         $registration->setRegion($primaryAccount->getRegion());
         $registration->setLolRank($primaryAccount->getLolRank());
-        $registration->setSecondaryAccounts($user->getSecondaryRiotLeagueAccountsData());
+        $registration->setSecondaryAccounts($dedupedAlts);
         $registration->setOpggUrl($links['opgg']);
         $registration->setLeagueofgraphsUrl($links['leagueOfGraphs']);
         $registration->setDpmUrl($links['dpm']);
         $registration->setIsCaptainWilling($captainWilling);
+        if ($tournament->getStatus() === 'checkin') {
+            $registration->setCheckinStatus('confirmed');
+            $registration->setCheckedInAt(new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
+        }
 
         $this->em->persist($registration);
         $this->em->flush();
+
+        if ($primaryAccount->getId() !== null && ($this->statsSyncService === null || !$this->statsSyncService->hasPopulatedStats($primaryAccount->getStatsJson()))) {
+            if ($this->deferredStatsSync !== null) {
+                $this->deferredStatsSync->enqueue($primaryAccount->getId(), $tournamentId);
+            } else {
+                try {
+                    $this->statsSyncService?->syncAccountById($primaryAccount->getId());
+                } catch (\Throwable) {
+                }
+            }
+        }
 
         return [$registration];
     }

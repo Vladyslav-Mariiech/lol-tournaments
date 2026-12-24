@@ -1,0 +1,41 @@
+{
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "SAMEORIGIN"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+		-X-Powered-By
+	}
+
+	# Mercure SSE без буферизации для мгновенных событий живого драфта
+	handle /.well-known/mercure* {
+		reverse_proxy mercure:80 {
+			flush_interval -1
+		}
+	}
+
+	# Symfony API и Discord OAuth callback
+	handle /api/* {
+		reverse_proxy backend:8000
+	}
+
+	# Загруженные баннеры турниров и аватары
+	handle /uploads/* {
+		reverse_proxy backend:8000
+	}
+
+	# Собранный Vue 3 SPA
+	handle {
+		root * /srv/frontend
+		try_files {path} /index.html
+		file_server
+	}
+}
