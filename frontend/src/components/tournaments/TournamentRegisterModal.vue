@@ -316,7 +316,7 @@ async function submit() {
                 v-model="alt.riotId"
                 type="text"
                 required
-                placeholder="Smurf#EUW"
+                placeholder="Summoner#EUW"
                 class="form-input compact-input"
               />
               <select v-model="alt.region" class="form-select compact-select">

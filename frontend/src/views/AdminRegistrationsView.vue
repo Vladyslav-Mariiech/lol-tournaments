@@ -288,7 +288,7 @@ function getAuditFlags(reg: Registration): AuditFlag[] {
       highestSmurf = {
         tier: sTier,
         score: sScore,
-        riotId: acc.riotId || 'Smurf',
+        riotId: acc.riotId || 'Linked account',
       }
     }
   }

@@ -11,6 +11,7 @@ const route = useRoute()
 const workspaceStore = useTournamentWorkspaceStore()
 const { locale } = useI18n({ useScope: 'global' })
 const paletteRef = ref<InstanceType<typeof HeaderCommandPalette> | null>(null)
+const showFooter = computed(() => route.name !== 'champion-drafter-room')
 
 const drafterTournamentNav = computed(() => {
   if (route.name !== 'champion-drafter-room') return null
@@ -69,6 +70,14 @@ onMounted(() => {
         <component :is="Component" />
       </Transition>
     </router-view>
+    <footer v-if="showFooter" class="site-footer">
+      <p class="site-footer-legal">
+        Nexus Drafts isn't endorsed by Riot Games and doesn't reflect the views or opinions of
+        Riot Games or anyone officially involved in producing or managing Riot Games properties.
+        Riot Games, and all associated properties are trademarks or registered trademarks of Riot
+        Games, Inc.
+      </p>
+    </footer>
     <HeaderCommandPalette
       ref="paletteRef"
       :tournaments="workspaceStore.tournamentsList"
@@ -84,5 +93,21 @@ onMounted(() => {
   flex-direction: column;
   background: var(--bg-deep);
   color: var(--text-primary);
+}
+
+.site-footer {
+  margin-top: auto;
+  padding: 14px 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  background: rgba(5, 6, 10, 0.72);
+  text-align: center;
+}
+
+.site-footer-legal {
+  margin: 0 auto;
+  max-width: 920px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.42);
 }
 </style>
