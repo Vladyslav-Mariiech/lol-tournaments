@@ -6,11 +6,11 @@ export type AppLocale = 'ru' | 'en'
 type MessageSchema = typeof ru
 
 const saved = localStorage.getItem('locale')
-const initialLocale: AppLocale = saved === 'en' ? 'en' : 'ru'
+const initialLocale: AppLocale = saved === 'ru' ? 'ru' : 'en'
 
 export const i18n = createI18n<[MessageSchema], AppLocale>({
   legacy: false,
   locale: initialLocale,
-  fallbackLocale: 'ru',
+  fallbackLocale: 'en',
   messages: { ru, en },
 })
